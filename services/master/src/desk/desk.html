@@ -13,9 +13,26 @@
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px system-ui, -apple-system, Segoe UI, sans-serif; }
-  .app { display: grid; grid-template-rows: 44px auto auto auto 1fr; grid-template-columns: 230px minmax(0, 1fr) 330px; grid-template-areas: "top top top" "banner banner banner" "recon recon recon" "msg msg msg" "watch main tape"; height: 100vh; }
+  .app { display: grid; grid-template-rows: 44px auto auto auto auto 1fr; grid-template-columns: 230px minmax(0, 1fr) 330px; grid-template-areas: "top top top" "replay replay replay" "banner banner banner" "recon recon recon" "msg msg msg" "watch main tape"; height: 100vh; }
   #reconBanner { grid-area: recon; padding: 6px 14px; background: #3a0f12; color: #fecaca; border-bottom: 1px solid #7f1d1d; display: none; font-size: 12.5px; font-weight: 600; }
   #reconBanner.show { display: block; }
+  /* Replay (0.8.0): a recorded session playing back through the desk. */
+  #replayBar { grid-area: replay; display: none; align-items: center; gap: 10px; padding: 5px 14px; background: #10233f; color: #bfdbfe; border-bottom: 1px solid #1e3a8a; font-size: 12.5px; flex-wrap: wrap; }
+  #replayBar.show { display: flex; }
+  #replayBar b { color: #fff; }
+  #replayBar .rclock { font-family: var(--mono); font-weight: 600; color: #fff; }
+  #replayBar button, #replayPanel button { background: #1e3a8a; color: #dbeafe; border: 1px solid #2c4c9a; border-radius: 5px; padding: 2px 8px; font: 600 11.5px system-ui, sans-serif; cursor: pointer; }
+  #replayBar button.on, #replayPanel button.on { background: #3b82f6; color: #fff; }
+  #replayBar .note { color: #93c5fd; margin-left: auto; }
+  #replayBtn { cursor: pointer; display: none; }
+  #replayBtn.on { border-color: #3b82f6; color: #93c5fd; }
+  #replayPanel { position: fixed; top: 44px; left: 14px; z-index: 30; display: none; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; width: 330px; box-shadow: 0 8px 24px #0008; font-size: 12.5px; }
+  #replayPanel.show { display: block; }
+  #replayPanel .line { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
+  #replayPanel label { width: 52px; color: var(--muted); }
+  #replayPanel select, #replayPanel input { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 4px 6px; font: 12px var(--mono); }
+  #replayPanel .hint { color: var(--muted); font-size: 11.5px; margin-top: 8px; }
+  body.replaying .lotx button, body.replaying #flatAll, body.replaying #closeSel { opacity: .35; pointer-events: none; }
   #toasts { position: fixed; top: 52px; right: 344px; display: flex; flex-direction: column; gap: 6px; z-index: 20; max-width: 520px; }
   .toast { padding: 8px 12px; border-radius: 7px; font-size: 12.5px; line-height: 1.4; box-shadow: 0 4px 14px rgba(0,0,0,.4); border: 1px solid; }
   .toast.info { background: #0f2a1a; border-color: #166534; color: #bbf7d0; }
@@ -139,10 +156,19 @@
     <span id="state" class="pill st-idle"><span class="dot"></span><span id="stateText">connecting to master</span></span>
     <span id="feed" class="pill" title="Market-data feed">feed …</span>
     <span id="rec" class="pill" title="Session recorder">REC …</span>
+    <span id="replayBtn" class="pill" title="Play a recorded session back through the desk (DEV and TEST)">▶ Replay</span>
     <span class="spacer"></span>
     <span id="session" class="pill">…</span>
     <span id="clock" class="clock">--:--:-- ET</span>
   </header>
+  <div id="replayBar"></div>
+  <div id="replayPanel">
+    <div class="line"><label>Day</label><select id="rpDay"></select></div>
+    <div class="line"><label>From</label><input id="rpFrom" type="time" step="1" value="09:30"> <span style="color:var(--muted)">ET</span></div>
+    <div class="line"><label>Speed</label><span id="rpSpeeds"></span></div>
+    <div class="line"><label></label><button id="rpStart">Start replay</button><button id="rpClose">Close</button></div>
+    <div class="hint" id="rpHint">Plays a recorded day from the store through the chart, quotes, and time &amp; sales. Orders are off while it plays.</div>
+  </div>
   <div id="banner"></div>
   <div id="reconBanner"></div>
   <div id="msg"></div>
@@ -242,17 +268,19 @@ function etClock(ms) {
   return { text: `${p.hour}:${p.minute}:${p.second}`, h: Number(p.hour) % 24, m: Number(p.minute), wd: p.weekday };
 }
 function tickClock() {
-  const c = etClock(Date.now());
-  $('clock').textContent = c.text + ' ET';
+  const replaying = S.replay && S.replay.state !== 'off';
+  const c = etClock(replaying ? replayNow() : Date.now());
+  $('clock').textContent = c.text + ' ET' + (replaying ? ' (replay)' : '');
   const mins = c.h * 60 + c.m;
   const weekend = c.wd === 'Sat' || c.wd === 'Sun';
   $('session').textContent = weekend ? 'closed (weekend)' : mins >= 570 && mins < 960 ? 'regular session' : mins >= 240 && mins < 570 ? 'pre-market' : mins >= 960 && mins < 1200 ? 'after hours' : 'closed';
 }
-setInterval(tickClock, 1000); tickClock();
+setInterval(tickClock, 1000);
 function showMsg(text) { const m = $('msg'); m.textContent = text || ''; m.classList.toggle('show', !!text); }
 
 // ---------------------------------------------------------------- state
-const S = { watch: [], sel: null, snap: {}, last: {}, quote: {}, hi: {}, lo: {}, bars: [], cur: null, tape: [], pendingTape: [], broker: null, lots: { lots: [], pairs: [], reconcile: { state: 'in-sync', symbols: [] } }, partialSet: false, orders: new Map(), fills: [], type: 'market' };
+const S = { replay: { state: 'off' }, replayAt: 0, watch: [], sel: null, snap: {}, last: {}, quote: {}, hi: {}, lo: {}, bars: [], cur: null, tape: [], pendingTape: [], broker: null, lots: { lots: [], pairs: [], reconcile: { state: 'in-sync', symbols: [] } }, partialSet: false, orders: new Map(), fills: [], type: 'market' };
+tickClock();
 
 // ---------------------------------------------------------------- chart
 let chart, candles, vol;
@@ -436,6 +464,7 @@ function connect() {
     bootId = m.bootId; lastSeq = m.seq;
     const d = m.data;
     if (d.type === 'status') return applyStatus(d);
+    if (d.type === 'replay') return applyReplay(d);
     if (d.type === 'quote') { S.quote[d.symbol] = d; if (d.symbol === S.sel) renderHeader(); schedulePosRender(); return; }
     if (d.type === 'trade') {
       S.last[d.symbol] = d;
@@ -463,10 +492,82 @@ async function pollRecorder() {
 }
 setInterval(() => TOKEN && pollRecorder(), 3000);
 
+// ---------------------------------------------------------------- replay (0.8.0, DEV and TEST)
+const SPEEDS = [1, 2, 5, 10, 30];
+const replayOn = () => S.replay && S.replay.state !== 'off';
+// The replay clock between status events: the last clock plus elapsed wall time at the replay speed.
+function replayNow() {
+  const r = S.replay; if (!r.clock) return Date.now();
+  const base = isoMs(r.clock);
+  return r.state === 'playing' ? Math.min(base + (Date.now() - S.replayAt) * (r.speed || 1), isoMs(r.end || r.clock)) : base;
+}
+function applyReplay(r, initial) {
+  const was = replayOn();
+  S.replay = r; S.replayAt = Date.now();
+  const on = replayOn();
+  document.body.classList.toggle('replaying', on);
+  $('replayBtn').classList.toggle('on', on);
+  renderReplayBar(); tickClock(); renderTicket();
+  // Entering or leaving a replay: everything market-related reloads from the other source.
+  if (!initial && was !== on) { S.snap = {}; S.last = {}; S.quote = {}; S.hi = {}; S.lo = {}; S.sel = null; refresh(); }
+}
+function renderReplayBar() {
+  const r = S.replay, bar = $('replayBar');
+  bar.classList.toggle('show', replayOn());
+  if (!replayOn()) { bar.textContent = ''; return; }
+  bar.textContent = '';
+  const add = (html, cls) => { const e = document.createElement('span'); if (cls) e.className = cls; e.innerHTML = html; bar.appendChild(e); return e; };
+  const day = new Date(isoMs(r.clock)).toLocaleDateString('en-US', { timeZone: 'America/New_York', weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+  add(`<b>${r.state === 'ended' ? '■ Replay ended' : r.state === 'paused' ? '❚❚ Replay paused' : '▶ Replay'}</b>`);
+  const d = add('', ''); d.textContent = `${day} · ${String(r.feed || '').toUpperCase()} · ${(r.symbols || []).join(', ')}`;
+  const c = add('', 'rclock'); c.id = 'rpClock'; c.textContent = etClock(replayNow()).text + ' ET';
+  const ctl = document.createElement('span'); ctl.style.display = 'inline-flex'; ctl.style.gap = '4px';
+  if (r.state !== 'ended') {
+    const pp = document.createElement('button'); pp.textContent = r.state === 'paused' ? 'Resume' : 'Pause';
+    pp.onclick = () => replayControl({ action: r.state === 'paused' ? 'resume' : 'pause' }); ctl.appendChild(pp);
+  }
+  for (const sp of SPEEDS) { const b = document.createElement('button'); b.textContent = sp + '×'; b.className = sp === r.speed ? 'on' : ''; b.onclick = () => replayControl({ action: 'speed', speed: sp }); ctl.appendChild(b); }
+  const st = document.createElement('button'); st.textContent = 'Stop'; st.onclick = () => replayControl({ action: 'stop' }); ctl.appendChild(st);
+  bar.appendChild(ctl);
+  add('Orders are off while a replay plays.', 'note');
+}
+setInterval(() => { if (S.replay.state === 'playing' && $('rpClock')) $('rpClock').textContent = etClock(replayNow()).text + ' ET'; }, 250);
+async function replayControl(body) {
+  try { applyReplay(await api('/v1/replay/control', { method: 'POST', body: JSON.stringify(body) })); } catch (e) { showMsg('Replay: ' + e.message); }
+}
+let rpSpeed = 5, rpDays = [];
+async function openReplayPanel() {
+  const panel = $('replayPanel');
+  if (panel.classList.contains('show')) { panel.classList.remove('show'); return; }
+  try {
+    const r = await api('/v1/replay');
+    rpDays = r.days || [];
+    const sel = $('rpDay'); sel.textContent = '';
+    for (const d of rpDays) { const o = document.createElement('option'); o.value = d.feed + '|' + d.day; o.textContent = `${d.day} · ${d.feed.toUpperCase()} · ${d.symbols.join(', ')}`; sel.appendChild(o); }
+    $('rpStart').disabled = !rpDays.length;
+    $('rpHint').textContent = rpDays.length ? 'Plays a recorded day from the store through the chart, quotes, and time & sales. Orders are off while it plays.' : 'Nothing recorded yet: the recorder tapes the watch list while the market stream is live.';
+    const sp = $('rpSpeeds'); sp.textContent = '';
+    for (const v of SPEEDS) { const b = document.createElement('button'); b.textContent = v + '×'; b.className = v === rpSpeed ? 'on' : ''; b.onclick = () => { rpSpeed = v; [...sp.children].forEach((c) => c.classList.toggle('on', c === b)); }; sp.appendChild(b); }
+    panel.classList.add('show');
+  } catch (e) { showMsg('Replay: ' + e.message); }
+}
+$('replayBtn').onclick = openReplayPanel;
+$('rpClose').onclick = () => $('replayPanel').classList.remove('show');
+$('rpStart').onclick = async () => {
+  const [feed, day] = $('rpDay').value.split('|');
+  const from = $('rpFrom').value;
+  try {
+    const r = await api('/v1/replay/start', { method: 'POST', body: JSON.stringify({ day, feed, speed: rpSpeed, ...(from ? { from: from.length === 5 ? from : from.slice(0, 8) } : {}) }) });
+    $('replayPanel').classList.remove('show');
+    applyReplay(r);
+  } catch (e) { $('rpHint').textContent = e.message; }
+};
+
 async function refresh() {
   try {
     const r = await api('/v1/market');
     applyStatus(r.status);
+    if (r.replay) applyReplay(r.replay, true);
     for (const [s, v] of Object.entries(r.latest || {})) { if (v.trade) S.last[s] = v.trade; if (v.quote) S.quote[s] = v.quote; }
     await Promise.all(S.watch.filter((s) => !S.snap[s]).map(loadSnap));
     renderWatch();
@@ -503,6 +604,7 @@ function renderTicket() {
   $('sell').textContent = dir === 'long' ? 'Sell: exit a lot below' : `Sell ${qty || ''} ${S.sel || ''} ${tag}`;
   $('buy').disabled = !ok || dir === 'short';
   $('sell').disabled = !ok || dir === 'long';
+  if (replayOn()) { $('buy').disabled = $('sell').disabled = true; $('buy').textContent = 'Replay: orders off'; $('sell').textContent = 'Stop the replay to trade'; }
   const ls = S.sel ? lotsOf(S.sel) : [];
   // Shares the broker holds that are in no lot (held from before) can be flattened too.
   const held = S.sel ? (S.lots.reconcile?.symbols || []).find((d) => d.symbol === S.sel && d.platform === 0 && d.broker !== 0) : undefined;
@@ -514,6 +616,7 @@ function result(text, cls) { $('result').textContent = text; $('result').classNa
 const live = () => S.broker?.profile?.account === 'live';
 const afterSend = () => { if (S.broker?.state !== 'live') { setTimeout(loadTrading, 1200); setTimeout(loadTrading, 4000); } };
 async function send(side) {
+  if (replayOn()) { result('A replay is playing: stop it to trade.', 'err'); return; }
   const clientTs = new Date().toISOString();
   const body = { symbol: S.sel, side, qty: Number($('qty').value), type: S.type, clientTs, intent: 'entry', allowPartialFill: $('partial').checked };
   if (S.type === 'limit') { body.limitPrice = Number($('lmt').value); body.extendedHours = $('ext').checked; body.timeInForce = 'day'; }
@@ -529,6 +632,7 @@ async function send(side) {
 $('buy').onclick = () => send('buy'); $('sell').onclick = () => send('sell');
 /** Close one lot, its whole quantity, at market or at a limit. No other lot is touched. */
 async function exitLot(lot, limitPrice) {
+  if (replayOn()) { result('A replay is playing: stop it to trade.', 'err'); return; }
   const word = lot.side === 'long' ? 'Sell' : 'Cover';
   const body = { symbol: lot.symbol, side: lot.side === 'long' ? 'sell' : 'buy', qty: lot.qty, type: limitPrice ? 'limit' : 'market', intent: 'exit', lotId: lot.id, allowPartialFill: $('partial').checked, clientTs: new Date().toISOString() };
   if (limitPrice) { body.limitPrice = limitPrice; body.timeInForce = 'day'; }
@@ -542,6 +646,7 @@ async function exitLot(lot, limitPrice) {
   } catch (e) { result(e.message, 'err'); }
 }
 async function flatten(symbol) {
+  if (replayOn()) { result('A replay is playing: stop it to trade.', 'err'); return; }
   const ls = lotsOf(symbol);
   if (live() && !confirm(`LIVE ACCOUNT: flatten ${symbol} (${ls.length} lots) at market?`)) return;
   result(`flatten ${symbol}: sending…`);
@@ -552,6 +657,7 @@ async function flatten(symbol) {
   } catch (e) { result(e.message, 'err'); }
 }
 async function flattenAll() {
+  if (replayOn()) { result('A replay is playing: stop it to trade.', 'err'); return; }
   const n = S.lots.lots.filter((l) => l.qty > 0).length;
   if (!confirm(`${live() ? 'LIVE ACCOUNT: ' : ''}Cancel every working order and close all ${n} lot${n === 1 ? '' : 's'} at market?`)) return;
   result('flatten all: sending…');
@@ -772,6 +878,7 @@ if (TOKEN) {
   connectOrders();
   api('/v1/instance').then((i) => { $('mode').textContent = i.mode.toUpperCase(); $('mode').className = 'badge mode-' + i.mode; document.title = 'Desk · ' + i.mode.toUpperCase(); }).catch(() => {});
   refresh().then(connect); pollRecorder();
+  api('/v1/replay').then((r) => { if (r.allowed) $('replayBtn').style.display = 'inline-flex'; }).catch(() => {});
 }
 </script>
 </body>

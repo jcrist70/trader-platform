@@ -7,7 +7,7 @@
 import { z } from 'zod/v4';
 
 /** Version of the contract set. Bumped when any schema changes shape. */
-export const CONTRACTS_VERSION = '0.5.1';
+export const CONTRACTS_VERSION = '0.6.0';
 
 // ---------------------------------------------------------------- identity
 
@@ -192,8 +192,23 @@ export const MarketStatus = z
   })
   .meta({ id: 'MarketStatus' });
 
+export const ReplayStatus = z
+  .object({
+    type: z.literal('replay'),
+    state: z.enum(['off', 'playing', 'paused', 'ended']),
+    day: z.string().optional().describe('The New York trading date being replayed.'),
+    feed: z.enum(['sip', 'iex']).optional(),
+    symbols: z.array(z.string()).optional(),
+    speed: z.number().optional().describe('Replay speed: 1, 2, 5, 10, or 30 times real time.'),
+    clock: z.string().optional().describe('The replayed session time (RFC 3339).'),
+    start: z.string().optional().describe('First recorded event of the day.'),
+    end: z.string().optional().describe('Last recorded event of the day.'),
+  })
+  .meta({ id: 'ReplayStatus', description: 'A recorded session being played back through the market channel (DEV and TEST only). While it plays, trades, quotes, and bars on the channel are the replay, not the live market.' });
+export type ReplayStatus = z.infer<typeof ReplayStatus>;
+
 export const MarketEvent = z
-  .discriminatedUnion('type', [MarketTrade, MarketQuote, MarketBar, MarketStatus])
+  .discriminatedUnion('type', [MarketTrade, MarketQuote, MarketBar, MarketStatus, ReplayStatus])
   .meta({ id: 'MarketEvent', description: 'Payload of the master\'s `market` channel.' });
 export type MarketEvent = z.infer<typeof MarketEvent>;
 export type MarketTrade = z.infer<typeof MarketTrade>;
@@ -458,6 +473,7 @@ export const SCHEMAS = {
   MarketTrade,
   MarketQuote,
   MarketBar,
+  ReplayStatus,
   MarketState,
   MarketStatus,
   MarketEvent,

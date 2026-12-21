@@ -66,6 +66,9 @@ export function openApi(service: ServiceName, version: string): JsonObject {
           '/v1/market/snapshot': { get: { summary: 'Latest trade, quote, and day figures', parameters: [{ name: 'symbol', in: 'query', required: true, schema: { type: 'string' } }], responses: { 200: okJson('MarketSnapshot', 'Snapshot'), ...err } } },
           '/v1/recorder': { get: { summary: 'Session recorder state and counts', responses: { 200: json('Recorder status'), 401: unauthorized } } },
           '/v1/tapes': { get: { summary: 'What the market-data store holds', responses: { 200: json('Tapes per feed, day, and symbol'), 401: unauthorized } } },
+          '/v1/replay': { get: { summary: 'Replay state, whether this mode may replay, and the recorded days it can play', responses: { 200: json('{ allowed, status: ReplayStatus, days }'), 401: unauthorized } } },
+          '/v1/replay/start': { post: { summary: 'Play a recorded day through the market channel (DEV and TEST only)', requestBody: body(undefined, { day: '2026-12-21', feed: 'iex', from: '09:30', speed: 5 }), responses: { 201: okJson('ReplayStatus', 'Replay started'), 403: json('PROD never replays'), ...err } } },
+          '/v1/replay/control': { post: { summary: 'Pause, resume, change speed (1, 2, 5, 10, 30), or stop the replay', requestBody: body(undefined, { action: 'speed', speed: 10 }), responses: { 200: okJson('ReplayStatus', 'Replay state'), ...err, 409: json('No replay is running') } } },
         }
       : {
           '/v1/status': { get: { summary: 'Broker profiles and whether this instance accepts them', responses: { 200: okJson('OrderEngineStatus', 'Status'), 401: unauthorized } } },

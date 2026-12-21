@@ -30,7 +30,7 @@ import {
 } from '@tp/contracts';
 import { replaceFile } from '@tp/instance';
 import { HttpError, queryOf, readJson, type Route, type ServiceContext } from '@tp/service-kit';
-import { AlpacaTrading, BrokerError, type BrokerKeys, normOrder, type TradeUpdate, TradeUpdatesStream, tradingStreamUrl } from './broker/alpaca.ts';
+import { AlpacaTrading, BrokerError, type BrokerKeys, type FillActivity, normOrder, type TradeUpdate, TradeUpdatesStream, tradingStreamUrl } from './broker/alpaca.ts';
 import { type BookState, type Change, LotBook } from './lots.ts';
 import { guardProfiles, loadProfiles } from './profiles.ts';
 
@@ -350,13 +350,25 @@ export class Trading {
     const [orders, positions] = await Promise.all([a.broker.getOrders('all', etMidnightIso()), a.broker.getPositions()]);
     const chronological = [...orders].sort((x, y) => (x.filledAt ?? x.createdAt).localeCompare(y.filledAt ?? y.createdAt) || x.createdAt.localeCompare(y.createdAt));
 
-    if (!this.bootstrapped) this.bootstrap(chronological);
+    // Executions the lots have not seen yet (a missed stream event, another program's fill, or the first
+    // start of the day) are read from the account's fill history, so each piece keeps its own price and
+    // time. Only fetched when something is missing.
+    const missing = chronological.filter((o) => o.filledQty > ((this.book.link(o.clientOrderId) ?? this.book.linkByOrderId(o.id))?.appliedQty ?? 0));
+    const pieces = missing.length || !this.bootstrapped ? await this.fillHistory(a) : new Map<string, FillActivity[]>();
+
+    if (!this.bootstrapped) this.bootstrap(chronological, pieces);
 
     let changed = false;
     for (const o of chronological) {
       const link = this.book.link(o.clientOrderId) ?? this.book.linkByOrderId(o.id);
       if (!link && o.filledQty === 0) continue; // another program's order with nothing filled yet
       if (link?.done && link.appliedQty >= o.filledQty) continue;
+      const fromHistory = this.applyHistory(link?.clientOrderId ?? o.clientOrderId, o, pieces.get(o.id));
+      if (fromHistory) {
+        changed = true;
+        this.journalChange('reconcile', fromHistory.change, { orderId: o.id, recoveredQty: fromHistory.qty, source: 'fill_history' });
+        this.noticeRecovered(o, fromHistory.qty, fromHistory.prices, fromHistory.change);
+      }
       const r = this.book.applyOrderTotals({
         clientOrderId: link?.clientOrderId ?? o.clientOrderId,
         orderId: o.id,
@@ -370,33 +382,82 @@ export class Trading {
       if (TERMINAL.has(o.status)) changed = true;
       if (!r) continue;
       changed = true;
-      const kind = this.book.link(o.clientOrderId)?.kind;
-      this.journalChange('reconcile', r, { orderId: o.id, recoveredQty: r.recoveredQty, price: r.price });
-      const what = r.lateMatched
-        ? `${r.lateMatched} paired with the exit that was waiting for them`
-        : r.pairs.length
-          ? 'it closed lots oldest first'
-          : 'it opened a lot';
-      this.notice(
-        kind === 'external' ? 'warn' : 'info',
-        kind === 'external'
-          ? `${o.symbol}: ${o.side} ${r.recoveredQty} @ ${r.price} was filled by another program on this account and reported late; ${what}.`
-          : `${o.symbol}: recovered ${r.recoveredQty} shares the broker filled but did not report (${o.side} @ ${r.price}, order ${o.id.slice(0, 8)}); ${what}.`,
-      );
+      this.journalChange('reconcile', r, { orderId: o.id, recoveredQty: r.recoveredQty, price: r.price, source: 'order_totals' });
+      this.noticeRecovered(o, r.recoveredQty, [r.price], r, ' (from the order total; the fill history did not have it yet)');
     }
     if (changed) this.lotsChanged();
     this.compare(positions, chronological);
     return this.reconcile;
   }
 
-  /** First run with no lot state: import today's fills, marked imported. */
-  private bootstrap(orders: Order[]): void {
+  /** Today's fill history grouped by order, oldest first; empty if the broker would not give it. */
+  private async fillHistory(a: Active): Promise<Map<string, FillActivity[]>> {
+    const by = new Map<string, FillActivity[]>();
+    try {
+      for (const f of await a.broker.getFills(etMidnightIso())) {
+        const list = by.get(f.orderId) ?? [];
+        list.push(f);
+        by.set(f.orderId, list);
+      }
+    } catch (err) {
+      this.ctx.log('fill_history_error', { message: (err as Error).message });
+    }
+    for (const list of by.values()) list.sort((x, y) => x.ts.localeCompare(y.ts) || (x.cumQty ?? 0) - (y.cumQty ?? 0));
+    return by;
+  }
+
+  /**
+   * Apply an order's executions from the fill history that the lots have not seen. Each piece carries its
+   * position in the order (the running total), so pieces already applied from the stream are skipped.
+   */
+  private applyHistory(clientOrderId: string, o: Order, list: FillActivity[] | undefined): { qty: number; prices: number[]; change: Change } | undefined {
+    if (!list?.length) return undefined;
+    const before = (this.book.link(clientOrderId) ?? this.book.linkByOrderId(o.id))?.appliedQty ?? 0;
+    const change: Change = { opened: [], added: [], pairs: [], unmatched: 0 };
+    const prices: number[] = [];
+    let cum = 0;
+    for (const f of list) {
+      cum += f.qty;
+      const ch = this.book.applyFill({ clientOrderId, orderId: o.id, symbol: o.symbol, side: o.side, qty: f.qty, price: f.price, ts: f.ts, cumQty: cum });
+      if (!ch) continue;
+      prices.push(f.price);
+      change.opened.push(...ch.opened);
+      change.added.push(...ch.added);
+      for (const p of ch.pairs) if (!change.pairs.includes(p)) change.pairs.push(p);
+      change.unmatched += ch.unmatched;
+      if (ch.lateMatched) change.lateMatched = (change.lateMatched ?? 0) + ch.lateMatched;
+    }
+    const after = this.book.link(clientOrderId)?.appliedQty ?? 0;
+    return after > before ? { qty: after - before, prices, change } : undefined;
+  }
+
+  private noticeRecovered(o: Order, qty: number, prices: number[], ch: Change, how = ''): void {
+    if (!this.bootstrapped) return; // the first start says so once, in bootstrap
+    const kind = (this.book.link(o.clientOrderId) ?? this.book.linkByOrderId(o.id))?.kind;
+    const at = prices.length === 1 ? `@ ${prices[0]}` : `in ${prices.length} pieces @ ${prices.join(', ')}`;
+    const what = ch.lateMatched
+      ? `${ch.lateMatched} paired with the exit that was waiting for them`
+      : ch.pairs.length
+        ? 'it closed lots oldest first'
+        : 'it opened a lot';
+    this.notice(
+      kind === 'external' ? 'warn' : 'info',
+      kind === 'external'
+        ? `${o.symbol}: ${o.side} ${qty} ${at} was filled by another program on this account and reported late; ${what}${how}.`
+        : `${o.symbol}: recovered ${qty} shares the update stream missed (${o.side} ${at}, order ${o.id.slice(0, 8)}); ${what}${how}.`,
+    );
+  }
+
+  /** First run with no lot state: import today's fills, piece by piece from the fill history, marked imported. */
+  private bootstrap(orders: Order[], pieces: Map<string, FillActivity[]>): void {
     let n = 0;
     for (const o of orders) {
       if (o.filledQty <= 0 || o.filledAvgPrice == null) continue;
       this.book.registerEntry(o.clientOrderId, o.symbol, o.side); // replaced below by an imported link
       const link = this.book.link(o.clientOrderId)!;
       link.kind = 'imported';
+      const h = this.applyHistory(o.clientOrderId, o, pieces.get(o.id));
+      if (h) this.journalChange('import', h.change, { orderId: o.id, source: 'fill_history' });
       const ch = this.book.applyOrderTotals({
         clientOrderId: o.clientOrderId,
         orderId: o.id,

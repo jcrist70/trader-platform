@@ -1,17 +1,22 @@
-# ADR-0007: App shape — one desktop app or three
+# ADR-0007: App shape — separate apps under apps/
 
-- **Status:** Proposed (owner decision D3, open)
+- **Status:** Accepted (owner decision D3, 2026-12-21)
 - **Date:** 2026-12-21
 
-## Options
+## Decision
 
-1. **One desktop app** with Live, Practice, Develop, Review, and Data workspaces. Trader, tradeTutor, and tradeAgent remain the names of its modes in the pitch.
-2. **Three apps** (desk, tutor, agent) on the same shared packages, plus a Data Library window.
+The owner: "i do not want to be changing a massive spagetti ball app every time one app needs a tweak --- separate apps under apps/".
 
-## Recommendation
+**Separate apps,** each in its own folder under `apps/` (desk for Trader, tutor for tradeTutor, agent for tradeAgent, and a Data Library), each built, versioned, and released on its own. They share only what lives in `packages/` (contracts, client, rules, chart, and so on) and the services (master, order engine, stats). A change to one app touches only that app's folder; a change to a shared package is tested against every app in the same commit (ADR-0003).
 
-One app. With the order engine running as its own service, separate apps add installs and windows without adding isolation; one app makes "progress anywhere carries everywhere" visible in a single window.
+The quick-dev desk served by the master stays as it is (ADR-0012).
 
-## Needed before R2
+## Consequences
 
-The desk moves into the monorepo in R2, so this decision is needed before then.
+- Each app has its own entry point, window, and release; nothing app-specific goes into `packages/`.
+- Code that two apps need moves into a package rather than being copied.
+- The architecture check enforces that an app never imports another app.
+
+## Options considered
+
+One desktop app with Live, Practice, Develop, Review, and Data modes. Not chosen: every tweak to one mode would change and re-release the whole app.

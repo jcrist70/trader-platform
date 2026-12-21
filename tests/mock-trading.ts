@@ -22,6 +22,10 @@ export interface MockTrading {
   splitFills: (on: boolean) => void;
   /** The next n fill events are not sent on the stream (the order and position still change). */
   dropStreamFills: (n: number) => void;
+  /** Executions in the account's fill history (GET /v2/account/activities/FILL), as reported so far. */
+  fillHistory: () => Json[];
+  /** The fill history is unavailable (the broker refuses it), so recovery falls back to order totals. */
+  refuseFillHistory: (on: boolean) => void;
   /** Order reports (GET /v2/orders) lag position changes by this long. */
   lagOrderReports: (ms: number) => void;
   /** Another program on the account fills an order. */
@@ -45,6 +49,9 @@ export async function startMockTrading(): Promise<MockTrading> {
   let lagMs = 0;
   // What GET /v2/orders reports: a copy that can lag behind the live order.
   const reported = new Map<string, Json>();
+  // The account's fill history: one record per execution, appearing with the same lag as order reports.
+  const activities: Json[] = [];
+  let refuseActivities = false;
   const report = (o: Json) => {
     const copy = { ...o };
     if (lagMs > 0) setTimeout(() => reported.set(String(o.id), copy), lagMs);
@@ -71,6 +78,22 @@ export async function startMockTrading(): Promise<MockTrading> {
       updated_at: new Date().toISOString(),
     });
     report(o);
+    const act: Json = {
+      id: `${Date.now()}${String(activities.length).padStart(4, '0')}::${randomUUID()}`,
+      activity_type: 'FILL',
+      transaction_time: new Date().toISOString(),
+      type: done ? 'fill' : 'partial_fill',
+      price: String(price),
+      qty: String(qty),
+      side: o.side,
+      symbol,
+      leaves_qty: String(Number(o.qty) - cum),
+      cum_qty: String(cum),
+      order_id: o.id,
+      order_status: done ? 'filled' : 'partially_filled',
+    };
+    if (lagMs > 0) setTimeout(() => activities.push(act), lagMs);
+    else activities.push(act);
     if (opts.stream === false || drop > 0) {
       if (opts.stream !== false) drop--;
       return;
@@ -103,6 +126,15 @@ export async function startMockTrading(): Promise<MockTrading> {
     }
     if (req.method === 'GET' && /^\/v2\/stocks\/[A-Z.]+\/trades\/latest$/.test(url.pathname)) {
       return reply(200, { symbol: url.pathname.split('/')[3], trade: { t: new Date().toISOString(), p: 10.5, s: 100, x: 'V' } });
+    }
+    if (req.method === 'GET' && url.pathname === '/v2/account/activities/FILL') {
+      if (refuseActivities) return reply(403, { message: 'forbidden.' });
+      const after = url.searchParams.get('after') ?? '';
+      const size = Number(url.searchParams.get('page_size') ?? 100);
+      const token = url.searchParams.get('page_token');
+      let list = activities.filter((a) => String(a.transaction_time) > after);
+      if (token) list = list.slice(list.findIndex((a) => a.id === token) + 1);
+      return reply(200, list.slice(0, size));
     }
     if (req.method === 'GET' && url.pathname === '/v2/orders') {
       const status = url.searchParams.get('status');
@@ -209,7 +241,11 @@ export async function startMockTrading(): Promise<MockTrading> {
       const now = new Date().toISOString();
       const o: Json = { id: randomUUID(), client_order_id: `v01-${randomUUID().slice(0, 8)}`, created_at: now, submitted_at: now, updated_at: now, symbol, qty: String(qty), filled_qty: '0', filled_avg_price: null, order_type: 'market', type: 'market', side, time_in_force: 'day', limit_price: null, extended_hours: false, status: 'new' };
       orders.set(String(o.id), o);
-      execute(o, qty, price, opts);
+      if (split && qty > 1) {
+        const first = Math.ceil(qty * 0.6);
+        execute(o, first, price, opts);
+        execute(o, qty - first, Math.round((price + 0.01) * 100) / 100, opts);
+      } else execute(o, qty, price, opts);
     },
     fillLimits: (symbol) => {
       for (const o of orders.values()) if (o.symbol === symbol && o.type === 'limit' && ['new', 'accepted', 'partially_filled'].includes(String(o.status))) execute(o, Number(o.qty) - Number(o.filled_qty), Number(o.limit_price));
@@ -218,6 +254,11 @@ export async function startMockTrading(): Promise<MockTrading> {
     forgetOrders: () => {
       orders.clear();
       reported.clear();
+      activities.length = 0;
+    },
+    fillHistory: () => activities,
+    refuseFillHistory: (on) => {
+      refuseActivities = on;
     },
     stop: () =>
       new Promise((r) => {

@@ -10,10 +10,11 @@
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { MarketBars, type MarketQuote, type MarketSnapshot, type MarketStatus, type MarketTrade, Symbol as SymbolSchema } from '@tp/contracts';
+import { type MarketBar, MarketBars, type MarketQuote, type MarketSnapshot, type MarketStatus, type MarketTrade, type ReplayStatus, Symbol as SymbolSchema } from '@tp/contracts';
 import { replaceFile } from '@tp/instance';
 import { HttpError, queryOf, readJson, type Route, type ServiceContext } from '@tp/service-kit';
-import { listTapes, Recorder } from './recorder.ts';
+import { etDay, listTapes, Recorder } from './recorder.ts';
+import { Replay, replayAllowed, replayDays } from './replay.ts';
 import { ALPACA_DATA_URL, ALPACA_STREAM_URL, AlpacaRestError, AlpacaStream, type DataKeys, type Feed, fetchBars, fetchSnapshot, isNoSip } from './alpaca.ts';
 
 const QUOTE_INTERVAL_MS = 100;
@@ -38,6 +39,8 @@ export class MarketHub {
   private keyWatch: NodeJS.Timeout | undefined;
   private sipProbe: NodeJS.Timeout | undefined;
   private readonly recorder: Recorder;
+  /** A recorded session playing back (DEV and TEST). While set, it, not the live stream, feeds the channel. */
+  private replay: Replay | undefined;
 
   constructor(
     private readonly ctx: ServiceContext,
@@ -55,6 +58,11 @@ export class MarketHub {
     return this.config.fallback ? 'iex' : this.config.feed;
   }
 
+  /** The status clients see: during a replay its symbol list is the replay's. */
+  private view(): MarketStatus {
+    return this.replay ? { ...this.status, symbols: [...this.replay.symbols] } : this.status;
+  }
+
   private makeStatus(state: MarketStatus['state'], message?: string): MarketStatus {
     return {
       type: 'status',
@@ -70,19 +78,20 @@ export class MarketHub {
 
   private makeStream(feed: Feed): AlpacaStream {
     return new AlpacaStream(ALPACA_STREAM_URL(feed, this.env), feed, () => this.keys(), {
+      // The live stream is always recorded; while a replay plays, only the replay is published.
       onTrade: (t) => {
         this.lastTrade.set(t.symbol, t);
         this.recorder.trade(t);
-        this.ctx.publish('market', t);
+        if (!this.replay) this.ctx.publish('market', t);
       },
       onQuote: (q) => {
         this.lastQuote.set(q.symbol, q);
         this.recorder.quote(q); // every raw quote is recorded; only the published stream is coalesced
-        this.pendingQuotes.set(q.symbol, q);
+        if (!this.replay) this.pendingQuotes.set(q.symbol, q);
       },
       onBar: (b) => {
         this.recorder.bar(b);
-        this.ctx.publish('market', b);
+        if (!this.replay) this.ctx.publish('market', b);
       },
       onState: (state, message) => this.setState(state, message),
       onError: (code) => {
@@ -116,7 +125,7 @@ export class MarketHub {
     this.stream.stop();
     this.stream = this.makeStream(this.feed);
     this.status = this.makeStatus('connecting');
-    this.ctx.publish('market', this.status);
+    this.ctx.publish('market', this.view());
     this.apply();
   }
 
@@ -145,6 +154,7 @@ export class MarketHub {
       clearInterval(this.keyWatch);
       clearInterval(this.sipProbe);
       this.stream.stop();
+      this.replay?.stop();
       stopRecorder();
     };
   }
@@ -189,7 +199,7 @@ export class MarketHub {
     this.status = this.makeStatus(state, message);
     this.recorder.streamState(state === 'live', this.feed, this.config.watch, message ?? state);
     this.ctx.log('market_state', { state, message, feed: this.feed });
-    this.ctx.publish('market', this.status);
+    this.ctx.publish('market', this.view());
   }
 
   private apply(): void {
@@ -200,7 +210,7 @@ export class MarketHub {
     this.stream.setSymbols(this.config.watch);
     // Keep the published symbol list and feed current even when the state does not change.
     this.status = { ...this.makeStatus(this.status.state, this.status.message), since: this.status.since };
-    this.ctx.publish('market', this.status);
+    this.ctx.publish('market', this.view());
   }
 
   private flushQuotes(): void {
@@ -221,6 +231,60 @@ export class MarketHub {
     this.save();
     this.apply();
     return this.status;
+  }
+
+  // ------------------------------------------------------------ replay
+
+  private replayStatus(): ReplayStatus {
+    return this.replay ? this.replay.status() : { type: 'replay', state: 'off' };
+  }
+
+  /**
+   * The chart's bars during a replay: the recorded bars so far, preceded by the provider's bars for the
+   * part of that day before recording began (when a key is present), never past the replay clock.
+   */
+  private async replayBars(symbol: string): Promise<Omit<MarketBar, 'type' | 'symbol' | 'corrected'>[]> {
+    const r = this.replay!;
+    const clock = Date.parse(r.status().clock!);
+    const taped = (r.bars.get(symbol) ?? []).map(({ type: _t, symbol: _s, corrected: _c, ...b }) => b);
+    const firstTaped = taped.length ? Date.parse(taped[0]!.t) : Infinity;
+    let before: typeof taped = [];
+    const keys = this.keys();
+    if (keys) {
+      try {
+        before = (await fetchBars(ALPACA_DATA_URL(this.env), keys, symbol, r.feed, r.day)).filter((b) => Date.parse(b.t) < firstTaped && Date.parse(b.t) + 60_000 <= clock);
+      } catch (err) {
+        this.ctx.log('replay_bars_error', { symbol, message: (err as Error).message });
+      }
+    }
+    return [...before, ...taped];
+  }
+
+  /** The quote header during a replay: day figures from the replayed bars, latest trade and quote from the tape. */
+  private async replaySnapshot(symbol: string): Promise<MarketSnapshot> {
+    const r = this.replay!;
+    const bars = await this.replayBars(symbol);
+    const trade = r.lastTrade.get(symbol);
+    const quote = r.lastQuote.get(symbol);
+    let prevClose: number | undefined;
+    const keys = this.keys();
+    // The previous close is known for today's date; for an older day the header shows the day's range only.
+    if (keys && r.day === etDay(new Date().toISOString())) {
+      try {
+        prevClose = (await fetchSnapshot(ALPACA_DATA_URL(this.env), keys, symbol, r.feed)).prevClose;
+      } catch {
+        /* header without the previous close */
+      }
+    }
+    return {
+      symbol,
+      ...(trade ? { lastTrade: { price: trade.price, size: trade.size, ts: trade.ts, ...(trade.exchange ? { exchange: trade.exchange } : {}) } } : {}),
+      ...(quote ? { quote: { bid: quote.bid, bidSize: quote.bidSize, ask: quote.ask, askSize: quote.askSize, ts: quote.ts } } : {}),
+      ...(prevClose != null ? { prevClose } : {}),
+      ...(bars.length
+        ? { dayOpen: bars[0]!.o, dayHigh: Math.max(...bars.map((b) => b.h)), dayLow: Math.min(...bars.map((b) => b.l)), dayVolume: bars.reduce((a, b) => a + b.v, 0) }
+        : {}),
+    };
   }
 
   // ------------------------------------------------------------ REST
@@ -257,10 +321,80 @@ export class MarketHub {
         handler: () => ({
           status: 200,
           body: {
-            status: this.status,
-            latest: Object.fromEntries(this.config.watch.map((s) => [s, { trade: this.lastTrade.get(s), quote: this.lastQuote.get(s) }])),
+            status: this.view(),
+            latest: this.replay
+              ? Object.fromEntries(this.replay.symbols.map((s) => [s, { trade: this.replay!.lastTrade.get(s), quote: this.replay!.lastQuote.get(s) }]))
+              : Object.fromEntries(this.config.watch.map((s) => [s, { trade: this.lastTrade.get(s), quote: this.lastQuote.get(s) }])),
+            replay: this.replayStatus(),
           },
         }),
+      },
+      {
+        method: 'GET',
+        path: '/v1/replay',
+        auth: true,
+        handler: () => ({ status: 200, body: { allowed: replayAllowed(this.ctx.mode), status: this.replayStatus(), days: replayDays(this.recorder.status().store) } }),
+      },
+      {
+        method: 'POST',
+        path: '/v1/replay/start',
+        auth: true,
+        handler: async (req) => {
+          if (!replayAllowed(this.ctx.mode)) throw new HttpError(403, 'Replay runs in DEV and TEST only; PROD trades the live market.');
+          const body = await readJson<{ day?: string; feed?: string; symbols?: string[]; speed?: number; from?: string }>(req);
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(String(body.day ?? ''))) throw new HttpError(400, 'day is required, e.g. "2026-12-21"');
+          if (body.from != null && !/^\d{2}:\d{2}(:\d{2})?$/.test(body.from)) throw new HttpError(400, 'from is an ET time, e.g. "09:30"');
+          const feed: Feed = body.feed === 'sip' ? 'sip' : body.feed === 'iex' ? 'iex' : (replayDays(this.recorder.status().store).find((d) => d.day === body.day)?.feed ?? 'iex');
+          let replay: Replay;
+          try {
+            replay = new Replay(
+              this.recorder.status().store,
+              { day: body.day!, feed, ...(body.symbols ? { symbols: body.symbols.map((x) => String(x).toUpperCase()) } : {}), ...(body.speed != null ? { speed: Number(body.speed) } : {}), ...(body.from ? { from: body.from } : {}) },
+              {
+                trade: (t) => this.ctx.publish('market', t),
+                quote: (q) => this.pendingQuotes.set(q.symbol, q),
+                bar: (b) => this.ctx.publish('market', b),
+                status: (st) => this.ctx.publish('market', st),
+              },
+            );
+          } catch (err) {
+            throw new HttpError(400, (err as Error).message);
+          }
+          this.replay?.stop();
+          this.pendingQuotes.clear();
+          this.replay = replay;
+          this.ctx.log('replay_start', { day: replay.day, feed: replay.feed, symbols: replay.symbols, from: body.from });
+          this.ctx.publish('market', this.view());
+          replay.play();
+          return { status: 201, body: replay.status() };
+        },
+      },
+      {
+        method: 'POST',
+        path: '/v1/replay/control',
+        auth: true,
+        handler: async (req) => {
+          const body = await readJson<{ action?: string; speed?: number }>(req);
+          const r = this.replay;
+          if (!r) throw new HttpError(409, 'no replay is running');
+          try {
+            if (body.action === 'pause') r.pause();
+            else if (body.action === 'resume') r.play();
+            else if (body.action === 'speed') r.setSpeed(Number(body.speed));
+            else if (body.action === 'stop') {
+              r.stop();
+              this.replay = undefined;
+              this.pendingQuotes.clear();
+              this.ctx.log('replay_stop', { day: r.day });
+              this.ctx.publish('market', this.replayStatus());
+              this.ctx.publish('market', this.view());
+            } else throw new HttpError(400, 'action is pause, resume, speed, or stop');
+          } catch (err) {
+            if (err instanceof HttpError) throw err;
+            throw new HttpError(400, (err as Error).message);
+          }
+          return { status: 200, body: this.replayStatus() };
+        },
       },
       { method: 'GET', path: '/v1/recorder', auth: true, handler: () => ({ status: 200, body: this.recorder.status() }) },
       { method: 'GET', path: '/v1/tapes', auth: true, handler: () => ({ status: 200, body: { store: this.recorder.status().store, tapes: listTapes(this.recorder.status().store) } }) },
@@ -279,6 +413,7 @@ export class MarketHub {
         auth: true,
         handler: async (req) => {
           const symbol = symbolParam(req);
+          if (this.replay) return { status: 200, body: MarketBars.parse({ symbol, feed: this.replay.feed, bars: await this.replayBars(symbol) }) };
           const date = queryOf(req).get('date') ?? undefined;
           let used: Feed = this.feed;
           const bars = await rest((feed) => ((used = feed), fetchBars(ALPACA_DATA_URL(this.env), requireKeys(), symbol, feed, date)));
@@ -291,6 +426,7 @@ export class MarketHub {
         auth: true,
         handler: async (req) => {
           const symbol = symbolParam(req);
+          if (this.replay) return { status: 200, body: await this.replaySnapshot(symbol) };
           const snap: MarketSnapshot = await rest((feed) => fetchSnapshot(ALPACA_DATA_URL(this.env), requireKeys(), symbol, feed));
           return { status: 200, body: snap };
         },

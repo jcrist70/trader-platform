@@ -1,0 +1,23 @@
+{
+  "id": "comp.replay",
+  "kind": "component",
+  "title": "Session replay (DEV)",
+  "status": "is",
+  "milestone": "A0",
+  "rev": "0.8.0",
+  "home": "services/master/src/market/replay.ts",
+  "summary": "Plays a recorded day from the market-data store back through the master's market channel in arrival order, at 1\u00d7\u201330\u00d7 with pause and stop, from a chosen ET time; chart seed and header from the replayed bars. DEV and TEST only; orders are off on the desk while it plays; replayed events are never recorded again.",
+  "dependsOn": [
+    "comp.market-hub",
+    "comp.recorder"
+  ],
+  "adr": [
+    "0011",
+    "0013"
+  ],
+  "evidence": [
+    "services/master/src/market/replay.ts",
+    "services/master/src/market/hub.ts",
+    "tests/replay.test.ts"
+  ]
+}

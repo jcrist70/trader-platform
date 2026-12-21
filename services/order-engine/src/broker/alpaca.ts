@@ -68,6 +68,18 @@ export function normPosition(p: Json): Position {
   };
 }
 
+/** One execution from the account's fill history. */
+export interface FillActivity {
+  id: string;
+  orderId: string;
+  symbol: string;
+  side: 'buy' | 'sell';
+  qty: number;
+  price: number;
+  ts: string;
+  cumQty?: number;
+}
+
 export class AlpacaTrading {
   constructor(
     readonly profileId: string,
@@ -113,6 +125,37 @@ export class AlpacaTrading {
       ...(a.daytrade_count != null ? { daytradeCount: n(a.daytrade_count)! } : {}),
       ...(a.pattern_day_trader != null ? { patternDayTrader: Boolean(a.pattern_day_trader) } : {}),
     };
+  }
+
+  /**
+   * Today's executions from the account's fill history (GET /v2/account/activities/FILL), oldest first:
+   * one record per execution with its own price, quantity, and time. Pages of 100, up to `maxPages`.
+   */
+  async getFills(afterIso: string, maxPages = 20): Promise<FillActivity[]> {
+    const out: FillActivity[] = [];
+    let token: string | undefined;
+    for (let page = 0; page < maxPages; page++) {
+      const q = new URLSearchParams({ after: afterIso, direction: 'asc', page_size: '100', ...(token ? { page_token: token } : {}) });
+      const list = await this.call<Json[]>('GET', `/v2/account/activities/FILL?${q}`);
+      for (const f of list) {
+        const qty = n(f.qty);
+        const price = n(f.price);
+        if (!qty || price == null || !f.order_id) continue;
+        out.push({
+          id: String(f.id),
+          orderId: String(f.order_id),
+          symbol: String(f.symbol),
+          side: f.side === 'buy' ? 'buy' : 'sell',
+          qty: Math.abs(qty),
+          price,
+          ts: String(f.transaction_time),
+          ...(n(f.cum_qty) != null ? { cumQty: n(f.cum_qty)! } : {}),
+        });
+      }
+      if (list.length < 100) break;
+      token = String(list[list.length - 1]!.id);
+    }
+    return out;
   }
 
   async getPositions(): Promise<Position[]> {

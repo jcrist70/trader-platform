@@ -40,6 +40,13 @@ export interface Link {
   qty?: number;
   /** When the link was made or last applied a fill; links are only forgotten after their day ends. */
   ts?: string;
+  /**
+   * Where each applied execution ended in the order (the order's filled total right after it). The stream
+   * and the fill history both report it, so a piece is recognised whichever source brings it, in any order.
+   */
+  appliedEnds?: number[];
+  /** Up to this filled total the order was brought from its totals (no pieces known); later reports inside it are duplicates. */
+  coveredTo?: number;
   clientTs?: string;
   done: boolean;
 }
@@ -209,10 +216,14 @@ export class LotBook {
    */
   applyFill(o: { clientOrderId: string; orderId?: string; symbol: string; side: 'buy' | 'sell'; qty: number; price: number; ts: string; cumQty?: number }): Change | undefined {
     const link = this.ensureLink(o.clientOrderId, o.orderId, o.symbol, o.side);
-    // With the cumulative quantity we can tell a duplicate from a new execution.
-    if (o.cumQty != null && o.cumQty <= link.appliedQty) return undefined;
-    const qty = o.cumQty != null ? Math.min(o.qty, o.cumQty - link.appliedQty) : o.qty;
-    return this.apply(link, { qty, price: o.price, ts: o.ts, ...(o.orderId ?? link.orderId ? { orderId: o.orderId ?? link.orderId } : {}) });
+    // An execution is known by where it ends in the order; the same piece from the stream and from the
+    // fill history, or delivered twice, is applied once.
+    if (o.cumQty != null) {
+      const ends = (link.appliedEnds ??= []);
+      if (ends.includes(o.cumQty) || (link.coveredTo != null && o.cumQty <= link.coveredTo)) return undefined;
+      ends.push(o.cumQty);
+    }
+    return this.apply(link, { qty: o.qty, price: o.price, ts: o.ts, ...(o.orderId ?? link.orderId ? { orderId: o.orderId ?? link.orderId } : {}) });
   }
 
   /**
@@ -229,6 +240,7 @@ export class LotBook {
     if (missing > 0 && o.filledAvgPrice != null) {
       const price = round4((o.filledAvgPrice * o.filledQty - link.appliedNotional) / missing);
       result = { ...this.apply(link, { qty: missing, price, ts: o.ts, orderId: o.orderId, fromTotals: true }), recoveredQty: missing, price };
+      link.coveredTo = o.filledQty;
     }
     if (o.terminal) this.finish(o.clientOrderId);
     return result;
@@ -320,6 +332,7 @@ export class LotBook {
     lot.qty += qty;
     lot.entryPrice = round4(notional / lot.entryQty);
     lot.fills.push({ ...piece, qty });
+    lot.fills.sort((x, y) => x.ts.localeCompare(y.ts));
     change.added.push({ lot, qty, price });
   }
 
@@ -354,6 +367,7 @@ export class LotBook {
         this.pairs.push(pair);
       }
       pair.exitFills.push({ ...piece, qty: m });
+      pair.exitFills.sort((x, y) => x.ts.localeCompare(y.ts));
       pair.qty += m;
       pair.exitPrice = round4(pair.exitFills.reduce((a, f) => a + f.qty * f.price, 0) / pair.qty);
       pair.entryPrice = lot.entryPrice;

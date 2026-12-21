@@ -129,16 +129,33 @@ test('partial fills build one lot; Full only sends fill-or-kill; the default com
   }
 });
 
-test('a fill the stream never reported is recovered from the broker’s order totals, with a notice', async () => {
+test('a fill the stream never reported is recovered from the fill history as the exact piece, with a notice', async () => {
   const h = await start();
   try {
     h.mock.splitFills(true);
-    h.mock.dropStreamFills(1); // the 60-share part arrives, the 40-share part never does
+    h.mock.dropStreamFills(1); // one of the two executions never arrives on the stream
     await h.call('POST', '/v1/orders', buy(100));
     const v = await h.until((x) => x.lots[0]?.qty === 100, 'all 100 shares in the lot');
     assert.equal(v.lots[0]!.entryPrice, 10.508);
-    assert.ok(h.events.some((e) => e.type === 'notice' && /recovered \d+ shares the broker filled but did not report/.test(e.text)));
+    assert.deepEqual(v.lots[0]!.fills.map((f) => [f.qty, f.price, !!f.fromTotals]), [[60, 10.5, false], [40, 10.52, false]], 'both pieces at their own prices');
+    assert.ok(h.events.some((e) => e.type === 'notice' && /recovered \d+ shares the update stream missed/.test(e.text)));
     assert.ok(journal(h.engine).some((x) => x.kind === 'lot_filled' && x.cause === 'reconcile'));
+  } finally {
+    await h.stop();
+  }
+});
+
+test('without the fill history, a missed fill is recovered from the order totals and marked so', async () => {
+  const h = await start();
+  try {
+    h.mock.refuseFillHistory(true);
+    h.mock.splitFills(true);
+    h.mock.dropStreamFills(1);
+    await h.call('POST', '/v1/orders', buy(100));
+    const v = await h.until((x) => x.lots[0]?.qty === 100, 'all 100 shares in the lot');
+    assert.equal(v.lots[0]!.entryPrice, 10.508);
+    assert.equal(v.lots[0]!.fills.filter((f) => f.fromTotals).length, 1);
+    assert.ok(h.events.some((e) => e.type === 'notice' && /from the order total/.test(e.text)));
   } finally {
     await h.stop();
   }
@@ -215,6 +232,7 @@ test('first start: today’s earlier fills and open positions are imported as pa
   try {
     const v = await h.until((x) => x.pairs.length === 1 && x.lots.length === 1, 'import');
     assert.deepEqual(v.pairs.map((p) => [p.symbol, p.side, p.qty, p.pl, p.source]), [['RGTI', 'short', 100, 2, 'imported']]);
+    assert.deepEqual(v.pairs[0]!.exitFills.map((f) => [f.qty, f.price, !!f.fromTotals]), [[100, 12.83, false]], 'pieces come from the fill history');
     assert.deepEqual(v.lots.map((l) => [l.symbol, l.qty, l.source]), [['IONQ', 20, 'imported']]);
     assert.equal(v.reconcile.state, 'in-sync');
   } finally {
@@ -260,6 +278,25 @@ test('a position held from before today is shown as a disagreement, not guessed 
     const done = await h.until((x) => x.reconcile.state === 'in-sync', 'flattened, in sync');
     assert.equal(h.mock.position('IONQ'), 0);
     assert.equal(done.pairs.length, 0, 'no entry price is known, so no trade is invented');
+  } finally {
+    await h.stop();
+  }
+});
+
+test('first start imports a cover that filled in two pieces as two pieces', async () => {
+  const h = await start({
+    before: async (m) => {
+      m.externalFill('RGTI', 'sell', 100, 12.85);
+      await new Promise((r) => setTimeout(r, 5));
+      m.splitFills(true);
+      m.externalFill('RGTI', 'buy', 100, 12.83);
+    },
+  });
+  try {
+    const v = await h.until((x) => x.pairs.length === 1, 'import');
+    assert.equal(v.pairs[0]!.exitFills.length, 2);
+    assert.ok(v.pairs[0]!.exitFills.every((f) => !f.fromTotals));
+    assert.equal(v.pairs[0]!.qty, 100);
   } finally {
     await h.stop();
   }

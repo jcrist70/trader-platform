@@ -56,7 +56,7 @@ Every order's click, send, acknowledgement, and fill is written to `<instance>/j
 
 ### Lots and pairs
 
-Each buy (or each short sale) opens its own **lot**. Every execution is kept as Alpaca reported it: under each lot an *in* line lists its pieces (shares, price, time), and under each closed trade an *in* and an *out* line; an order that ended short shows *unfilled N*. Buy several times and every lot keeps its own entry price; exit any one of them, at market or at a limit, and the others are untouched. An exit and the lot it closes form a **pair**, shown under *Trades today* with its P/L. One symbol holds lots in one direction at a time: while long lots are open the ticket only buys more, and selling is done lot by lot (or with Flatten). **Flatten** closes every lot of the selected symbol; **Flatten all** closes everything.
+Each buy (or each short sale) opens its own **lot**. Every execution is kept as Alpaca reported it: under each lot an *in* line lists its pieces (shares, price, time), and under each closed trade an *in* and an *out* line; an order that ended short shows *unfilled N*. Pieces the update stream missed, and today's trades from before the first start, are read from Alpaca's fill history, so they keep their own prices and times; only if that history is unavailable is a piece filled in from the order's total, marked \*. Buy several times and every lot keeps its own entry price; exit any one of them, at market or at a limit, and the others are untouched. An exit and the lot it closes form a **pair**, shown under *Trades today* with its P/L. One symbol holds lots in one direction at a time: while long lots are open the ticket only buys more, and selling is done lot by lot (or with Flatten). **Flatten** closes every lot of the selected symbol; **Flatten all** closes everything.
 
 **Partial fills** are your choice. With *allow partial fill* ticked, an order can fill in pieces and the pieces build one lot; unticked, an entry fills completely or not at all (fill or kill). The tick starts from `<instance>/config/trading.json`:
 
@@ -69,6 +69,10 @@ Each buy (or each short sale) opens its own **lot**. Every execution is kept as 
 ## Recording
 
 While the desk watches symbols, the master records every trade, quote, and bar for them into one market-data store per machine (`<app data>/trader-platform/store`). `pnpm tapes` lists what is recorded. The desk's *REC* pill shows it working.
+
+## Replay (DEV)
+
+In DEV, **▶ Replay** in the desk's header plays a recorded day back through the chart, quotes, and time & sales: pick the day, the ET time to start from, and the speed (1×, 2×, 5×, 10×, 30×). A blue bar shows the replay clock with Pause, speed, and Stop. Events play in the order they arrived; the chart starts with the day's bars up to the start time. Orders are off while a replay plays, because they would go to your real broker account at today's prices; practice fills against a replay come with tradeTutor's simulator. The live stream keeps recording underneath, and a replay is never recorded again. PROD has no replay.
 
 ## Credentials
 

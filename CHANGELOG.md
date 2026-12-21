@@ -2,6 +2,28 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.8.0] — 2026-12-21 — replay a recorded session in DEV
+
+### Delivers
+
+- **▶ Replay in the desk header (DEV and TEST).** Pick a recorded day, the ET time to start from, and a speed (1×, 2×, 5×, 10×, 30×). The chart, quote header, watch list, and time & sales play that day back in the order the events arrived. A blue bar shows the replay date and clock, with Pause/Resume, speed, and Stop; the header clock and session pill follow the replay clock.
+- **Starting mid-day works:** everything before the start time is applied first, so the chart opens with the day's bars up to that moment and the header with the latest quote and trade.
+- **Orders are off while a replay plays**, because the order engine trades your real account at today's prices. Stop returns the desk to the live market.
+- **The master:** `GET /v1/replay` (the recorded days it can play), `POST /v1/replay/start`, `POST /v1/replay/control`; a `replay` event on the market channel (contracts 0.6.0). PROD refuses replay. The live stream keeps recording during a replay, and replayed events are never recorded again (ADR-0013).
+- **Decisions recorded:** separate apps under `apps/` (ADR-0007, accepted) and trendstat's full capability as a stats service in the monorepo (ADR-0008, accepted; ADR-0003 amended).
+
+### Observe it
+
+- After today's session: ▶ Replay → today's date → From 09:30 → 10× → Start replay. Time & sales runs at ten times speed from the recording's first events; Pause freezes the clock; Stop brings back the live desk.
+
+## [0.7.3] — 2026-12-21 — real fill pieces from Alpaca's fill history
+
+### Delivers
+
+- **Every recovered or imported piece is the real execution.** The order engine reads the account's fill history (`GET /v2/account/activities/FILL`) whenever something is missing: on the first start of a day, and when the update stream missed a fill. Each piece keeps its own shares, price, and time, so this morning's cover shows the pieces it actually filled in, not one line at the average. The history is only read when something is missing.
+- **Each execution is recognised by where it ends in its order**, so a piece that comes from both the stream and the history, in either order, is counted once.
+- Only when the history does not have a piece yet is the gap filled from the order's total, marked \* on the desk, and the notice says so.
+
 ## [0.7.2] — 2026-12-21 — restart double count fixed; desk fits narrower windows
 
 ### Fixes
