@@ -1,0 +1,21 @@
+{
+  "id": "if.rest",
+  "kind": "interface",
+  "title": "REST",
+  "status": "is",
+  "milestone": "A0",
+  "rev": "0.1.0",
+  "home": "packages/service-kit",
+  "summary": "JSON over HTTP on loopback; /health open, /v1/* behind the service's own bearer token; OpenAPI per service.",
+  "dependsOn": [
+    "pkg.service-kit"
+  ],
+  "adr": [
+    "0004"
+  ],
+  "evidence": [
+    "specs/openapi.master.json",
+    "specs/openapi.order-engine.json",
+    "tests/services.test.ts"
+  ]
+}

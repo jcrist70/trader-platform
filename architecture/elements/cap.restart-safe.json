@@ -1,0 +1,23 @@
+{
+  "id": "cap.restart-safe",
+  "kind": "capability",
+  "title": "Restart at any time",
+  "status": "is",
+  "milestone": "A0",
+  "rev": "0.1.0",
+  "home": "packages/service-kit",
+  "summary": "A crashed service restarts on its stale lock; a clean stop (stdin close, Ctrl-C, Ctrl-Break, SIGTERM) removes its lock and run record; a new boot id tells clients to reset; subscribers reconnect and resume on their own.",
+  "dependsOn": [
+    "pkg.service-kit",
+    "pkg.client"
+  ],
+  "adr": [
+    "0002",
+    "0005",
+    "0009"
+  ],
+  "evidence": [
+    "tests/services.test.ts",
+    "tests/instance.test.ts"
+  ]
+}

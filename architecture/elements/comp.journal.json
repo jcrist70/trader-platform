@@ -1,0 +1,16 @@
+{
+  "id": "comp.journal",
+  "kind": "component",
+  "title": "Execution journal",
+  "status": "will",
+  "milestone": "R2",
+  "home": "services/order-engine",
+  "summary": "Append-only, written only by the order engine; the master ingests it into the record.",
+  "dependsOn": [
+    "svc.order-engine"
+  ],
+  "adr": [
+    "0001"
+  ],
+  "evidence": []
+}

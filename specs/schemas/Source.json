@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "id": "Source",
+  "description": "Who produced an event. Every event carries its source (P6).",
+  "type": "object",
+  "properties": {
+    "service": {
+      "$ref": "#/$defs/ServiceName"
+    },
+    "mode": {
+      "$ref": "#/$defs/Mode"
+    }
+  },
+  "required": [
+    "service",
+    "mode"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "ServiceName": {
+      "id": "ServiceName",
+      "description": "The two services (ADR-0001). The order engine alone touches money.",
+      "type": "string",
+      "enum": [
+        "master",
+        "order-engine"
+      ]
+    },
+    "Mode": {
+      "id": "Mode",
+      "description": "Instance mode. PROD, DEV, and TEST run side by side without sharing ports, credentials, journals, records, or configuration (ADR-0002).",
+      "type": "string",
+      "enum": [
+        "prod",
+        "dev",
+        "test"
+      ]
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "id": "pkg.service-kit",
+  "kind": "package",
+  "title": "Service kit",
+  "status": "is",
+  "milestone": "A0",
+  "rev": "0.1.0",
+  "home": "packages/service-kit",
+  "summary": "The one service shell both services use: REST, WSS channels with sequence and resume, auth, lock, record, log, clean shutdown (P7).",
+  "dependsOn": [
+    "pkg.contracts",
+    "pkg.instance"
+  ],
+  "adr": [
+    "0004"
+  ],
+  "evidence": [
+    "packages/service-kit/src/index.ts",
+    "tests/services.test.ts"
+  ]
+}

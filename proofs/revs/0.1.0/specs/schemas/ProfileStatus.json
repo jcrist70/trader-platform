@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "id": "ProfileStatus",
+  "description": "Whether this instance accepts a profile. DEV and TEST refuse live accounts (ADR-0002).",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "account": {
+      "$ref": "#/$defs/AccountKind"
+    },
+    "accepted": {
+      "type": "boolean"
+    },
+    "reason": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "account",
+    "accepted"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "AccountKind": {
+      "id": "AccountKind",
+      "type": "string",
+      "enum": [
+        "paper",
+        "live"
+      ]
+    }
+  }
+}

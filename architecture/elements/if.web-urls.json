@@ -1,0 +1,20 @@
+{
+  "id": "if.web-urls",
+  "kind": "interface",
+  "title": "Web URLs",
+  "status": "is",
+  "milestone": "A0",
+  "rev": "0.1.0",
+  "home": "services/master",
+  "summary": "The status page at / is the first view. Object views under /v/<kind>/<id> and the trader:// scheme come in later revs.",
+  "dependsOn": [
+    "svc.master"
+  ],
+  "adr": [
+    "0004"
+  ],
+  "evidence": [
+    "services/master/src/main.ts",
+    "tests/services.test.ts"
+  ]
+}

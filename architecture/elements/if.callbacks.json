@@ -1,0 +1,21 @@
+{
+  "id": "if.callbacks",
+  "kind": "interface",
+  "title": "Callbacks",
+  "status": "is",
+  "milestone": "A0",
+  "rev": "0.1.0",
+  "home": "packages/client",
+  "summary": "In-process handlers (onEvent, onReset, onState) today. Signed outbound webhooks and the off-by-default inbound webhook come later.",
+  "dependsOn": [
+    "pkg.client",
+    "if.wss"
+  ],
+  "adr": [
+    "0004"
+  ],
+  "evidence": [
+    "packages/client/src/index.ts",
+    "tests/services.test.ts"
+  ]
+}

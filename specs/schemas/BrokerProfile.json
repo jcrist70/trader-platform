@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "id": "BrokerProfile",
+  "description": "A broker account the order engine may trade (configuration object).",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "broker": {
+      "type": "string",
+      "const": "alpaca"
+    },
+    "account": {
+      "$ref": "#/$defs/AccountKind"
+    },
+    "keychainRef": {
+      "description": "Reference to the Keychain item holding the trading keys. Never the key itself.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "broker",
+    "account",
+    "keychainRef"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "AccountKind": {
+      "id": "AccountKind",
+      "type": "string",
+      "enum": [
+        "paper",
+        "live"
+      ]
+    }
+  }
+}

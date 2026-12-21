@@ -1,0 +1,9 @@
+{
+  "service": "master",
+  "mode": "prod",
+  "root": "/var/folders/7v/sjhgm65n1bxdpcsm0b95w88c0000gn/T/tp-home-mvvO6c/prod",
+  "port": 53190,
+  "keychainNamespace": "trader-platform.prod",
+  "bootId": "8a8f1cad-2fb7-4e8d-9487-37dc00e76896",
+  "version": "0.1.0"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "@tp/master",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@tp/contracts": "workspace:*", "@tp/instance": "workspace:*", "@tp/service-kit": "workspace:*" }
+}

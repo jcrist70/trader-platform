@@ -1,0 +1,125 @@
+#!/usr/bin/env node
+/**
+ * `pnpm check:architecture` — validates the element registry and the ADRs (METHODOLOGY Part 1, ADR-0005).
+ *
+ * Every element in architecture/elements/*.json:
+ *   - has a unique id that matches its file name, a known kind and status, and a milestone;
+ *   - has exactly one home, and a status "is" element's home exists;
+ *   - depends only on elements that exist, with no cycles;
+ *   - cites ADRs that exist;
+ *   - if status is "is": names a rev and has evidence, and every evidence path exists.
+ * Every ADR has a Status line of Accepted, Proposed, Superseded, or Rejected.
+ *
+ * Writes architecture/REGISTRY.md (generated; do not edit) unless --no-write.
+ * Exits 1 with a list of problems when anything fails. --json prints a machine-readable report.
+ */
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const EL_DIR = join(ROOT, 'architecture', 'elements');
+const ADR_DIR = join(ROOT, 'architecture', 'decisions');
+const KINDS = ['service', 'component', 'package', 'capability', 'interface', 'config', 'policy'];
+const STATUSES = ['is', 'will', 'can'];
+const MILESTONES = ['A0', 'R0', 'R1', 'R2', 'R3', 'R4'];
+const args = new Set(process.argv.slice(2));
+
+const problems = [];
+const fail = (where, msg) => problems.push(`${where}: ${msg}`);
+
+// ADRs
+const adrs = new Map();
+for (const f of readdirSync(ADR_DIR).filter((f) => /^\d{4}-.+\.md$/.test(f)).sort()) {
+  const num = f.slice(0, 4);
+  const text = readFileSync(join(ADR_DIR, f), 'utf8').replace(/\r\n/g, '\n'); // Windows checkouts may use CRLF
+  const title = (text.match(/^# (.+)$/m) ?? [])[1] ?? '';
+  const status = (text.match(/^- \*\*Status:\*\* (\w+)/m) ?? [])[1];
+  if (!status || !['Accepted', 'Proposed', 'Superseded', 'Rejected'].includes(status)) fail(`ADR ${f}`, 'missing or unknown Status');
+  if (adrs.has(num)) fail(`ADR ${f}`, `number ${num} used twice`);
+  adrs.set(num, { file: f, title, status });
+}
+
+// Elements
+const elements = new Map();
+for (const f of readdirSync(EL_DIR).filter((f) => f.endsWith('.json')).sort()) {
+  let e;
+  try {
+    e = JSON.parse(readFileSync(join(EL_DIR, f), 'utf8'));
+  } catch (err) {
+    fail(f, `invalid JSON (${err.message})`);
+    continue;
+  }
+  const where = e.id ?? f;
+  if (!e.id || `${e.id}.json` !== f) fail(f, 'id must match the file name');
+  if (elements.has(e.id)) fail(where, 'duplicate id');
+  if (!KINDS.includes(e.kind)) fail(where, `kind must be one of ${KINDS.join(', ')}`);
+  if (!STATUSES.includes(e.status)) fail(where, `status must be one of ${STATUSES.join(', ')}`);
+  if (!MILESTONES.includes(e.milestone)) fail(where, `milestone must be one of ${MILESTONES.join(', ')}`);
+  if (typeof e.title !== 'string' || !e.title) fail(where, 'title required');
+  if (typeof e.summary !== 'string' || !e.summary) fail(where, 'summary required');
+  if (typeof e.home !== 'string' || !e.home) fail(where, 'exactly one home (a path) required');
+  else if (e.status === 'is' && !existsSync(join(ROOT, e.home))) fail(where, `home ${e.home} does not exist`);
+  for (const k of ['dependsOn', 'adr', 'evidence']) if (!Array.isArray(e[k])) fail(where, `${k} must be an array`);
+  if (e.status === 'is') {
+    if (!/^\d+\.\d+\.\d+$/.test(e.rev ?? '')) fail(where, 'an existing element names the rev that introduced it');
+    if (!e.evidence?.length) fail(where, 'an existing element needs evidence');
+    for (const p of e.evidence ?? []) if (!existsSync(join(ROOT, p.split('#')[0]))) fail(where, `evidence ${p} does not exist`);
+  }
+  for (const a of e.adr ?? []) if (!adrs.has(a)) fail(where, `ADR-${a} does not exist`);
+  elements.set(e.id, e);
+}
+for (const e of elements.values()) {
+  for (const d of e.dependsOn ?? []) {
+    if (!elements.has(d)) fail(e.id, `depends on unknown ${d}`);
+    else if (e.status === 'is' && elements.get(d).status !== 'is') fail(e.id, `exists but depends on ${d}, which does not exist yet`);
+  }
+}
+// Cycles
+const state = new Map();
+const visit = (id, path) => {
+  if (state.get(id) === 'done') return;
+  if (state.get(id) === 'active') return fail(id, `dependency cycle: ${[...path, id].join(' → ')}`);
+  state.set(id, 'active');
+  for (const d of elements.get(id)?.dependsOn ?? []) if (elements.has(d)) visit(d, [...path, id]);
+  state.set(id, 'done');
+};
+for (const id of elements.keys()) visit(id, []);
+
+// Registry document
+const byStatus = (s) => [...elements.values()].filter((e) => e.status === s);
+const row = (e) =>
+  `| \`${e.id}\` | ${e.kind} | ${e.title} | ${e.milestone}${e.rev ? ` (${e.rev})` : ''} | \`${e.home}\` | ${e.dependsOn.map((d) => `\`${d}\``).join(', ') || '—'} | ${e.adr.map((a) => `[${a}](decisions/${adrs.get(a)?.file})`).join(', ') || '—'} |`;
+const head = '| Id | Kind | Title | Milestone | Home | Depends on | ADRs |\n|---|---|---|---|---|---|---|';
+const md = `# Architecture registry
+
+Generated by \`pnpm check:architecture\` from \`architecture/elements/*.json\`. Do not edit by hand.
+
+## Exists
+
+${head}
+${byStatus('is').map(row).join('\n')}
+
+## Planned
+
+${head}
+${byStatus('will').map(row).join('\n')}
+${byStatus('can').length ? `\n## Possible\n\n${head}\n${byStatus('can').map(row).join('\n')}\n` : ''}
+## Decisions
+
+| ADR | Title | Status |
+|---|---|---|
+${[...adrs.entries()].map(([n, a]) => `| [${n}](decisions/${a.file}) | ${a.title.replace(/^ADR-\d+:\s*/, '')} | ${a.status} |`).join('\n')}
+`;
+if (!args.has('--no-write') && problems.length === 0) writeFileSync(join(ROOT, 'architecture', 'REGISTRY.md'), md);
+
+const report = {
+  ok: problems.length === 0,
+  elements: { is: byStatus('is').length, will: byStatus('will').length, can: byStatus('can').length },
+  adrs: Object.fromEntries([...adrs.entries()].map(([n, a]) => [n, a.status])),
+  problems,
+};
+if (args.has('--json')) console.log(JSON.stringify(report, null, 2));
+else if (report.ok) console.log(`architecture ok: ${report.elements.is} existing, ${report.elements.will} planned elements; ${adrs.size} ADRs`);
+else console.error(`architecture check failed:\n  ${problems.join('\n  ')}`);
+process.exit(report.ok ? 0 : 1);

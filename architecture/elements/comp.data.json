@@ -1,0 +1,16 @@
+{
+  "id": "comp.data",
+  "kind": "component",
+  "title": "Market-data store and Data Library",
+  "status": "will",
+  "milestone": "R1",
+  "home": "services/master",
+  "summary": "Fetch once, store once: catalog and store (Parquet and DuckDB) in R1; Data Library UI and per-symbol automation in R2.",
+  "dependsOn": [
+    "svc.master"
+  ],
+  "adr": [
+    "0001"
+  ],
+  "evidence": []
+}

@@ -1,0 +1,20 @@
+{
+  "id": "pkg.instance",
+  "kind": "package",
+  "title": "Instance",
+  "status": "is",
+  "milestone": "A0",
+  "rev": "0.1.0",
+  "home": "packages/instance",
+  "summary": "Mode, instance root, port blocks, credential namespace, single-instance lock, discovery records.",
+  "dependsOn": [
+    "pkg.contracts"
+  ],
+  "adr": [
+    "0002"
+  ],
+  "evidence": [
+    "packages/instance/src/index.ts",
+    "tests/instance.test.ts"
+  ]
+}

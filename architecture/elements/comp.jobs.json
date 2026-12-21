@@ -1,0 +1,17 @@
+{
+  "id": "comp.jobs",
+  "kind": "component",
+  "title": "Session-clock jobs",
+  "status": "will",
+  "milestone": "R1",
+  "home": "services/master",
+  "summary": "Session-clock workers: tutor replay at 5x to 30x in R1; agent batch runs, unthrottled, in R3.",
+  "dependsOn": [
+    "svc.master",
+    "comp.data"
+  ],
+  "adr": [
+    "0001"
+  ],
+  "evidence": []
+}

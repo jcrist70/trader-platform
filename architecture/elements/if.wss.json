@@ -1,0 +1,20 @@
+{
+  "id": "if.wss",
+  "kind": "interface",
+  "title": "WebSocket streams",
+  "status": "is",
+  "milestone": "A0",
+  "rev": "0.1.0",
+  "home": "packages/service-kit",
+  "summary": "Channels with per-boot sequence numbers; resume with from and boot; reset on a new boot or a gap.",
+  "dependsOn": [
+    "pkg.service-kit"
+  ],
+  "adr": [
+    "0004"
+  ],
+  "evidence": [
+    "specs/asyncapi.master.json",
+    "tests/services.test.ts"
+  ]
+}

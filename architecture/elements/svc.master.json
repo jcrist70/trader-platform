@@ -1,0 +1,22 @@
+{
+  "id": "svc.master",
+  "kind": "service",
+  "title": "Master",
+  "status": "is",
+  "milestone": "A0",
+  "rev": "0.1.0",
+  "home": "services/master",
+  "summary": "Gateway and home of the shared components (market hub, data, record, jobs, stats in later revs). Reads the order engine; never places orders and never supervises it. Rev 0.1.0: health, instance, service discovery, status page.",
+  "dependsOn": [
+    "pkg.contracts",
+    "pkg.instance",
+    "pkg.service-kit"
+  ],
+  "adr": [
+    "0001"
+  ],
+  "evidence": [
+    "services/master/src/main.ts",
+    "tests/services.test.ts"
+  ]
+}

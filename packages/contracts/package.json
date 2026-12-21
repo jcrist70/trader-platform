@@ -1,0 +1,13 @@
+{
+  "name": "@tp/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./specs": "./src/specs.ts"
+  },
+  "dependencies": {
+    "zod": "^3.25.76"
+  }
+}

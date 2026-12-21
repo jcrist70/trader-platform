@@ -1,0 +1,8 @@
+{
+  "name": "@tp/service-kit",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": { "@tp/contracts": "workspace:*", "@tp/instance": "workspace:*", "ws": "^8.18.0" }
+}

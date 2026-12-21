@@ -1,0 +1,39 @@
+{
+  "name": "trader-platform",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Trader platform rev2: order engine and master services, shared contracts, PROD/DEV/TEST instances.",
+  "type": "module",
+  "packageManager": "pnpm@10.12.1",
+  "engines": {
+    "node": ">=22.4"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --import tsx --test --test-timeout=30000 --test-reporter=spec \"tests/*.test.ts\"",
+    "check:architecture": "node tools/check-architecture.mjs",
+    "specs": "node --import tsx tools/gen-specs.ts",
+    "dev:master": "node tools/run.mjs master --mode dev --watch",
+    "dev:order-engine": "node tools/run.mjs order-engine --mode dev --watch",
+    "start:master": "node tools/run.mjs master --mode prod",
+    "start:order-engine": "node tools/run.mjs order-engine --mode prod",
+    "rev": "node tools/rev.mjs",
+    "dev": "node tools/dev.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.8.3"
+  },
+  "dependencies": {
+    "@tp/client": "workspace:*",
+    "@tp/contracts": "workspace:*",
+    "@tp/instance": "workspace:*",
+    "@tp/service-kit": "workspace:*"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  }
+}

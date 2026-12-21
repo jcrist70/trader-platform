@@ -1,0 +1,309 @@
+/**
+ * @tp/service-kit — the one implementation of a platform service's shell (P7).
+ *
+ * Both services use it: REST on loopback, WSS channels with sequence numbers and resume (P2),
+ * bearer-token auth, single-instance lock, discovery record, structured log, clean shutdown.
+ * TLS on loopback arrives in a later rev (ADR-0004); until then the services bind to 127.0.0.1 only.
+ */
+import { randomUUID, timingSafeEqual } from 'node:crypto';
+import { appendFileSync, readFileSync } from 'node:fs';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { join } from 'node:path';
+import { WebSocketServer, type WebSocket } from 'ws';
+import {
+  CONTRACTS_VERSION,
+  Health,
+  InstanceInfo,
+  type Mode,
+  type ServiceName,
+  type StreamEvent,
+  type StreamReset,
+} from '@tp/contracts';
+import {
+  acquireLock,
+  clearServiceRecord,
+  ensureLayout,
+  ensureServiceToken,
+  FileSecretStore,
+  instanceRoot,
+  keychainNamespace,
+  resolveMode,
+  resolvePort,
+  writeServiceRecord,
+  type SecretStore,
+} from '@tp/instance';
+
+export const LOOPBACK = '127.0.0.1';
+
+/**
+ * The platform version: the root package.json is the single source. Every service reports it in
+ * /health, and `pnpm rev` checks that what runs is what was revved.
+ */
+export const PLATFORM_VERSION: string = (
+  JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')) as { version: string }
+).version;
+const BUFFER_SIZE = 1000;
+
+export interface ServiceContext {
+  service: ServiceName;
+  mode: Mode;
+  root: string;
+  version: string;
+  bootId: string;
+  startedAt: string;
+  token: string;
+  store: SecretStore;
+  log: (event: string, fields?: Record<string, unknown>) => void;
+}
+
+export interface Reply {
+  status: number;
+  body: unknown;
+  contentType?: string;
+}
+
+export interface Route {
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  path: string;
+  /** false only for /health, /, and published specs. Everything else needs the bearer token. */
+  auth: boolean;
+  handler: (req: IncomingMessage, ctx: ServiceContext) => Reply | Promise<Reply>;
+}
+
+export interface ServiceOptions {
+  service: ServiceName;
+  version: string;
+  env?: NodeJS.ProcessEnv;
+  /** Channels clients may subscribe to besides `health`. */
+  channels?: string[];
+  routes?: (ctx: ServiceContext) => Route[];
+}
+
+export interface RunningService {
+  ctx: ServiceContext;
+  port: number;
+  publish: (channel: string, data: unknown) => StreamEvent;
+  stop: () => Promise<void>;
+}
+
+interface ChannelState {
+  seq: number;
+  buffer: StreamEvent[];
+  clients: Set<WebSocket>;
+}
+
+function json(res: ServerResponse, status: number, body: unknown, contentType = 'application/json'): void {
+  const payload = contentType === 'application/json' ? JSON.stringify(body) : String(body);
+  res.writeHead(status, { 'content-type': contentType, 'cache-control': 'no-store' });
+  res.end(payload);
+}
+
+function tokenMatches(expected: string, presented: string | undefined | null): boolean {
+  if (!presented) return false;
+  const a = Buffer.from(expected);
+  const b = Buffer.from(presented);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+function bearer(req: IncomingMessage): string | undefined {
+  const h = req.headers.authorization;
+  return h?.startsWith('Bearer ') ? h.slice(7) : undefined;
+}
+
+export async function startService(opts: ServiceOptions): Promise<RunningService> {
+  const env = opts.env ?? process.env;
+  const mode = resolveMode(env);
+  const root = instanceRoot(mode, env);
+  ensureLayout(root);
+  const releaseLock = acquireLock(root, opts.service);
+  const store = new FileSecretStore(root, keychainNamespace(mode));
+  const token = ensureServiceToken(store, opts.service);
+  const bootId = randomUUID();
+  const startedAt = new Date().toISOString();
+  const started = Date.now();
+  const logFile = join(root, 'logs', `${opts.service}.log`);
+  const log = (event: string, fields: Record<string, unknown> = {}) => {
+    appendFileSync(logFile, JSON.stringify({ ts: new Date().toISOString(), service: opts.service, mode, bootId, event, ...fields }) + '\n');
+  };
+  const ctx: ServiceContext = { service: opts.service, mode, root, version: opts.version, bootId, startedAt, token, store, log };
+
+  // ------------------------------------------------------------ channels
+  const channels = new Map<string, ChannelState>();
+  for (const name of ['health', ...(opts.channels ?? [])]) channels.set(name, { seq: 0, buffer: [], clients: new Set() });
+  const source = { service: opts.service, mode };
+
+  const publish = (channel: string, data: unknown): StreamEvent => {
+    const st = channels.get(channel);
+    if (!st) throw new Error(`unknown channel ${channel}`);
+    const event: StreamEvent = { kind: 'event', channel, seq: ++st.seq, bootId, ts: new Date().toISOString(), source, data };
+    st.buffer.push(event);
+    if (st.buffer.length > BUFFER_SIZE) st.buffer.shift();
+    const text = JSON.stringify(event);
+    for (const c of st.clients) if (c.readyState === c.OPEN) c.send(text);
+    return event;
+  };
+
+  // ------------------------------------------------------------ routes
+  const health = (): Health =>
+    Health.parse({
+      ok: true,
+      service: opts.service,
+      mode,
+      version: opts.version,
+      contracts: CONTRACTS_VERSION,
+      bootId,
+      startedAt,
+      uptimeMs: Date.now() - started,
+      pid: process.pid,
+    });
+
+  let port = 0;
+  const builtins: Route[] = [
+    { method: 'GET', path: '/health', auth: false, handler: () => ({ status: 200, body: health() }) },
+    {
+      method: 'GET',
+      path: '/v1/instance',
+      auth: true,
+      handler: () => ({
+        status: 200,
+        body: InstanceInfo.parse({ service: opts.service, mode, root, port, keychainNamespace: store.namespace, bootId, version: opts.version }),
+      }),
+    },
+  ];
+  const routes = [...builtins, ...(opts.routes?.(ctx) ?? [])];
+
+  const server = createServer(async (req, res) => {
+    const url = new URL(req.url ?? '/', `http://${LOOPBACK}`);
+    const route = routes.find((r) => r.method === req.method && r.path === url.pathname);
+    if (!route) return json(res, 404, { error: 'not_found', detail: `${req.method} ${url.pathname}` });
+    if (route.auth && !tokenMatches(token, bearer(req))) return json(res, 401, { error: 'unauthorized' });
+    try {
+      const reply = await route.handler(req, ctx);
+      json(res, reply.status, reply.body, reply.contentType);
+    } catch (err) {
+      log('route_error', { path: url.pathname, message: (err as Error).message });
+      json(res, 500, { error: 'internal', detail: (err as Error).message });
+    }
+  });
+
+  // ------------------------------------------------------------ WSS
+  const wss = new WebSocketServer({ noServer: true });
+  server.on('upgrade', (req, socket, head) => {
+    const url = new URL(req.url ?? '/', `http://${LOOPBACK}`);
+    const presented = bearer(req) ?? url.searchParams.get('token');
+    const channel = url.searchParams.get('channel') ?? '';
+    const st = channels.get(channel);
+    if (url.pathname !== '/ws' || !tokenMatches(token, presented) || !st) {
+      socket.write(`HTTP/1.1 ${st ? 401 : 404} ${st ? 'Unauthorized' : 'Not Found'}\r\n\r\n`);
+      socket.destroy();
+      return;
+    }
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      const fromRaw = url.searchParams.get('from');
+      const boot = url.searchParams.get('boot');
+      if (fromRaw !== null) {
+        const from = Number(fromRaw);
+        const firstSeq = st.buffer[0]?.seq ?? 0;
+        let replay: StreamEvent[] = [];
+        if (boot && boot !== bootId) {
+          const reset: StreamReset = { kind: 'reset', channel, bootId, reason: 'new-boot', firstSeq, source };
+          ws.send(JSON.stringify(reset));
+          replay = st.buffer.slice();
+        } else if (firstSeq > 0 && from + 1 < firstSeq) {
+          const reset: StreamReset = { kind: 'reset', channel, bootId, reason: 'gap', firstSeq, source };
+          ws.send(JSON.stringify(reset));
+          replay = st.buffer.slice();
+        } else {
+          replay = st.buffer.filter((e) => e.seq > from);
+        }
+        for (const e of replay) ws.send(JSON.stringify(e));
+      }
+      st.clients.add(ws);
+      ws.on('close', () => st.clients.delete(ws));
+      log('ws_open', { channel, from: fromRaw, boot });
+    });
+  });
+
+  const wantedPort = resolvePort(mode, opts.service, env);
+  try {
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(wantedPort, LOOPBACK, () => resolve());
+    });
+  } catch (err) {
+    releaseLock();
+    throw new Error(portErrorMessage(err as NodeJS.ErrnoException, opts.service, mode, wantedPort));
+  }
+  const addr = server.address();
+  port = typeof addr === 'object' && addr ? addr.port : 0;
+  writeServiceRecord(root, { service: opts.service, mode, pid: process.pid, port, bootId, startedAt, version: opts.version });
+  log('started', { port, root });
+
+  const heartbeatMs = Number(env.TP_HEARTBEAT_MS ?? 1000);
+  const timer = setInterval(() => publish('health', { uptimeMs: Date.now() - started }), heartbeatMs);
+
+  let stopped = false;
+  const stop = async () => {
+    if (stopped) return;
+    stopped = true;
+    clearInterval(timer);
+    for (const st of channels.values()) for (const c of st.clients) c.close(1001, 'service stopping');
+    await new Promise<void>((r) => wss.close(() => r()));
+    const closed = new Promise<void>((r) => server.close(() => r()));
+    server.closeAllConnections(); // keep-alive connections (browsers, fetch) would otherwise hold the close open
+    await closed;
+    clearServiceRecord(root, opts.service, process.pid);
+    releaseLock();
+    log('stopped');
+  };
+
+  return { ctx, port, publish, stop };
+}
+
+function portErrorMessage(err: NodeJS.ErrnoException, service: ServiceName, mode: Mode, port: number): string {
+  const envVar = service === 'master' ? 'TP_PORT_MASTER' : 'TP_PORT_ORDER_ENGINE';
+  if (err.code === 'EADDRINUSE') {
+    return `${service} (${mode}) cannot use port ${port}: another program is already listening on it. Stop that program or set ${envVar} to a free port.`;
+  }
+  if (err.code === 'EACCES') {
+    return (
+      `${service} (${mode}) is not allowed to use port ${port}. On Windows this usually means the port is in a range reserved by ` +
+      `Hyper-V, WSL, or Docker (see: netsh interface ipv4 show excludedportrange protocol=tcp). Set ${envVar} to a port outside those ranges.`
+    );
+  }
+  return `${service} (${mode}) could not listen on port ${port}: ${err.message}`;
+}
+
+/** Standard process entry: start, print one ready line for supervisors and tests, stop cleanly on signals. */
+export async function runAsMain(opts: ServiceOptions, onStarted?: (svc: RunningService) => void): Promise<void> {
+  try {
+    const svc = await startService(opts);
+    onStarted?.(svc);
+    process.stdout.write(
+      JSON.stringify({ ready: true, service: svc.ctx.service, mode: svc.ctx.mode, port: svc.port, root: svc.ctx.root, bootId: svc.ctx.bootId }) + '\n',
+    );
+    let stopping = false;
+    const shutdown = async (reason: string) => {
+      if (stopping) return;
+      stopping = true;
+      svc.ctx.log('stopping', { reason });
+      await svc.stop();
+      process.exit(0);
+    };
+    // Ctrl-C works everywhere; SIGTERM exists only on macOS and Linux; Ctrl-Break is Windows' console stop.
+    process.on('SIGINT', () => void shutdown('SIGINT'));
+    process.on('SIGTERM', () => void shutdown('SIGTERM'));
+    process.on('SIGBREAK', () => void shutdown('SIGBREAK'));
+    // Windows has no catchable termination signal for a child process, so launchers that own a service
+    // (tests, the rev smoke run, `pnpm dev`) stop it by closing its stdin. Opt-in, so a service started
+    // with an empty or closed stdin (a background launcher) does not stop at once (ADR-0009).
+    if ((opts.env ?? process.env).TP_STOP_ON_STDIN_CLOSE === '1') {
+      process.stdin.on('end', () => void shutdown('stdin closed'));
+      process.stdin.on('error', () => void shutdown('stdin error'));
+      process.stdin.resume();
+    }
+  } catch (err) {
+    process.stdout.write(JSON.stringify({ ready: false, error: (err as Error).message }) + '\n');
+    process.exit(1);
+  }
+}

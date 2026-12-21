@@ -1,0 +1,18 @@
+{
+  "id": "comp.stats",
+  "kind": "component",
+  "title": "Stats sidecar",
+  "status": "will",
+  "milestone": "R1",
+  "home": "services/master",
+  "summary": "trendstat behind the StudySpec contract. Home decided by D4.",
+  "dependsOn": [
+    "svc.master",
+    "comp.record",
+    "comp.data"
+  ],
+  "adr": [
+    "0008"
+  ],
+  "evidence": []
+}

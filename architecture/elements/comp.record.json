@@ -1,0 +1,17 @@
+{
+  "id": "comp.record",
+  "kind": "component",
+  "title": "Trade record",
+  "status": "will",
+  "milestone": "R1",
+  "home": "services/master",
+  "summary": "One record across Trader, tradeTutor, and tradeAgent, with click, fill, and exit times.",
+  "dependsOn": [
+    "svc.master",
+    "comp.journal"
+  ],
+  "adr": [
+    "0001"
+  ],
+  "evidence": []
+}

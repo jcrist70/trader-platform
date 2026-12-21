@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { BrokerProfile, Health, Mode, StreamMessage } from '@tp/contracts';
+import { asyncApi, jsonSchemas, openApi } from '@tp/contracts/specs';
+
+test('modes are exactly prod, dev, test', () => {
+  assert.deepEqual(Mode.options, ['prod', 'dev', 'test']);
+});
+
+test('health rejects missing fields and accepts a full record', () => {
+  assert.equal(Health.safeParse({ ok: true }).success, false);
+  const h = { ok: true, service: 'master', mode: 'dev', version: '0.1.0', contracts: '0.1.0', bootId: 'b', startedAt: new Date().toISOString(), uptimeMs: 1, pid: 1 };
+  assert.equal(Health.safeParse(h).success, true);
+});
+
+test('a broker profile holds a keychain reference, never a key field', () => {
+  const ok = BrokerProfile.safeParse({ id: 'p1', broker: 'alpaca', account: 'paper', keychainRef: 'trader-platform.dev/alpaca.p1' });
+  assert.equal(ok.success, true);
+  const withKey = BrokerProfile.safeParse({ id: 'p1', broker: 'alpaca', account: 'paper', keychainRef: 'x', apiKey: 'AK…' });
+  assert.equal(withKey.success, false, 'unknown fields such as apiKey are rejected');
+});
+
+test('stream messages are either an event or a reset', () => {
+  const source = { service: 'master', mode: 'test' };
+  assert.equal(StreamMessage.safeParse({ kind: 'event', channel: 'health', seq: 1, bootId: 'b', ts: 't', source, data: {} }).success, true);
+  assert.equal(StreamMessage.safeParse({ kind: 'reset', channel: 'health', bootId: 'b', reason: 'new-boot', firstSeq: 0, source }).success, true);
+  assert.equal(StreamMessage.safeParse({ kind: 'other' }).success, false);
+});
+
+test('specs are generated from the same schemas', () => {
+  const schemas = jsonSchemas();
+  assert.ok(schemas.Health && schemas.StreamEvent && schemas.BrokerProfile);
+  const m = openApi('master', '0.1.0') as { paths: Record<string, unknown>; components: { schemas: Record<string, unknown> } };
+  assert.ok(m.paths['/health'] && m.paths['/v1/services'] && m.paths['/']);
+  assert.ok(m.components.schemas.ServicesView);
+  const o = openApi('order-engine', '0.1.0') as { paths: Record<string, unknown> };
+  assert.ok(o.paths['/v1/status'] && !o.paths['/v1/services'], 'each service documents only its own routes');
+  const a = asyncApi('master', '0.1.0') as { channels: Record<string, unknown> };
+  assert.ok(a.channels.health);
+});
+
+test('every $ref in every generated document resolves inside that document', () => {
+  const docs = [openApi('master', '0.1.0'), openApi('order-engine', '0.1.0'), asyncApi('master', '0.1.0'), asyncApi('order-engine', '0.1.0')];
+  for (const doc of docs) {
+    const refs = [...JSON.stringify(doc).matchAll(/"\$ref":"#\/([^"]+)"/g)].map((m) => m[1]!);
+    assert.ok(refs.length > 0);
+    for (const path of refs) {
+      let node: unknown = doc;
+      for (const key of path.split('/')) node = (node as Record<string, unknown> | undefined)?.[key];
+      assert.notEqual(node, undefined, `unresolved #/${path}`);
+    }
+  }
+});

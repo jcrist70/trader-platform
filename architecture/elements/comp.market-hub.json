@@ -1,0 +1,17 @@
+{
+  "id": "comp.market-hub",
+  "kind": "component",
+  "title": "Market hub",
+  "status": "will",
+  "milestone": "A0",
+  "home": "services/master",
+  "summary": "One SIP WebSocket per data key, fanned out to every client. The DEV hub reads PROD's hub, its own key, or a recorded session.",
+  "dependsOn": [
+    "svc.master"
+  ],
+  "adr": [
+    "0001",
+    "0002"
+  ],
+  "evidence": []
+}

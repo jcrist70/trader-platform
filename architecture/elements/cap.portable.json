@@ -1,0 +1,23 @@
+{
+  "id": "cap.portable",
+  "kind": "capability",
+  "title": "Same platform on macOS and Windows",
+  "status": "is",
+  "milestone": "A0",
+  "rev": "0.2.0",
+  "home": "packages/instance",
+  "summary": "One code base for both systems. OS differences are confined to the instance package (folders, credential store) and the PROD launcher; services stop cleanly without POSIX signals; a portability test fails the rev if a POSIX-only pattern returns.",
+  "dependsOn": [
+    "pkg.instance",
+    "pkg.service-kit"
+  ],
+  "adr": [
+    "0009"
+  ],
+  "evidence": [
+    "tests/portability.test.ts",
+    "tests/instance.test.ts",
+    "tools/run.mjs",
+    "WINDOWS.md"
+  ]
+}

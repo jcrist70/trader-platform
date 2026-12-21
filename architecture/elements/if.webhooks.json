@@ -1,0 +1,16 @@
+{
+  "id": "if.webhooks",
+  "kind": "interface",
+  "title": "Signed webhooks",
+  "status": "will",
+  "milestone": "R2",
+  "home": "services/master",
+  "summary": "Outbound, HMAC-signed, retried with backoff. Inbound is off by default and may only propose orders.",
+  "dependsOn": [
+    "svc.master"
+  ],
+  "adr": [
+    "0004"
+  ],
+  "evidence": []
+}

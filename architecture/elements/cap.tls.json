@@ -1,0 +1,16 @@
+{
+  "id": "cap.tls",
+  "kind": "capability",
+  "title": "TLS on loopback",
+  "status": "will",
+  "milestone": "A0",
+  "home": "packages/service-kit",
+  "summary": "Local CA per instance; clients pin it.",
+  "dependsOn": [
+    "pkg.service-kit"
+  ],
+  "adr": [
+    "0004"
+  ],
+  "evidence": []
+}

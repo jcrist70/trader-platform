@@ -1,0 +1,20 @@
+{
+  "id": "cap.modes",
+  "kind": "capability",
+  "title": "PROD, DEV, TEST instances",
+  "status": "is",
+  "milestone": "A0",
+  "rev": "0.1.0",
+  "home": "packages/instance",
+  "summary": "Each mode has its own root, port block, credential namespace, logs, and configuration; PROD and DEV run side by side.",
+  "dependsOn": [
+    "pkg.instance"
+  ],
+  "adr": [
+    "0002"
+  ],
+  "evidence": [
+    "tests/instance.test.ts",
+    "tests/modes.test.ts"
+  ]
+}

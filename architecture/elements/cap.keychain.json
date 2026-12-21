@@ -1,0 +1,18 @@
+{
+  "id": "cap.keychain",
+  "kind": "capability",
+  "title": "Keys in the OS credential store",
+  "status": "will",
+  "milestone": "A0",
+  "home": "packages/instance",
+  "summary": "Keychain on macOS and Credential Manager on Windows, behind the existing SecretStore interface; trading and market-data keys in separate items; import from the v01 .env files. TEST keeps the file store.",
+  "dependsOn": [
+    "pkg.instance",
+    "cap.portable"
+  ],
+  "adr": [
+    "0004",
+    "0009"
+  ],
+  "evidence": []
+}

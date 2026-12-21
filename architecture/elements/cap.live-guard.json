@@ -1,0 +1,21 @@
+{
+  "id": "cap.live-guard",
+  "kind": "capability",
+  "title": "Live accounts refused outside PROD",
+  "status": "is",
+  "milestone": "A0",
+  "rev": "0.1.0",
+  "home": "services/order-engine",
+  "summary": "The order engine marks any live broker profile as refused in DEV and TEST, whatever the configuration says.",
+  "dependsOn": [
+    "svc.order-engine",
+    "cap.modes"
+  ],
+  "adr": [
+    "0002"
+  ],
+  "evidence": [
+    "services/order-engine/src/profiles.ts",
+    "tests/modes.test.ts"
+  ]
+}

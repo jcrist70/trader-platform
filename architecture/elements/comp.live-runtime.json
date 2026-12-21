@@ -1,0 +1,17 @@
+{
+  "id": "comp.live-runtime",
+  "kind": "component",
+  "title": "Live runtime (Trader's engine)",
+  "status": "will",
+  "milestone": "R2",
+  "home": "services/order-engine",
+  "summary": "Trader's order manager behind a BrokerPort; quote source hub stream, then broker REST, then refuse.",
+  "dependsOn": [
+    "svc.order-engine",
+    "comp.market-hub"
+  ],
+  "adr": [
+    "0001"
+  ],
+  "evidence": []
+}

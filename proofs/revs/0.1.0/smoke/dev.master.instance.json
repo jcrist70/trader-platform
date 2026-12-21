@@ -1,0 +1,9 @@
+{
+  "service": "master",
+  "mode": "dev",
+  "root": "/var/folders/7v/sjhgm65n1bxdpcsm0b95w88c0000gn/T/tp-home-mvvO6c/dev",
+  "port": 53196,
+  "keychainNamespace": "trader-platform.dev",
+  "bootId": "a347169a-7e59-4215-97ed-88b4acfe8450",
+  "version": "0.1.0"
+}

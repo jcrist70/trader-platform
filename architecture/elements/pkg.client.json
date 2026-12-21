@@ -1,0 +1,20 @@
+{
+  "id": "pkg.client",
+  "kind": "package",
+  "title": "Client",
+  "status": "is",
+  "milestone": "A0",
+  "rev": "0.1.0",
+  "home": "packages/client",
+  "summary": "Typed client for apps, tools, and scripts: REST calls, stream subscriptions with callbacks and automatic resume, view URLs.",
+  "dependsOn": [
+    "pkg.contracts"
+  ],
+  "adr": [
+    "0004"
+  ],
+  "evidence": [
+    "packages/client/src/index.ts",
+    "tests/services.test.ts"
+  ]
+}
