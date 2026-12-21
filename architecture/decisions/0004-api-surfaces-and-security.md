@@ -23,9 +23,10 @@ Every surface is defined once in `packages/contracts` (zod) and published from i
 **Security.**
 
 - Services bind to 127.0.0.1 only.
+- Browsers: a service accepts cross-origin requests and WebSocket connections only from origins it names. The order engine names its own instance's master, so the desk page served by the master can trade directly while the master never relays an order (from 0.5.0).
 - Each service has its own 256-bit token in its instance's credential namespace; one service's token does not open the other, and DEV tokens do not open PROD.
-- Rev 0.1.0 keeps tokens in a 0600 file inside a 0700 folder in the instance root, behind a `SecretStore` interface.
-- Next in A0: the OS credential store behind the same interface (Keychain on macOS, Credential Manager on Windows; ADR-0009), with trading keys and market-data keys in separate items, each read only by its own service's code; whether the OS also enforces that split is decided with PROD packaging. Then TLS on loopback with a per-instance local CA.
+- Tokens are stored behind a `SecretStore` interface: a 0600 file in revs 0.1.0–0.2.0, the OS credential store from 0.3.0.
+- Credentials (from 0.3.0): the OS credential store, per-instance namespaces, and per-service scopes (ADR-0010). Next in A0: TLS on loopback with a per-instance local CA.
 - Later: per-client tokens with scopes; only the app's Live workspace and tradeAgent's broker mode get `orders:write`.
 
 ## Consequences

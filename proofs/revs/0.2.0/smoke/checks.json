@@ -1,0 +1,202 @@
+{
+  "ok": true,
+  "version": "0.2.0",
+  "checks": [
+    {
+      "name": "prod master is healthy and reports version 0.2.0",
+      "ok": true,
+      "detail": {
+        "version": "0.2.0",
+        "mode": "prod"
+      }
+    },
+    {
+      "name": "prod master sees both of its services running",
+      "ok": true,
+      "detail": [
+        {
+          "service": "master",
+          "running": true,
+          "health": {
+            "ok": true,
+            "service": "master",
+            "mode": "prod",
+            "version": "0.2.0",
+            "contracts": "0.1.0",
+            "bootId": "208fb202-92c8-41dd-b44f-dd30352f5c73",
+            "startedAt": "2026-12-21T16:04:14.029Z",
+            "uptimeMs": 285,
+            "pid": 99228
+          }
+        },
+        {
+          "service": "order-engine",
+          "running": true,
+          "health": {
+            "ok": true,
+            "service": "order-engine",
+            "mode": "prod",
+            "version": "0.2.0",
+            "contracts": "0.1.0",
+            "bootId": "0b4823a7-f2ee-490c-be16-e34d032e57f9",
+            "startedAt": "2026-12-21T16:04:14.115Z",
+            "uptimeMs": 198,
+            "pid": 99236
+          }
+        }
+      ]
+    },
+    {
+      "name": "prod status page names both services",
+      "ok": true
+    },
+    {
+      "name": "prod order-engine is healthy and reports version 0.2.0",
+      "ok": true,
+      "detail": {
+        "version": "0.2.0",
+        "mode": "prod"
+      }
+    },
+    {
+      "name": "prod order engine accepts the live profile",
+      "ok": true,
+      "detail": {
+        "id": "live-1",
+        "account": "live",
+        "accepted": true
+      }
+    },
+    {
+      "name": "dev master is healthy and reports version 0.2.0",
+      "ok": true,
+      "detail": {
+        "version": "0.2.0",
+        "mode": "dev"
+      }
+    },
+    {
+      "name": "dev master sees both of its services running",
+      "ok": true,
+      "detail": [
+        {
+          "service": "master",
+          "running": true,
+          "health": {
+            "ok": true,
+            "service": "master",
+            "mode": "dev",
+            "version": "0.2.0",
+            "contracts": "0.1.0",
+            "bootId": "bec6654a-a7a9-467e-b9a0-29aa4b715374",
+            "startedAt": "2026-12-21T16:04:14.202Z",
+            "uptimeMs": 129,
+            "pid": 99237
+          }
+        },
+        {
+          "service": "order-engine",
+          "running": true,
+          "health": {
+            "ok": true,
+            "service": "order-engine",
+            "mode": "dev",
+            "version": "0.2.0",
+            "contracts": "0.1.0",
+            "bootId": "4b728d0b-d6d1-4676-a341-45ef2280f936",
+            "startedAt": "2026-12-21T16:04:14.287Z",
+            "uptimeMs": 45,
+            "pid": 99238
+          }
+        }
+      ]
+    },
+    {
+      "name": "dev status page names both services",
+      "ok": true
+    },
+    {
+      "name": "dev order-engine is healthy and reports version 0.2.0",
+      "ok": true,
+      "detail": {
+        "version": "0.2.0",
+        "mode": "dev"
+      }
+    },
+    {
+      "name": "dev order engine refuses the live profile",
+      "ok": true,
+      "detail": {
+        "id": "live-1",
+        "account": "live",
+        "accepted": false,
+        "reason": "live accounts are not allowed in dev"
+      }
+    },
+    {
+      "name": "four services on four ports",
+      "ok": true,
+      "detail": {
+        "prod.master": 64840,
+        "prod.order-engine": 64841,
+        "dev.master": 64842,
+        "dev.order-engine": 64843
+      }
+    },
+    {
+      "name": "a DEV token cannot open PROD",
+      "ok": true,
+      "detail": 401
+    },
+    {
+      "name": "no token, no /v1",
+      "ok": true,
+      "detail": 401
+    },
+    {
+      "name": "heartbeats arrive in sequence before the restart",
+      "ok": true,
+      "detail": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    },
+    {
+      "name": "the subscriber is told about the new boot",
+      "ok": true,
+      "detail": {
+        "kind": "reset",
+        "channel": "health",
+        "bootId": "5ba7283f-bc63-4ab2-9858-66f5847af58c",
+        "reason": "new-boot",
+        "firstSeq": 0,
+        "source": {
+          "service": "master",
+          "mode": "dev"
+        }
+      }
+    },
+    {
+      "name": "heartbeats continue in sequence from the new boot without the caller doing anything",
+      "ok": true,
+      "detail": [
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "name": "PROD kept running while DEV restarted",
+      "ok": true,
+      "detail": "208fb202-92c8-41dd-b44f-dd30352f5c73"
+    },
+    {
+      "name": "no artifact contains a service token",
+      "ok": true,
+      "detail": []
+    }
+  ]
+}

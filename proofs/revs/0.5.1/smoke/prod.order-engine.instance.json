@@ -1,0 +1,13 @@
+{
+  "service": "order-engine",
+  "mode": "prod",
+  "root": "/var/folders/7v/sjhgm65n1bxdpcsm0b95w88c0000gn/T/tp-home-GnduvI/prod",
+  "port": 56932,
+  "credentials": {
+    "backend": "os",
+    "store": "macOS Keychain",
+    "namespace": "trader-platform.prod.5e0ab039"
+  },
+  "bootId": "b44c4646-1503-4ed0-a4bf-d93c34742916",
+  "version": "0.5.1"
+}

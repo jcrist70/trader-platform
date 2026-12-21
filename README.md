@@ -37,6 +37,45 @@ pnpm dev
 
 `TP_MODE` picks the mode (default `dev`); `TP_HOME` moves the instance folders; `TP_PORT_MASTER` and `TP_PORT_ORDER_ENGINE` change a port.
 
+## The desk
+
+```sh
+pnpm dev
+pnpm desk
+```
+
+`pnpm desk` opens the desk in your browser, signed in. Add a symbol to the watch list to see live quotes, 1-minute candles, and time and sales from Alpaca, using the `data.alpaca` key. Alpaca allows one market-data stream per key, so close other programs that use the same key (Trader v01, tradeTutor) while the desk runs.
+
+With a broker profile and its keys (see Credentials), the desk trades through the order engine: market and limit orders, positions with live P/L, open orders with cancel, and today's fills, with fills marked on the chart. Each order passes the rules and risk gate first; per-order limits default to 1,000 shares and $50,000 and can be changed in `<instance>/config/risk.json`:
+
+```json
+{ "maxQty": 1000, "maxNotional": 50000 }
+```
+
+Every order's click, send, acknowledgement, and fill is written to `<instance>/journal/<date>.jsonl`.
+
+## Credentials
+
+Keys live in the OS credential store: the Keychain on macOS, Credential Manager on Windows (ADR-0010). Nothing goes in a `.env` file.
+
+```sh
+pnpm secrets import ../TRADER-v01/.env --broker paper-1 --data alpaca
+pnpm secrets list
+```
+
+`--broker paper-1` stores the Alpaca pair as `broker.paper-1`, which only the order engine can read; `--data alpaca` stores it as `data.alpaca`, which only the master can read. Add `--mode prod` for PROD.
+
+A broker profile tells the order engine which account it may trade and which item holds its keys:
+
+```sh
+pnpm profiles add paper-1 --account paper
+pnpm profiles list
+```
+
+DEV accepts paper profiles and always refuses live ones; PROD accepts both.
+
+`pnpm secrets delete token.master` rotates the master's API token on its next start.
+
 ## Using the API
 
 ```ts
@@ -50,7 +89,7 @@ master.subscribe('health', {
 });
 ```
 
-The token for each service is in its instance's credential store (`secrets/` in the instance folder until the Keychain lands in A0).
+Each service's token is the `token.<service>` item in its instance's credential store.
 
 ## Scripts
 
@@ -63,6 +102,9 @@ The token for each service is in its instance's credential store (`secrets/` in 
 | `pnpm typecheck` | TypeScript, no emit |
 | `pnpm specs` | Regenerate `specs/` |
 | `pnpm check:architecture` | Validate the registry and ADRs; regenerate `architecture/REGISTRY.md` |
+| `pnpm desk` | Open the desk in your browser, signed in |
+| `pnpm secrets` | List, import, set, or delete credentials (never prints a value) |
+| `pnpm profiles` | List, add, or remove broker profiles |
 | `pnpm rev` | Record a rev (see `REVS.md`) |
 
 ## Layout

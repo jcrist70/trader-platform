@@ -1,0 +1,496 @@
+{
+  "asyncapi": "3.0.0",
+  "info": {
+    "title": "trader-platform order-engine streams",
+    "version": "0.3.0",
+    "x-contracts-version": "0.2.0"
+  },
+  "servers": {
+    "local": {
+      "host": "127.0.0.1",
+      "protocol": "ws",
+      "pathname": "/ws",
+      "description": "Query: channel, token, from (seq), boot (bootId)"
+    }
+  },
+  "channels": {
+    "health": {
+      "address": "health",
+      "description": "Heartbeat every TP_HEARTBEAT_MS (default 1000 ms). Payload: Heartbeat.",
+      "messages": {
+        "event": {
+          "payload": {
+            "$ref": "#/components/schemas/StreamEvent"
+          }
+        },
+        "reset": {
+          "payload": {
+            "$ref": "#/components/schemas/StreamReset"
+          }
+        }
+      }
+    }
+  },
+  "operations": {
+    "receiveHealth": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/health"
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Mode": {
+        "id": "Mode",
+        "description": "Instance mode. PROD, DEV, and TEST run side by side without sharing ports, credentials, journals, records, or configuration (ADR-0002).",
+        "type": "string",
+        "enum": [
+          "prod",
+          "dev",
+          "test"
+        ]
+      },
+      "ServiceName": {
+        "id": "ServiceName",
+        "description": "The two services (ADR-0001). The order engine alone touches money.",
+        "type": "string",
+        "enum": [
+          "master",
+          "order-engine"
+        ]
+      },
+      "Source": {
+        "id": "Source",
+        "description": "Who produced an event. Every event carries its source (P6).",
+        "type": "object",
+        "properties": {
+          "service": {
+            "$ref": "#/components/schemas/ServiceName"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/Mode"
+          }
+        },
+        "required": [
+          "service",
+          "mode"
+        ],
+        "additionalProperties": false
+      },
+      "Health": {
+        "id": "Health",
+        "description": "Liveness of one service instance. Open on loopback without a token.",
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "service": {
+            "$ref": "#/components/schemas/ServiceName"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/Mode"
+          },
+          "version": {
+            "type": "string"
+          },
+          "contracts": {
+            "type": "string"
+          },
+          "bootId": {
+            "description": "Changes on every start; clients use it to detect a restart.",
+            "type": "string"
+          },
+          "startedAt": {
+            "description": "ISO time of this boot.",
+            "type": "string"
+          },
+          "uptimeMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "pid": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "ok",
+          "service",
+          "mode",
+          "version",
+          "contracts",
+          "bootId",
+          "startedAt",
+          "uptimeMs",
+          "pid"
+        ],
+        "additionalProperties": false
+      },
+      "InstanceInfo": {
+        "id": "InstanceInfo",
+        "description": "Where this instance lives. Requires a token.",
+        "type": "object",
+        "properties": {
+          "service": {
+            "$ref": "#/components/schemas/ServiceName"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/Mode"
+          },
+          "root": {
+            "description": "Instance root folder.",
+            "type": "string"
+          },
+          "port": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "credentials": {
+            "description": "Where this service keeps its credentials. Never the credentials themselves.",
+            "type": "object",
+            "properties": {
+              "backend": {
+                "description": "os = the OS credential store; file = a file in the instance folder (TEST).",
+                "type": "string",
+                "enum": [
+                  "os",
+                  "file"
+                ]
+              },
+              "store": {
+                "description": "Human name of the store, e.g. \"macOS Keychain\" or \"Windows Credential Manager\".",
+                "type": "string"
+              },
+              "namespace": {
+                "description": "Service name the items are stored under; unique per instance (ADR-0010).",
+                "type": "string"
+              }
+            },
+            "required": [
+              "backend",
+              "store",
+              "namespace"
+            ],
+            "additionalProperties": false
+          },
+          "bootId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "service",
+          "mode",
+          "root",
+          "port",
+          "credentials",
+          "bootId",
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "ServiceRecord": {
+        "id": "ServiceRecord",
+        "description": "Discovery record for a running service.",
+        "type": "object",
+        "properties": {
+          "service": {
+            "$ref": "#/components/schemas/ServiceName"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/Mode"
+          },
+          "pid": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "port": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "bootId": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "service",
+          "mode",
+          "pid",
+          "port",
+          "bootId",
+          "startedAt",
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "ServicesView": {
+        "id": "ServicesView",
+        "description": "The master’s view of every service in its instance.",
+        "type": "object",
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/Mode"
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "service": {
+                  "$ref": "#/components/schemas/ServiceName"
+                },
+                "running": {
+                  "type": "boolean"
+                },
+                "health": {
+                  "$ref": "#/components/schemas/Health"
+                },
+                "error": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "service",
+                "running"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "mode",
+          "services"
+        ],
+        "additionalProperties": false
+      },
+      "AccountKind": {
+        "id": "AccountKind",
+        "type": "string",
+        "enum": [
+          "paper",
+          "live"
+        ]
+      },
+      "BrokerProfile": {
+        "id": "BrokerProfile",
+        "description": "A broker account the order engine may trade (configuration object).",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "broker": {
+            "type": "string",
+            "const": "alpaca"
+          },
+          "account": {
+            "$ref": "#/components/schemas/AccountKind"
+          },
+          "credentialRef": {
+            "description": "Name of the credential item (broker.<id>) holding this account's keys in the OS credential store. Never the keys themselves.",
+            "type": "string",
+            "pattern": "^broker\\.[a-z0-9][a-z0-9-]*$"
+          }
+        },
+        "required": [
+          "id",
+          "broker",
+          "account",
+          "credentialRef"
+        ],
+        "additionalProperties": false
+      },
+      "ProfileStatus": {
+        "id": "ProfileStatus",
+        "description": "Whether this instance accepts a profile. DEV and TEST refuse live accounts (ADR-0002).",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "account": {
+            "$ref": "#/components/schemas/AccountKind"
+          },
+          "accepted": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "keys": {
+            "description": "Whether the credential item named by credentialRef holds keys.",
+            "type": "string",
+            "enum": [
+              "present",
+              "missing"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "account",
+          "accepted",
+          "keys"
+        ],
+        "additionalProperties": false
+      },
+      "OrderEngineStatus": {
+        "id": "OrderEngineStatus",
+        "type": "object",
+        "properties": {
+          "profiles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileStatus"
+            }
+          }
+        },
+        "required": [
+          "profiles"
+        ],
+        "additionalProperties": false
+      },
+      "Heartbeat": {
+        "id": "Heartbeat",
+        "description": "Payload of the health channel.",
+        "type": "object",
+        "properties": {
+          "uptimeMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "uptimeMs"
+        ],
+        "additionalProperties": false
+      },
+      "StreamEvent": {
+        "id": "StreamEvent",
+        "description": "One event on a channel. Reconnecting clients resume from their last seq (P2).",
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "event"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "seq": {
+            "description": "Monotonic within one boot of the producing service.",
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "bootId": {
+            "type": "string"
+          },
+          "ts": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          },
+          "data": {}
+        },
+        "required": [
+          "kind",
+          "channel",
+          "seq",
+          "bootId",
+          "ts",
+          "source",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "StreamReset": {
+        "id": "StreamReset",
+        "description": "Sent when a client cannot resume (the service restarted, or the requested seq fell out of the buffer).",
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "reset"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "bootId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "new-boot",
+              "gap"
+            ]
+          },
+          "firstSeq": {
+            "description": "Lowest seq still available; 0 if none yet.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          }
+        },
+        "required": [
+          "kind",
+          "channel",
+          "bootId",
+          "reason",
+          "firstSeq",
+          "source"
+        ],
+        "additionalProperties": false
+      },
+      "StreamMessage": {
+        "id": "StreamMessage",
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/StreamEvent"
+          },
+          {
+            "$ref": "#/components/schemas/StreamReset"
+          }
+        ]
+      },
+      "ApiError": {
+        "id": "ApiError",
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}

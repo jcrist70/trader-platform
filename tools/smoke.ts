@@ -5,11 +5,15 @@
  *
  *   node --import tsx tools/smoke.ts --out <dir>
  */
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { platform } from 'node:os';
 import { createClient } from '@tp/client';
 import type { Mode, ServiceName, StreamEvent, StreamReset } from '@tp/contracts';
-import { spawnService, tempHome, tokenFor, waitFor, type Spawned } from '../tests/helpers.ts';
+import { openSecretStore, osStoreName } from '@tp/instance';
+import { REPO, spawnService, tempHome, tokenFor, waitFor, type Spawned } from '../tests/helpers.ts';
 
 const outIdx = process.argv.indexOf('--out');
 const out = outIdx > 0 ? process.argv[outIdx + 1]! : 'smoke-out';
@@ -24,11 +28,18 @@ const save = (file: string, data: unknown) =>
 
 const home = tempHome();
 const profiles = [
-  { id: 'paper-1', broker: 'alpaca', account: 'paper', keychainRef: 'trader-platform.<mode>/alpaca.paper-1' },
-  { id: 'live-1', broker: 'alpaca', account: 'live', keychainRef: 'trader-platform.<mode>/alpaca.live-1' },
+  { id: 'paper-1', broker: 'alpaca', account: 'paper', credentialRef: 'broker.paper-1' },
+  { id: 'live-1', broker: 'alpaca', account: 'live', credentialRef: 'broker.live-1' },
 ];
 const running: Spawned[] = [];
-const env = { TP_HEARTBEAT_MS: '200' };
+// On macOS and Windows the smoke run uses the real OS credential store, in namespaces of its own (ADR-0010),
+// and removes everything it wrote at the end. Elsewhere (Linux CI) it uses the file store.
+const backend: 'os' | 'file' = platform() === 'darwin' || platform() === 'win32' ? 'os' : 'file';
+const storeName = backend === 'os' ? osStoreName() : 'file in the instance folder';
+const env = { TP_HEARTBEAT_MS: '200', TP_SECRET_STORE: backend };
+// Dummy keys for the import check; the leak check makes sure neither appears in any artifact.
+const DUMMY = { keyId: `PKSMOKE${randomUUID().slice(0, 8).toUpperCase()}`, secret: `smoke-secret-${randomUUID()}` };
+const ITEMS = ['token.master', 'token.order-engine', 'broker.paper-1', 'data.alpaca'];
 
 try {
   const svc: Record<string, Spawned> = {};
@@ -42,10 +53,21 @@ try {
     }
   }
 
+  // Import keys into DEV the way an owner would, from a v01-style .env.
+  const envFile = join(home, 'v01.env');
+  writeFileSync(envFile, `ALPACA_KEY=${DUMMY.keyId}\nALPACA_SECRET=${DUMMY.secret}\nALPACA_DATA_FEED=sip\n`);
+  const imp = spawnSync(process.execPath, ['--import', 'tsx', 'tools/secrets.ts', 'import', envFile, '--mode', 'dev', '--broker', 'paper-1', '--data', 'alpaca'], {
+    cwd: REPO,
+    encoding: 'utf8',
+    env: { ...process.env, TP_HOME: home, TP_SECRET_STORE: backend },
+  });
+  save('dev.secrets-import.txt', imp.stdout + imp.stderr);
+  check(`pnpm secrets imports keys into ${storeName}`, imp.status === 0 && /stored {2}broker\.paper-1/.test(imp.stdout), imp.status);
+
   // What each service serves.
   for (const [key, s] of Object.entries(svc)) {
     const [mode, service] = key.split('.') as [Mode, ServiceName];
-    const token = tokenFor(s.root, mode, service);
+    const token = tokenFor(s.root, mode, service, backend);
     const c = createClient({ baseUrl: s.base, token });
     const health = await c.health();
     save(`${mode}.${service}.health.json`, health);
@@ -53,7 +75,12 @@ try {
       version: health.version,
       mode: health.mode,
     });
-    save(`${mode}.${service}.instance.json`, await c.instance());
+    const info = await c.instance();
+    save(`${mode}.${service}.instance.json`, info);
+    check(`${mode} ${service} keeps its credentials in ${storeName}`, info.credentials.backend === backend && info.credentials.store === storeName, info.credentials);
+    if (backend === 'os') {
+      check(`${mode} ${service} wrote no credential file`, !existsSync(join(s.root, 'secrets', 'store.json')));
+    }
     if (service === 'master') {
       const view = await c.get<{ services: { service: string; running: boolean }[] }>('/v1/services');
       save(`${mode}.master.services.json`, view);
@@ -70,13 +97,17 @@ try {
         mode === 'prod' ? live?.accepted === true : live?.accepted === false,
         live,
       );
+      if (mode === 'dev') {
+        const keys = Object.fromEntries(status.profiles.map((p) => [p.id, (p as { keys?: string }).keys]));
+        check('dev order engine sees the imported keys for paper-1 and none for live-1', keys['paper-1'] === 'present' && keys['live-1'] === 'missing', keys);
+      }
     }
   }
 
   // Isolation between PROD and DEV.
   const ports = Object.fromEntries(Object.entries(svc).map(([k, s]) => [k, s.port]));
   check('four services on four ports', new Set(Object.values(ports)).size === 4, ports);
-  const devTok = tokenFor(svc['dev.master']!.root, 'dev', 'master');
+  const devTok = tokenFor(svc['dev.master']!.root, 'dev', 'master', backend);
   const crossStatus = (await fetch(`${svc['prod.master']!.base}/v1/instance`, { headers: { authorization: `Bearer ${devTok}` } })).status;
   const noTokStatus = (await fetch(`${svc['prod.master']!.base}/v1/instance`)).status;
   save('auth.json', { devTokenOnProdMaster: crossStatus, noTokenOnProdMaster: noTokStatus });
@@ -112,17 +143,28 @@ try {
   const prodUntouched = await createClient({ baseUrl: svc['prod.master']!.base, token: '' }).health();
   check('PROD kept running while DEV restarted', prodUntouched.bootId === svc['prod.master']!.bootId, prodUntouched.bootId);
   // Proofs are committed, so nothing written here may contain a credential.
-  const tokens = (['prod', 'dev'] as Mode[]).flatMap((m) => (['master', 'order-engine'] as ServiceName[]).map((sv) => tokenFor(join(home, m), m, sv)));
-  const leaked = readdirSync(out).filter((f) => tokens.some((t) => readFileSync(join(out, f), 'utf8').includes(t)));
-  check('no artifact contains a service token', leaked.length === 0, leaked);
+  const tokens = (['prod', 'dev'] as Mode[]).flatMap((m) => (['master', 'order-engine'] as ServiceName[]).map((sv) => tokenFor(join(home, m), m, sv, backend)));
+  const secrets = [...tokens, DUMMY.keyId, DUMMY.secret];
+  const leaked = readdirSync(out).filter((f) => secrets.some((t) => readFileSync(join(out, f), 'utf8').includes(t)));
+  check('no artifact contains a token or a key', leaked.length === 0, leaked);
 } catch (err) {
   check('smoke run completed', false, (err as Error).stack ?? String(err));
 } finally {
   for (const s of running) await s.stop();
+  // Remove everything this run put in the credential store.
+  const left: string[] = [];
+  for (const m of ['prod', 'dev'] as Mode[]) {
+    const store = openSecretStore(m, join(home, m), { TP_SECRET_STORE: backend });
+    for (const item of ITEMS) {
+      store.delete(item);
+      if (store.get(item) !== undefined) left.push(`${store.namespace}/${item}`);
+    }
+  }
+  check(`the smoke run left nothing in ${storeName}`, left.length === 0, left);
   rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 
 const ok = checks.every((c) => c.ok);
-save('checks.json', { ok, version, checks });
+save('checks.json', { ok, version, credentialStore: storeName, checks });
 for (const c of checks) console.log(`${c.ok ? 'ok  ' : 'FAIL'} ${c.name}`);
 process.exit(ok ? 0 : 1);

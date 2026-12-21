@@ -31,7 +31,9 @@ if (maj < 22 || (maj === 22 && min < 4)) {
   console.error(`trader-platform needs Node 22.4 or later (this is ${process.version}). Install it from https://nodejs.org and run again.`);
   process.exit(1);
 }
-for (const dep of ['tsx', 'typescript', 'zod', 'ws']) {
+// Only what the root package.json declares is linked at the top of node_modules; pnpm keeps each workspace
+// package's own dependencies (zod, ws) inside that package.
+for (const dep of Object.keys({ ...pkg.dependencies, ...pkg.devDependencies })) {
   if (!existsSync(join(ROOT, 'node_modules', dep))) {
     console.error(`node_modules/${dep} is missing. Run "pnpm install" in ${ROOT} first.`);
     process.exit(1);
@@ -141,12 +143,15 @@ const envInfo = { node: process.version, platform: `${platform()} ${release()} $
 writeFileSync(join(OUT, 'env.json'), JSON.stringify(envInfo, null, 2) + '\n');
 
 // Summary.
-const smokeChecks = existsSync(join(OUT, 'smoke', 'checks.json')) ? JSON.parse(readFileSync(join(OUT, 'smoke', 'checks.json'), 'utf8')).checks : [];
+const smokeResult = existsSync(join(OUT, 'smoke', 'checks.json')) ? JSON.parse(readFileSync(join(OUT, 'smoke', 'checks.json'), 'utf8')) : { checks: [] };
+const smokeChecks = smokeResult.checks;
+const smokeStore = smokeResult.credentialStore ?? 'not recorded';
 const summary = `# Rev ${version} — ${ok ? 'PASS' : 'FAIL'}
 
 - **Recorded:** ${startedAt.toISOString()}
 - **Node:** ${envInfo.node} on ${envInfo.platform}
 - **Commit:** ${commit ? `\`${commit}\`${dirty ? ' (uncommitted changes present)' : ''}` : 'not a git repository yet'}
+- **Credential store:** ${smokeStore}
 
 ## Steps
 

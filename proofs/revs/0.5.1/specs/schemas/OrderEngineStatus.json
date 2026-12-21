@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "id": "OrderEngineStatus",
+  "type": "object",
+  "properties": {
+    "profiles": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ProfileStatus"
+      }
+    }
+  },
+  "required": [
+    "profiles"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "ProfileStatus": {
+      "id": "ProfileStatus",
+      "description": "Whether this instance accepts a profile. DEV and TEST refuse live accounts (ADR-0002).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "account": {
+          "$ref": "#/$defs/AccountKind"
+        },
+        "accepted": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "keys": {
+          "description": "Whether the credential item named by credentialRef holds keys.",
+          "type": "string",
+          "enum": [
+            "present",
+            "missing"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "account",
+        "accepted",
+        "keys"
+      ],
+      "additionalProperties": false
+    },
+    "AccountKind": {
+      "id": "AccountKind",
+      "type": "string",
+      "enum": [
+        "paper",
+        "live"
+      ]
+    }
+  }
+}

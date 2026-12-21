@@ -2,6 +2,114 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.5.2] — 2026-12-21 — one-line IEX banner
+
+### Delivers
+
+- The IEX banner fits on one line: *IEX only: this key has no SIP subscription, so volume reads low and some prints are missing.* The full explanation, when and why the fallback started, and how it switches back are in its tooltip (hover the banner or its *i*).
+
+### Observe it
+
+- Reload the desk: the banner is one line; hover it for the details.
+
+## [0.5.1] — 2026-12-21 — automatic IEX fallback without SIP
+
+### Delivers
+
+- **A key without SIP falls back to IEX automatically.** When Alpaca refuses SIP (the stream's 409, or REST refusing recent SIP data), the hub switches the stream, snapshots, and bars to IEX together, so everything on screen comes from one feed. The fallback is saved in `market.json`, so a restart goes straight to IEX.
+- **Back to SIP by itself:** every 30 minutes the hub asks Alpaca's REST API whether SIP works for the key (this does not use the key's one stream connection) and switches back when it does.
+- **A persistent banner on the desk** while IEX is in use, saying what IEX means for prices and volume; the feed pill reads *feed IEX (no SIP)*, with when and why in its tooltip. The chart and quote reload when the feed changes.
+- `MarketStatus.fallback` (contracts 0.4.1). The stream URL override is now `TP_ALPACA_STREAM_BASE` (the feed is appended).
+
+### Observe it
+
+- With your current key: `pnpm desk` shows the banner, *Alpaca live*, *feed IEX (no SIP)*, and a live quote, trades, and chart.
+
+## [0.5.0] — 2026-12-21 — paper trading from the desk
+
+### Delivers
+
+- **Trading in the order engine** (ADR-0001): the first accepted broker profile with keys trades through Alpaca (paper and live differ only by URL). The order engine follows the account's `trade_updates` stream and publishes orders, fills, positions, account, and broker state on its `orders` channel (contracts 0.4.0).
+- **Rules and risk gate** before anything reaches the broker: a limit order needs a limit price and a market order takes none; extended hours only for day limit orders; at most 1,000 shares and $50,000 per order unless `<instance>/config/risk.json` says otherwise; a market order is refused when no current price is available to check its value. DEV still refuses live profiles.
+- **Execution journal:** `<instance>/journal/<New York date>.jsonl`, append-only, written only by the order engine: the request with the client's click time, refusals with reasons, sent, accepted with acknowledgement latency, every broker update and fill, cancels, and broker errors.
+- **REST:** `GET /v1/broker`, `GET /v1/positions`, `GET /v1/orders?status=open|all`, `POST /v1/orders`, `POST /v1/orders/cancel`.
+- **The desk trades:** order ticket (quantity presets; market or limit; limit at bid, mid, or ask, or click the bid or ask in the header; extended hours), buy and sell buttons that say exactly what they send, positions with live P/L, open orders with cancel, today's fills, buy and sell markers on the chart, and lines for the position's average price and resting limit orders. A live account asks before every order.
+- **Browser access:** the page calls the order engine directly. The order engine accepts browser requests only from its own instance's master page, for REST and its WebSocket; `pnpm desk` passes its address and token in the URL fragment.
+- A simulated Alpaca trading API (`tests/mock-trading.ts`) with binary-framed trade updates.
+
+### Observe it
+
+- `pnpm dev`, `pnpm desk`, select RGTI, click *Buy 1 RGTI MKT*: within a second the fill shows in *Fills today*, a green marker on the chart, and the position with live P/L.
+- Click *Limit*, then *Bid*, then *Buy*: the order rests in *Open orders* with a line on the chart; × cancels it.
+- Type 5000 shares: the gate refuses with the limit and where to change it; nothing reaches Alpaca.
+- Open today's file in `~/Library/Application Support/trader-platform/dev/journal/` (Windows: `%LOCALAPPDATA%\trader-platform\dev\journal\`): each order's click, send, acknowledgement, and fill.
+
+### Not yet
+
+- Trader's own order manager and its rules behind a broker port (R2); bracket and stop orders.
+- The master's trade record ingesting the journal (R1).
+
+## [0.4.0] — 2026-12-21 — the live market desk
+
+### Delivers
+
+- **Market hub in the master:** one Alpaca stream for every client, using the `data.alpaca` key. Trades, quotes (coalesced to one per symbol per 100 ms, the latest always delivered), 1-minute bars, and corrections go out on the master's `market` channel in the platform's own format (contracts 0.3.0: MarketTrade, MarketQuote, MarketBar, MarketStatus).
+- **Plain-word status:** *live*, *no market-data key* (with the import command), *refused by Alpaca* when another program holds the key's one stream connection (Trader v01, tradeTutor, or another master), and an error naming the fix when the plan lacks the SIP feed. The hub retries by itself and connects as soon as a key is imported.
+- **Watch list** saved in `<instance>/config/market.json`; a restart resubscribes without any client doing anything. Feed SIP by default; `TP_DATA_FEED=iex` switches.
+- **REST:** `GET /v1/market`, `POST /v1/market/watch`, `GET /v1/market/bars?symbol=` (today from 04:00 ET), `GET /v1/market/snapshot?symbol=`.
+- **The desk** at `/desk`: watch list with change from the previous close, last price, bid and ask with sizes and spread, day open/high/low, 1-minute candles with volume seeded from today's bars and updated by every trade, and time and sales coloured by where each print hit the quote. Times are New York time. Session label and ET clock in the header.
+- **`pnpm desk`** opens the desk signed in. The token travels only in the URL fragment (never sent to a server) and stays in that browser tab.
+- A simulated Alpaca server (`tests/mock-alpaca.ts`) with the real wire format, used by the market tests.
+
+### Observe it
+
+- `pnpm dev`, then `pnpm desk`. Add RGTI: the header pill turns *Alpaca live*, the chart fills with today's bars, and time and sales scrolls.
+- Start Trader v01 with the same key while the desk is open: the pill turns *refused by Alpaca* with the reason; close Trader v01 and the desk goes live again within 30 s.
+- Stop and start the master: the desk reconnects and the stream continues.
+
+### Not yet
+
+- Paper order entry, orders, fills, and positions (0.5.0).
+- The DEV hub reading the PROD hub. Until then, run one master per Alpaca data key at a time.
+
+## [0.3.1] — 2026-12-21 — profiles and a complete credentials list
+
+### Delivers
+
+- **`pnpm secrets list` shows every item you stored**, including a broker key no profile names yet, and says why a token is missing (a service makes its token when it first starts). The tool keeps an index of item names (never values) next to the instance config, because the OS stores cannot list their items portably.
+- **`pnpm profiles list | add | remove`** manages `<instance>/config/profiles.json`. `add paper-1 --account paper` creates a profile that names `broker.paper-1`. The list shows, per profile, whether this mode accepts it and whether its keys are present. No restart is needed: the order engine reads profiles on every status request.
+- After an import, `pnpm secrets` prints the `pnpm profiles add` command to run next.
+
+### Observe it
+
+- `pnpm secrets list`: `broker.paper-1` appears with *no profile names it yet*.
+- `pnpm profiles add paper-1 --account paper`: `paper-1  paper  accepted  keys present  broker.paper-1`.
+- `pnpm dev`, then `pnpm secrets list`: both tokens present.
+
+## [0.3.0] — 2026-12-21 — A0: credentials in the OS credential store
+
+### Delivers
+
+- **The OS credential store** (ADR-0010): the Keychain on macOS and Credential Manager on Windows hold every PROD and DEV credential. TEST keeps a file in its temporary folder. If the store cannot be loaded, a service refuses to start and says what to do.
+- **Per-service scopes, enforced in code:** trading keys (`broker.<profile id>`) are readable only by the order engine; market-data keys (`data.<provider>`) only by the master; each service reads only its own API token.
+- **Per-instance namespaces:** `trader-platform.prod` and `trader-platform.dev` for the standard instances; any other folder gets its own namespace, so tests and the rev smoke run never touch the real items.
+- **`pnpm secrets`:** `list`, `import <.env> --broker <id> --data alpaca`, `set`, `delete`. Reads the v01 `ALPACA_KEY` / `ALPACA_SECRET`, names the other secrets it found but did not import, and never prints a value.
+- **Broker profiles name their keys** with `credentialRef: "broker.<id>"` (replaces `keychainRef`); the order engine's status reports `keys: present | missing` per profile.
+- **Where credentials live is visible:** `/v1/instance` reports the store and namespace, and the status page shows them.
+- **Migration:** a file store left by 0.1.0 or 0.2.0 moves into the OS store on first start, and the file is removed.
+- Contracts 0.2.0 (`credentials` on InstanceInfo, `credentialRef` on BrokerProfile, `keys` on ProfileStatus).
+
+### Observe it
+
+- `pnpm rev`: the summary names the credential store. On macOS and Windows the smoke run imports dummy keys into the real store, sees them as present on the order engine, checks no artifact contains them, and removes everything it wrote.
+- `pnpm secrets import ../TRADER-v01/.env --broker paper-1 --data alpaca`, then `pnpm secrets list`: both items present. In Keychain Access (macOS) or Credential Manager (Windows), search for `trader-platform.dev`.
+- `pnpm dev`, then the status page: *Credentials macOS Keychain · namespace trader-platform.dev*.
+
+### Not yet
+
+- OS-enforced separation between services (decided with PROD packaging, D6).
+- TLS on loopback; the DEV market hub.
+
 ## [0.2.0] — 2026-12-21 — A0: the same platform on macOS and Windows
 
 ### Delivers

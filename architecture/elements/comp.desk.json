@@ -1,0 +1,24 @@
+{
+  "id": "comp.desk",
+  "kind": "component",
+  "title": "Desk (web)",
+  "status": "is",
+  "milestone": "A0",
+  "rev": "0.4.0",
+  "home": "services/master/src/desk",
+  "summary": "The first desk: watch list, live quote and spread, 1-minute candles seeded with today's bars and updated by each trade, and time and sales coloured against the quote, in ET. Served by the master at /desk; opened signed in by pnpm desk (the token travels in the URL fragment and stays in the tab). From 0.5.0: order ticket (market or limit, bid/mid/ask, extended hours), positions with live P/L, open orders with cancel, today's fills, fill markers and position and order lines on the chart; a live account asks before each order.",
+  "dependsOn": [
+    "comp.market-hub",
+    "comp.trading",
+    "if.web-urls",
+    "if.wss"
+  ],
+  "adr": [
+    "0004"
+  ],
+  "evidence": [
+    "services/master/src/desk/desk.html",
+    "tools/desk.ts",
+    "tests/market.test.ts"
+  ]
+}

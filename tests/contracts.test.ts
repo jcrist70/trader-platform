@@ -13,11 +13,13 @@ test('health rejects missing fields and accepts a full record', () => {
   assert.equal(Health.safeParse(h).success, true);
 });
 
-test('a broker profile holds a keychain reference, never a key field', () => {
-  const ok = BrokerProfile.safeParse({ id: 'p1', broker: 'alpaca', account: 'paper', keychainRef: 'trader-platform.dev/alpaca.p1' });
+test('a broker profile names a credential item, never holds a key', () => {
+  const ok = BrokerProfile.safeParse({ id: 'p1', broker: 'alpaca', account: 'paper', credentialRef: 'broker.p1' });
   assert.equal(ok.success, true);
-  const withKey = BrokerProfile.safeParse({ id: 'p1', broker: 'alpaca', account: 'paper', keychainRef: 'x', apiKey: 'AK…' });
+  const withKey = BrokerProfile.safeParse({ id: 'p1', broker: 'alpaca', account: 'paper', credentialRef: 'broker.p1', apiKey: 'AK…' });
   assert.equal(withKey.success, false, 'unknown fields such as apiKey are rejected');
+  const outOfScope = BrokerProfile.safeParse({ id: 'p1', broker: 'alpaca', account: 'paper', credentialRef: 'data.alpaca' });
+  assert.equal(outOfScope.success, false, 'a profile can only name a broker.* item');
 });
 
 test('stream messages are either an event or a reset', () => {

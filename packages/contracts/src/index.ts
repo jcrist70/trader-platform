@@ -7,7 +7,7 @@
 import { z } from 'zod/v4';
 
 /** Version of the contract set. Bumped when any schema changes shape. */
-export const CONTRACTS_VERSION = '0.1.0';
+export const CONTRACTS_VERSION = '0.4.1';
 
 // ---------------------------------------------------------------- identity
 
@@ -51,7 +51,13 @@ export const InstanceInfo = z
     mode: Mode,
     root: z.string().describe('Instance root folder.'),
     port: z.number().int().nonnegative(),
-    keychainNamespace: z.string(),
+    credentials: z
+      .object({
+        backend: z.enum(['os', 'file']).describe('os = the OS credential store; file = a file in the instance folder (TEST).'),
+        store: z.string().describe('Human name of the store, e.g. "macOS Keychain" or "Windows Credential Manager".'),
+        namespace: z.string().describe('Service name the items are stored under; unique per instance (ADR-0010).'),
+      })
+      .describe('Where this service keeps its credentials. Never the credentials themselves.'),
     bootId: z.string(),
     version: z.string(),
   })
@@ -97,7 +103,10 @@ export const BrokerProfile = z
     id: z.string().min(1),
     broker: z.literal('alpaca'),
     account: AccountKind,
-    keychainRef: z.string().describe('Reference to the Keychain item holding the trading keys. Never the key itself.'),
+    credentialRef: z
+      .string()
+      .regex(/^broker\.[a-z0-9][a-z0-9-]*$/, 'must name a broker.<id> credential item')
+      .describe('Name of the credential item (broker.<id>) holding this account\'s keys in the OS credential store. Never the keys themselves.'),
   })
   .meta({ id: 'BrokerProfile', description: 'A broker account the order engine may trade (configuration object).' });
 export type BrokerProfile = z.infer<typeof BrokerProfile>;
@@ -108,6 +117,7 @@ export const ProfileStatus = z
     account: AccountKind,
     accepted: z.boolean(),
     reason: z.string().optional(),
+    keys: z.enum(['present', 'missing']).describe('Whether the credential item named by credentialRef holds keys.'),
   })
   .meta({ id: 'ProfileStatus', description: 'Whether this instance accepts a profile. DEV and TEST refuse live accounts (ADR-0002).' });
 export type ProfileStatus = z.infer<typeof ProfileStatus>;
@@ -116,6 +126,180 @@ export const OrderEngineStatus = z
   .object({ profiles: z.array(ProfileStatus) })
   .meta({ id: 'OrderEngineStatus' });
 export type OrderEngineStatus = z.infer<typeof OrderEngineStatus>;
+
+// ---------------------------------------------------------------- market data (master, `market` channel)
+
+export const Symbol = z
+  .string()
+  .regex(/^[A-Z][A-Z0-9.-]{0,9}$/, 'an exchange symbol in capitals, e.g. RGTI or BRK.B')
+  .meta({ id: 'Symbol' });
+
+export const MarketTrade = z
+  .object({
+    type: z.literal('trade'),
+    symbol: z.string(),
+    price: z.number(),
+    size: z.number(),
+    ts: z.string().describe('Exchange timestamp (RFC 3339, nanoseconds kept as given).'),
+    exchange: z.string().optional(),
+    conditions: z.array(z.string()).optional(),
+  })
+  .meta({ id: 'MarketTrade' });
+
+export const MarketQuote = z
+  .object({
+    type: z.literal('quote'),
+    symbol: z.string(),
+    bid: z.number(),
+    bidSize: z.number(),
+    ask: z.number(),
+    askSize: z.number(),
+    ts: z.string(),
+  })
+  .meta({ id: 'MarketQuote', description: 'Latest NBBO. Coalesced to at most one per symbol per 100 ms; the last one always arrives.' });
+
+export const MarketBar = z
+  .object({
+    type: z.literal('bar'),
+    symbol: z.string(),
+    t: z.string().describe('Start of the minute (RFC 3339).'),
+    o: z.number(),
+    h: z.number(),
+    l: z.number(),
+    c: z.number(),
+    v: z.number(),
+    vw: z.number().optional(),
+    n: z.number().optional(),
+    corrected: z.boolean().optional().describe('True when the provider revised a bar it already sent.'),
+  })
+  .meta({ id: 'MarketBar', description: 'A completed 1-minute bar from the provider.' });
+
+export const MarketState = z.enum(['idle', 'no-keys', 'connecting', 'live', 'refused', 'error']).meta({ id: 'MarketState' });
+
+export const MarketStatus = z
+  .object({
+    type: z.literal('status'),
+    provider: z.literal('alpaca'),
+    feed: z.enum(['sip', 'iex']),
+    state: MarketState,
+    message: z.string().optional().describe('What is wrong and what to do, when state is not live or idle.'),
+    symbols: z.array(z.string()).describe('Symbols the hub is subscribed to (the watch list).'),
+    since: z.string().describe('When the state last changed.'),
+    fallback: z
+      .object({ from: z.literal('sip'), to: z.literal('iex'), reason: z.string(), since: z.string() })
+      .optional()
+      .describe('Set while the hub uses IEX because the key has no SIP access; feed is then iex.'),
+  })
+  .meta({ id: 'MarketStatus' });
+
+export const MarketEvent = z
+  .discriminatedUnion('type', [MarketTrade, MarketQuote, MarketBar, MarketStatus])
+  .meta({ id: 'MarketEvent', description: 'Payload of the master\'s `market` channel.' });
+export type MarketEvent = z.infer<typeof MarketEvent>;
+export type MarketTrade = z.infer<typeof MarketTrade>;
+export type MarketQuote = z.infer<typeof MarketQuote>;
+export type MarketBar = z.infer<typeof MarketBar>;
+export type MarketStatus = z.infer<typeof MarketStatus>;
+
+export const MarketSnapshot = z
+  .object({
+    symbol: z.string(),
+    lastTrade: MarketTrade.omit({ type: true, symbol: true }).optional(),
+    quote: MarketQuote.omit({ type: true, symbol: true }).optional(),
+    prevClose: z.number().optional(),
+    dayOpen: z.number().optional(),
+    dayHigh: z.number().optional(),
+    dayLow: z.number().optional(),
+    dayVolume: z.number().optional(),
+  })
+  .meta({ id: 'MarketSnapshot' });
+export type MarketSnapshot = z.infer<typeof MarketSnapshot>;
+
+export const MarketBars = z
+  .object({ symbol: z.string(), feed: z.enum(['sip', 'iex']), bars: z.array(MarketBar.omit({ type: true, symbol: true, corrected: true })) })
+  .meta({ id: 'MarketBars', description: "Today's 1-minute bars from 04:00 ET, oldest first." });
+
+// ---------------------------------------------------------------- orders (order engine, `orders` channel)
+
+export const OrderSide = z.enum(['buy', 'sell']).meta({ id: 'OrderSide' });
+export const OrderType = z.enum(['market', 'limit']).meta({ id: 'OrderType' });
+export const TimeInForce = z.enum(['day', 'gtc', 'ioc']).meta({ id: 'TimeInForce' });
+
+export const OrderRequest = z
+  .strictObject({
+    profileId: z.string().optional().describe('Broker profile; defaults to the first accepted profile with keys.'),
+    symbol: Symbol,
+    side: OrderSide,
+    qty: z.number().int().positive(),
+    type: OrderType,
+    limitPrice: z.number().positive().optional(),
+    timeInForce: TimeInForce.default('day'),
+    extendedHours: z.boolean().default(false),
+    clientTs: z.string().optional().describe('When the person clicked, from the client clock (RFC 3339). Journaled with the order.'),
+  })
+  .meta({ id: 'OrderRequest', description: 'What a client asks the order engine to send. The rules and risk gate decide; the broker never sees a refused order.' });
+export type OrderRequest = z.infer<typeof OrderRequest>;
+
+export const OrderStatus = z.string().meta({ id: 'OrderStatus', description: "The broker's order status (new, accepted, partially_filled, filled, canceled, rejected, expired, …)." });
+
+export const Order = z
+  .object({
+    id: z.string(),
+    clientOrderId: z.string(),
+    profileId: z.string(),
+    symbol: z.string(),
+    side: OrderSide,
+    qty: z.number(),
+    filledQty: z.number(),
+    filledAvgPrice: z.number().optional(),
+    type: z.string(),
+    limitPrice: z.number().optional(),
+    timeInForce: z.string(),
+    extendedHours: z.boolean(),
+    status: OrderStatus,
+    createdAt: z.string(),
+    updatedAt: z.string().optional(),
+    filledAt: z.string().optional(),
+  })
+  .meta({ id: 'Order' });
+export type Order = z.infer<typeof Order>;
+
+export const Position = z
+  .object({
+    symbol: z.string(),
+    qty: z.number().describe('Negative for a short position.'),
+    avgEntryPrice: z.number(),
+    marketValue: z.number().optional(),
+    unrealizedPl: z.number().optional(),
+    currentPrice: z.number().optional(),
+  })
+  .meta({ id: 'Position' });
+export type Position = z.infer<typeof Position>;
+
+export const Account = z
+  .object({
+    profileId: z.string(),
+    account: AccountKind,
+    status: z.string(),
+    equity: z.number(),
+    cash: z.number(),
+    buyingPower: z.number(),
+    daytradeCount: z.number().optional(),
+    patternDayTrader: z.boolean().optional(),
+  })
+  .meta({ id: 'Account' });
+export type Account = z.infer<typeof Account>;
+
+export const OrdersEvent = z
+  .discriminatedUnion('type', [
+    z.object({ type: z.literal('order'), event: z.string().describe('Broker event: new, fill, partial_fill, canceled, rejected, …'), order: Order, ts: z.string() }),
+    z.object({ type: z.literal('fill'), orderId: z.string(), symbol: z.string(), side: OrderSide, qty: z.number(), price: z.number(), ts: z.string(), positionQty: z.number().optional() }),
+    z.object({ type: z.literal('positions'), positions: z.array(Position) }),
+    z.object({ type: z.literal('account'), account: Account }),
+    z.object({ type: z.literal('broker'), state: z.enum(['idle', 'connecting', 'live', 'error']), message: z.string().optional(), profileId: z.string().optional() }),
+  ])
+  .meta({ id: 'OrdersEvent', description: "Payload of the order engine's `orders` channel." });
+export type OrdersEvent = z.infer<typeof OrdersEvent>;
 
 // ---------------------------------------------------------------- streams (WSS)
 
@@ -177,6 +361,24 @@ export const SCHEMAS = {
   StreamReset,
   StreamMessage,
   ApiError,
+  Symbol,
+  MarketTrade,
+  MarketQuote,
+  MarketBar,
+  MarketState,
+  MarketStatus,
+  MarketEvent,
+  MarketSnapshot,
+  MarketBars,
+  OrderSide,
+  OrderType,
+  TimeInForce,
+  OrderRequest,
+  OrderStatus,
+  Order,
+  Position,
+  Account,
+  OrdersEvent,
 } as const;
 
 export { z };

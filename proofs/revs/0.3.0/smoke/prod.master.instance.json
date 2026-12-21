@@ -1,0 +1,13 @@
+{
+  "service": "master",
+  "mode": "prod",
+  "root": "/var/folders/7v/sjhgm65n1bxdpcsm0b95w88c0000gn/T/tp-home-qx8EHd/prod",
+  "port": 51235,
+  "credentials": {
+    "backend": "os",
+    "store": "macOS Keychain",
+    "namespace": "trader-platform.prod.3ae40f4c"
+  },
+  "bootId": "f8713df8-4e6b-46d1-9f7f-32146fd1de6e",
+  "version": "0.3.0"
+}

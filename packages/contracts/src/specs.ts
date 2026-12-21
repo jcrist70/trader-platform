@@ -78,8 +78,28 @@ export function asyncApi(service: ServiceName, version: string): JsonObject {
         description: 'Heartbeat every TP_HEARTBEAT_MS (default 1000 ms). Payload: Heartbeat.',
         messages: { event: { payload: ref('StreamEvent') }, reset: { payload: ref('StreamReset') } },
       },
+      ...(service === 'master'
+        ? {
+            market: {
+              address: 'market',
+              description: 'Live market data for the watch list: trades, coalesced quotes, 1-minute bars, and hub status. Payload: MarketEvent.',
+              messages: { event: { payload: ref('StreamEvent') }, reset: { payload: ref('StreamReset') }, data: { payload: ref('MarketEvent') } },
+            },
+          }
+        : {
+            orders: {
+              address: 'orders',
+              description: 'Order updates, fills, positions, account, and broker connection state. Payload: OrdersEvent.',
+              messages: { event: { payload: ref('StreamEvent') }, reset: { payload: ref('StreamReset') }, data: { payload: ref('OrdersEvent') } },
+            },
+          }),
     },
-    operations: { receiveHealth: { action: 'receive', channel: { $ref: '#/channels/health' } } },
+    operations: {
+      receiveHealth: { action: 'receive', channel: { $ref: '#/channels/health' } },
+      ...(service === 'master'
+        ? { receiveMarket: { action: 'receive', channel: { $ref: '#/channels/market' } } }
+        : { receiveOrders: { action: 'receive', channel: { $ref: '#/channels/orders' } } }),
+    },
     components: { schemas: componentSchemas() },
   };
 }

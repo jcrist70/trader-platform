@@ -15,16 +15,17 @@
     "account": {
       "$ref": "#/$defs/AccountKind"
     },
-    "keychainRef": {
-      "description": "Reference to the Keychain item holding the trading keys. Never the key itself.",
-      "type": "string"
+    "credentialRef": {
+      "description": "Name of the credential item (broker.<id>) holding this account's keys in the OS credential store. Never the keys themselves.",
+      "type": "string",
+      "pattern": "^broker\\.[a-z0-9][a-z0-9-]*$"
     }
   },
   "required": [
     "id",
     "broker",
     "account",
-    "keychainRef"
+    "credentialRef"
   ],
   "additionalProperties": false,
   "$defs": {

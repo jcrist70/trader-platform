@@ -2,8 +2,8 @@
   "asyncapi": "3.0.0",
   "info": {
     "title": "trader-platform order-engine streams",
-    "version": "0.2.0",
-    "x-contracts-version": "0.1.0"
+    "version": "0.5.1",
+    "x-contracts-version": "0.4.1"
   },
   "servers": {
     "local": {
@@ -29,6 +29,27 @@
           }
         }
       }
+    },
+    "orders": {
+      "address": "orders",
+      "description": "Order updates, fills, positions, account, and broker connection state. Payload: OrdersEvent.",
+      "messages": {
+        "event": {
+          "payload": {
+            "$ref": "#/components/schemas/StreamEvent"
+          }
+        },
+        "reset": {
+          "payload": {
+            "$ref": "#/components/schemas/StreamReset"
+          }
+        },
+        "data": {
+          "payload": {
+            "$ref": "#/components/schemas/OrdersEvent"
+          }
+        }
+      }
     }
   },
   "operations": {
@@ -36,6 +57,12 @@
       "action": "receive",
       "channel": {
         "$ref": "#/channels/health"
+      }
+    },
+    "receiveOrders": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/orders"
       }
     }
   },
@@ -150,8 +177,33 @@
             "minimum": 0,
             "maximum": 9007199254740991
           },
-          "keychainNamespace": {
-            "type": "string"
+          "credentials": {
+            "description": "Where this service keeps its credentials. Never the credentials themselves.",
+            "type": "object",
+            "properties": {
+              "backend": {
+                "description": "os = the OS credential store; file = a file in the instance folder (TEST).",
+                "type": "string",
+                "enum": [
+                  "os",
+                  "file"
+                ]
+              },
+              "store": {
+                "description": "Human name of the store, e.g. \"macOS Keychain\" or \"Windows Credential Manager\".",
+                "type": "string"
+              },
+              "namespace": {
+                "description": "Service name the items are stored under; unique per instance (ADR-0010).",
+                "type": "string"
+              }
+            },
+            "required": [
+              "backend",
+              "store",
+              "namespace"
+            ],
+            "additionalProperties": false
           },
           "bootId": {
             "type": "string"
@@ -165,7 +217,7 @@
           "mode",
           "root",
           "port",
-          "keychainNamespace",
+          "credentials",
           "bootId",
           "version"
         ],
@@ -277,16 +329,17 @@
           "account": {
             "$ref": "#/components/schemas/AccountKind"
           },
-          "keychainRef": {
-            "description": "Reference to the Keychain item holding the trading keys. Never the key itself.",
-            "type": "string"
+          "credentialRef": {
+            "description": "Name of the credential item (broker.<id>) holding this account's keys in the OS credential store. Never the keys themselves.",
+            "type": "string",
+            "pattern": "^broker\\.[a-z0-9][a-z0-9-]*$"
           }
         },
         "required": [
           "id",
           "broker",
           "account",
-          "keychainRef"
+          "credentialRef"
         ],
         "additionalProperties": false
       },
@@ -306,12 +359,21 @@
           },
           "reason": {
             "type": "string"
+          },
+          "keys": {
+            "description": "Whether the credential item named by credentialRef holds keys.",
+            "type": "string",
+            "enum": [
+              "present",
+              "missing"
+            ]
           }
         },
         "required": [
           "id",
           "account",
-          "accepted"
+          "accepted",
+          "keys"
         ],
         "additionalProperties": false
       },
@@ -455,6 +517,757 @@
           "error"
         ],
         "additionalProperties": false
+      },
+      "Symbol": {
+        "id": "Symbol",
+        "type": "string",
+        "pattern": "^[A-Z][A-Z0-9.-]{0,9}$"
+      },
+      "MarketTrade": {
+        "id": "MarketTrade",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "trade"
+          },
+          "symbol": {
+            "type": "string"
+          },
+          "price": {
+            "type": "number"
+          },
+          "size": {
+            "type": "number"
+          },
+          "ts": {
+            "description": "Exchange timestamp (RFC 3339, nanoseconds kept as given).",
+            "type": "string"
+          },
+          "exchange": {
+            "type": "string"
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "type",
+          "symbol",
+          "price",
+          "size",
+          "ts"
+        ],
+        "additionalProperties": false
+      },
+      "MarketQuote": {
+        "id": "MarketQuote",
+        "description": "Latest NBBO. Coalesced to at most one per symbol per 100 ms; the last one always arrives.",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "quote"
+          },
+          "symbol": {
+            "type": "string"
+          },
+          "bid": {
+            "type": "number"
+          },
+          "bidSize": {
+            "type": "number"
+          },
+          "ask": {
+            "type": "number"
+          },
+          "askSize": {
+            "type": "number"
+          },
+          "ts": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "symbol",
+          "bid",
+          "bidSize",
+          "ask",
+          "askSize",
+          "ts"
+        ],
+        "additionalProperties": false
+      },
+      "MarketBar": {
+        "id": "MarketBar",
+        "description": "A completed 1-minute bar from the provider.",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "bar"
+          },
+          "symbol": {
+            "type": "string"
+          },
+          "t": {
+            "description": "Start of the minute (RFC 3339).",
+            "type": "string"
+          },
+          "o": {
+            "type": "number"
+          },
+          "h": {
+            "type": "number"
+          },
+          "l": {
+            "type": "number"
+          },
+          "c": {
+            "type": "number"
+          },
+          "v": {
+            "type": "number"
+          },
+          "vw": {
+            "type": "number"
+          },
+          "n": {
+            "type": "number"
+          },
+          "corrected": {
+            "description": "True when the provider revised a bar it already sent.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "symbol",
+          "t",
+          "o",
+          "h",
+          "l",
+          "c",
+          "v"
+        ],
+        "additionalProperties": false
+      },
+      "MarketState": {
+        "id": "MarketState",
+        "type": "string",
+        "enum": [
+          "idle",
+          "no-keys",
+          "connecting",
+          "live",
+          "refused",
+          "error"
+        ]
+      },
+      "MarketStatus": {
+        "id": "MarketStatus",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "status"
+          },
+          "provider": {
+            "type": "string",
+            "const": "alpaca"
+          },
+          "feed": {
+            "type": "string",
+            "enum": [
+              "sip",
+              "iex"
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/MarketState"
+          },
+          "message": {
+            "description": "What is wrong and what to do, when state is not live or idle.",
+            "type": "string"
+          },
+          "symbols": {
+            "description": "Symbols the hub is subscribed to (the watch list).",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "since": {
+            "description": "When the state last changed.",
+            "type": "string"
+          },
+          "fallback": {
+            "description": "Set while the hub uses IEX because the key has no SIP access; feed is then iex.",
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string",
+                "const": "sip"
+              },
+              "to": {
+                "type": "string",
+                "const": "iex"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "since": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "from",
+              "to",
+              "reason",
+              "since"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "type",
+          "provider",
+          "feed",
+          "state",
+          "symbols",
+          "since"
+        ],
+        "additionalProperties": false
+      },
+      "MarketEvent": {
+        "id": "MarketEvent",
+        "description": "Payload of the master's `market` channel.",
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/MarketTrade"
+          },
+          {
+            "$ref": "#/components/schemas/MarketQuote"
+          },
+          {
+            "$ref": "#/components/schemas/MarketBar"
+          },
+          {
+            "$ref": "#/components/schemas/MarketStatus"
+          }
+        ]
+      },
+      "MarketSnapshot": {
+        "id": "MarketSnapshot",
+        "type": "object",
+        "properties": {
+          "symbol": {
+            "type": "string"
+          },
+          "lastTrade": {
+            "type": "object",
+            "properties": {
+              "price": {
+                "type": "number"
+              },
+              "size": {
+                "type": "number"
+              },
+              "ts": {
+                "description": "Exchange timestamp (RFC 3339, nanoseconds kept as given).",
+                "type": "string"
+              },
+              "exchange": {
+                "type": "string"
+              },
+              "conditions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "price",
+              "size",
+              "ts"
+            ],
+            "additionalProperties": false
+          },
+          "quote": {
+            "type": "object",
+            "properties": {
+              "bid": {
+                "type": "number"
+              },
+              "bidSize": {
+                "type": "number"
+              },
+              "ask": {
+                "type": "number"
+              },
+              "askSize": {
+                "type": "number"
+              },
+              "ts": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "bid",
+              "bidSize",
+              "ask",
+              "askSize",
+              "ts"
+            ],
+            "additionalProperties": false
+          },
+          "prevClose": {
+            "type": "number"
+          },
+          "dayOpen": {
+            "type": "number"
+          },
+          "dayHigh": {
+            "type": "number"
+          },
+          "dayLow": {
+            "type": "number"
+          },
+          "dayVolume": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "symbol"
+        ],
+        "additionalProperties": false
+      },
+      "MarketBars": {
+        "id": "MarketBars",
+        "description": "Today's 1-minute bars from 04:00 ET, oldest first.",
+        "type": "object",
+        "properties": {
+          "symbol": {
+            "type": "string"
+          },
+          "feed": {
+            "type": "string",
+            "enum": [
+              "sip",
+              "iex"
+            ]
+          },
+          "bars": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "t": {
+                  "description": "Start of the minute (RFC 3339).",
+                  "type": "string"
+                },
+                "o": {
+                  "type": "number"
+                },
+                "h": {
+                  "type": "number"
+                },
+                "l": {
+                  "type": "number"
+                },
+                "c": {
+                  "type": "number"
+                },
+                "v": {
+                  "type": "number"
+                },
+                "vw": {
+                  "type": "number"
+                },
+                "n": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "t",
+                "o",
+                "h",
+                "l",
+                "c",
+                "v"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "symbol",
+          "feed",
+          "bars"
+        ],
+        "additionalProperties": false
+      },
+      "OrderSide": {
+        "id": "OrderSide",
+        "type": "string",
+        "enum": [
+          "buy",
+          "sell"
+        ]
+      },
+      "OrderType": {
+        "id": "OrderType",
+        "type": "string",
+        "enum": [
+          "market",
+          "limit"
+        ]
+      },
+      "TimeInForce": {
+        "id": "TimeInForce",
+        "type": "string",
+        "enum": [
+          "day",
+          "gtc",
+          "ioc"
+        ]
+      },
+      "OrderRequest": {
+        "id": "OrderRequest",
+        "description": "What a client asks the order engine to send. The rules and risk gate decide; the broker never sees a refused order.",
+        "type": "object",
+        "properties": {
+          "profileId": {
+            "description": "Broker profile; defaults to the first accepted profile with keys.",
+            "type": "string"
+          },
+          "symbol": {
+            "$ref": "#/components/schemas/Symbol"
+          },
+          "side": {
+            "$ref": "#/components/schemas/OrderSide"
+          },
+          "qty": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "type": {
+            "$ref": "#/components/schemas/OrderType"
+          },
+          "limitPrice": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "timeInForce": {
+            "default": "day",
+            "$ref": "#/components/schemas/TimeInForce"
+          },
+          "extendedHours": {
+            "default": false,
+            "type": "boolean"
+          },
+          "clientTs": {
+            "description": "When the person clicked, from the client clock (RFC 3339). Journaled with the order.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "symbol",
+          "side",
+          "qty",
+          "type",
+          "timeInForce",
+          "extendedHours"
+        ],
+        "additionalProperties": false
+      },
+      "OrderStatus": {
+        "id": "OrderStatus",
+        "description": "The broker's order status (new, accepted, partially_filled, filled, canceled, rejected, expired, …).",
+        "type": "string"
+      },
+      "Order": {
+        "id": "Order",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "clientOrderId": {
+            "type": "string"
+          },
+          "profileId": {
+            "type": "string"
+          },
+          "symbol": {
+            "type": "string"
+          },
+          "side": {
+            "$ref": "#/components/schemas/OrderSide"
+          },
+          "qty": {
+            "type": "number"
+          },
+          "filledQty": {
+            "type": "number"
+          },
+          "filledAvgPrice": {
+            "type": "number"
+          },
+          "type": {
+            "type": "string"
+          },
+          "limitPrice": {
+            "type": "number"
+          },
+          "timeInForce": {
+            "type": "string"
+          },
+          "extendedHours": {
+            "type": "boolean"
+          },
+          "status": {
+            "$ref": "#/components/schemas/OrderStatus"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "filledAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "clientOrderId",
+          "profileId",
+          "symbol",
+          "side",
+          "qty",
+          "filledQty",
+          "type",
+          "timeInForce",
+          "extendedHours",
+          "status",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      },
+      "Position": {
+        "id": "Position",
+        "type": "object",
+        "properties": {
+          "symbol": {
+            "type": "string"
+          },
+          "qty": {
+            "description": "Negative for a short position.",
+            "type": "number"
+          },
+          "avgEntryPrice": {
+            "type": "number"
+          },
+          "marketValue": {
+            "type": "number"
+          },
+          "unrealizedPl": {
+            "type": "number"
+          },
+          "currentPrice": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "symbol",
+          "qty",
+          "avgEntryPrice"
+        ],
+        "additionalProperties": false
+      },
+      "Account": {
+        "id": "Account",
+        "type": "object",
+        "properties": {
+          "profileId": {
+            "type": "string"
+          },
+          "account": {
+            "$ref": "#/components/schemas/AccountKind"
+          },
+          "status": {
+            "type": "string"
+          },
+          "equity": {
+            "type": "number"
+          },
+          "cash": {
+            "type": "number"
+          },
+          "buyingPower": {
+            "type": "number"
+          },
+          "daytradeCount": {
+            "type": "number"
+          },
+          "patternDayTrader": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "profileId",
+          "account",
+          "status",
+          "equity",
+          "cash",
+          "buyingPower"
+        ],
+        "additionalProperties": false
+      },
+      "OrdersEvent": {
+        "id": "OrdersEvent",
+        "description": "Payload of the order engine's `orders` channel.",
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "order"
+              },
+              "event": {
+                "description": "Broker event: new, fill, partial_fill, canceled, rejected, …",
+                "type": "string"
+              },
+              "order": {
+                "$ref": "#/components/schemas/Order"
+              },
+              "ts": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "event",
+              "order",
+              "ts"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "fill"
+              },
+              "orderId": {
+                "type": "string"
+              },
+              "symbol": {
+                "type": "string"
+              },
+              "side": {
+                "$ref": "#/components/schemas/OrderSide"
+              },
+              "qty": {
+                "type": "number"
+              },
+              "price": {
+                "type": "number"
+              },
+              "ts": {
+                "type": "string"
+              },
+              "positionQty": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "type",
+              "orderId",
+              "symbol",
+              "side",
+              "qty",
+              "price",
+              "ts"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "positions"
+              },
+              "positions": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Position"
+                }
+              }
+            },
+            "required": [
+              "type",
+              "positions"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "account"
+              },
+              "account": {
+                "$ref": "#/components/schemas/Account"
+              }
+            },
+            "required": [
+              "type",
+              "account"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "broker"
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "idle",
+                  "connecting",
+                  "live",
+                  "error"
+                ]
+              },
+              "message": {
+                "type": "string"
+              },
+              "profileId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "state"
+            ],
+            "additionalProperties": false
+          }
+        ]
       }
     }
   }

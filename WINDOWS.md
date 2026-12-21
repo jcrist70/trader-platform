@@ -48,6 +48,17 @@ Open <http://127.0.0.1:47510/>. The DEV status page lists the master and the ord
 
 The instance folders are in `%LOCALAPPDATA%\trader-platform\` (`dev`, `prod`).
 
+## Credentials
+
+Keys go in Windows Credential Manager, not in files:
+
+```powershell
+pnpm secrets import C:\path\to\TRADER-v01\.env --broker paper-1 --data alpaca
+pnpm secrets list
+```
+
+To see the items, open Control Panel, then Credential Manager, then Windows Credentials, and look for entries containing `trader-platform.dev`.
+
 ## If something goes wrong
 
 | You see | Cause | Do |
@@ -55,6 +66,7 @@ The instance folders are in `%LOCALAPPDATA%\trader-platform\` (`dev`, `prod`).
 | `… is not allowed to use port 47510 … reserved by Hyper-V, WSL, or Docker` | Windows reserves port ranges at boot | Run `netsh interface ipv4 show excludedportrange protocol=tcp`, pick ports outside those ranges, and set them: `$env:TP_PORT_MASTER=48510; $env:TP_PORT_ORDER_ENGINE=48520` |
 | `… cannot use port … another program is already listening on it` | Another copy is running, or another program uses the port | Stop it, or set the port as above |
 | `master is already running in this instance` | A copy of that service is running in this mode | Stop it; a copy that crashed does not block a restart |
+| `the OS credential store module (@napi-rs/keyring) could not be loaded` | `pnpm install` has not run since 0.3.0, or was run on another machine and the folder copied | Run `pnpm install` in this folder |
 | `node_modules/tsx is missing` | `pnpm install` has not run in this folder | Run `pnpm install` |
 | `needs Node 22.4 or later` | Older Node on PATH | Install the current LTS and open a new window |
 | A step fails with `EBUSY` or `EPERM` | Antivirus or an indexer held a file | Run `pnpm rev` again; if it repeats, exclude the repo folder from real-time scanning and send the `SUMMARY.md` |

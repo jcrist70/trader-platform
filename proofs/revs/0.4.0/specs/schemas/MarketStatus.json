@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "id": "MarketStatus",
+  "type": "object",
+  "properties": {
+    "type": {
+      "type": "string",
+      "const": "status"
+    },
+    "provider": {
+      "type": "string",
+      "const": "alpaca"
+    },
+    "feed": {
+      "type": "string",
+      "enum": [
+        "sip",
+        "iex"
+      ]
+    },
+    "state": {
+      "$ref": "#/$defs/MarketState"
+    },
+    "message": {
+      "description": "What is wrong and what to do, when state is not live or idle.",
+      "type": "string"
+    },
+    "symbols": {
+      "description": "Symbols the hub is subscribed to (the watch list).",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "since": {
+      "description": "When the state last changed.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "type",
+    "provider",
+    "feed",
+    "state",
+    "symbols",
+    "since"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "MarketState": {
+      "id": "MarketState",
+      "type": "string",
+      "enum": [
+        "idle",
+        "no-keys",
+        "connecting",
+        "live",
+        "refused",
+        "error"
+      ]
+    }
+  }
+}

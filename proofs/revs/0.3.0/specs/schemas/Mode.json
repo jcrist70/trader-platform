@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "id": "Mode",
+  "description": "Instance mode. PROD, DEV, and TEST run side by side without sharing ports, credentials, journals, records, or configuration (ADR-0002).",
+  "type": "string",
+  "enum": [
+    "prod",
+    "dev",
+    "test"
+  ]
+}

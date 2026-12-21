@@ -4,7 +4,8 @@
  * PROD, DEV, and TEST are isolated instances of the same code (ADR-0002, P3): each has its own
  * root folder, port block, credential namespace, run records, and lock files.
  */
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
+import { createRequire } from 'node:module';
 import { chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from 'node:fs';
 import { homedir, platform, tmpdir } from 'node:os';
 import { join, posix, win32 } from 'node:path';
@@ -94,23 +95,36 @@ export function resolvePort(mode: ModeT, service: ServiceNameT, env: NodeJS.Proc
   return PORT_BLOCKS[mode][service];
 }
 
-// ---------------------------------------------------------------- credentials
+// ---------------------------------------------------------------- credentials (ADR-0010)
 
-export function keychainNamespace(mode: ModeT): string {
-  return `${PLATFORM_ID}.${mode}`;
+/**
+ * The credential namespace of an instance. Instances in the standard folders use `trader-platform.<mode>`.
+ * An instance anywhere else (TP_HOME: tests, the rev smoke run, a second copy) gets a namespace tied to its
+ * folder, so it can never read or overwrite the credentials of the standard PROD or DEV instance.
+ */
+export function credentialNamespace(mode: ModeT, root: string): string {
+  const standard = join(platformDataDir(), mode);
+  if (root === standard) return `${PLATFORM_ID}.${mode}`;
+  return `${PLATFORM_ID}.${mode}.${createHash('sha256').update(root).digest('hex').slice(0, 8)}`;
 }
 
-/** Where secrets live. The macOS Keychain implementation lands in a later rev behind this interface (ADR-0004). */
+/** Where secrets live. Never logged, never returned by an API, never written to a proof (ADR-0010). */
 export interface SecretStore {
   readonly namespace: string;
-  readonly kind: 'file' | 'keychain';
+  /** `os` = the OS credential store; `file` = `<root>/secrets/store.json` (TEST, or by explicit choice). */
+  readonly backend: 'os' | 'file';
+  /** Human name of the backend, e.g. "macOS Keychain". */
+  readonly description: string;
   get(name: string): string | undefined;
   set(name: string, value: string): void;
+  /** Returns true if something was deleted. */
+  delete(name: string): boolean;
 }
 
-/** File-backed store: `<root>/secrets/store.json`, mode 0600. Used by every mode until the Keychain store lands. */
+/** File-backed store: `<root>/secrets/store.json`, 0600 where POSIX modes exist. The default only in TEST. */
 export class FileSecretStore implements SecretStore {
-  readonly kind = 'file' as const;
+  readonly backend = 'file' as const;
+  readonly description = 'file in the instance folder';
   private readonly file: string;
   constructor(root: string, readonly namespace: string) {
     this.file = join(root, 'secrets', 'store.json');
@@ -119,17 +133,189 @@ export class FileSecretStore implements SecretStore {
     if (!existsSync(this.file)) return {};
     return JSON.parse(readFileSync(this.file, 'utf8')) as Record<string, string>;
   }
+  private write(all: Record<string, string>): void {
+    const tmp = `${this.file}.${process.pid}.tmp`;
+    writeFileSync(tmp, JSON.stringify(all, null, 2), { mode: 0o600 });
+    replaceFile(tmp, this.file);
+    restrict(this.file, 0o600);
+  }
   get(name: string): string | undefined {
     return this.read()[`${this.namespace}/${name}`];
   }
   set(name: string, value: string): void {
     const all = this.read();
     all[`${this.namespace}/${name}`] = value;
-    const tmp = `${this.file}.${process.pid}.tmp`;
-    writeFileSync(tmp, JSON.stringify(all, null, 2), { mode: 0o600 });
-    replaceFile(tmp, this.file);
-    restrict(this.file, 0o600);
+    this.write(all);
   }
+  delete(name: string): boolean {
+    const all = this.read();
+    const key = `${this.namespace}/${name}`;
+    if (!(key in all)) return false;
+    delete all[key];
+    this.write(all);
+    return true;
+  }
+}
+
+/** The OS credential store, as the platform sees it: one item per (service, account). */
+export interface Keyring {
+  readonly description: string;
+  get(service: string, account: string): string | undefined;
+  set(service: string, account: string, value: string): void;
+  delete(service: string, account: string): boolean;
+}
+
+export function osStoreName(plat: NodeJS.Platform = platform()): string {
+  return plat === 'darwin' ? 'macOS Keychain' : plat === 'win32' ? 'Windows Credential Manager' : 'Secret Service';
+}
+
+const isMissing = (err: unknown) => /no (matching )?(entry|password|credential|item)|not found|could not be found/i.test(String((err as Error)?.message ?? err));
+
+/**
+ * The real OS store through @napi-rs/keyring (Keychain on macOS, Credential Manager on Windows).
+ * Loaded at run time so the rest of the platform works where the package is absent; returns the load
+ * error instead of throwing so callers can say plainly what to do.
+ */
+export function loadOsKeyring(): Keyring | Error {
+  type EntryT = { getPassword(): string | null | undefined; setPassword(v: string): void; deletePassword(): boolean | void };
+  let Entry: new (service: string, account: string) => EntryT;
+  try {
+    ({ Entry } = createRequire(import.meta.url)('@napi-rs/keyring') as { Entry: typeof Entry });
+  } catch (err) {
+    return new Error(`the OS credential store module (@napi-rs/keyring) could not be loaded: ${(err as Error).message.split('\n')[0]}`);
+  }
+  return {
+    description: osStoreName(),
+    get(service, account) {
+      try {
+        return new Entry(service, account).getPassword() ?? undefined;
+      } catch (err) {
+        if (isMissing(err)) return undefined;
+        throw err;
+      }
+    },
+    set(service, account, value) {
+      new Entry(service, account).setPassword(value);
+    },
+    delete(service, account) {
+      try {
+        const r = new Entry(service, account).deletePassword();
+        return r !== false;
+      } catch (err) {
+        if (isMissing(err)) return false;
+        throw err;
+      }
+    },
+  };
+}
+
+/** An in-memory keyring with the same contract as the OS store, for tests. */
+export class MemoryKeyring implements Keyring {
+  readonly description = 'memory';
+  readonly items = new Map<string, string>();
+  get(service: string, account: string) {
+    return this.items.get(`${service}\u0000${account}`);
+  }
+  set(service: string, account: string, value: string) {
+    this.items.set(`${service}\u0000${account}`, value);
+  }
+  delete(service: string, account: string) {
+    return this.items.delete(`${service}\u0000${account}`);
+  }
+}
+
+export class OsSecretStore implements SecretStore {
+  readonly backend = 'os' as const;
+  readonly description: string;
+  constructor(readonly namespace: string, private readonly keyring: Keyring) {
+    this.description = keyring.description;
+  }
+  get(name: string) {
+    return this.keyring.get(this.namespace, name);
+  }
+  set(name: string, value: string) {
+    this.keyring.set(this.namespace, name, value);
+  }
+  delete(name: string) {
+    return this.keyring.delete(this.namespace, name);
+  }
+}
+
+export class SecretStoreUnavailableError extends Error {}
+
+/**
+ * Open an instance's credential store. PROD and DEV use the OS store; TEST uses the file store.
+ * TP_SECRET_STORE=os|file overrides (CI on Linux uses file). If the OS store is wanted but cannot be
+ * loaded, this refuses with a plain message rather than quietly writing secrets to a file.
+ * Entries left in an old file store (revs before 0.3.0) are moved into the OS store and the file removed.
+ */
+export function openSecretStore(mode: ModeT, root: string, env: NodeJS.ProcessEnv = process.env, keyring?: Keyring): SecretStore {
+  ensureLayout(root); // the importer may run before any service has created the instance
+  const namespace = credentialNamespace(mode, root);
+  const choice = env.TP_SECRET_STORE ?? (mode === 'test' ? 'file' : 'os');
+  if (choice === 'file') return new FileSecretStore(root, namespace);
+  if (choice !== 'os') throw new SecretStoreUnavailableError(`TP_SECRET_STORE must be os or file (got "${choice}")`);
+  const kr = keyring ?? loadOsKeyring();
+  if (kr instanceof Error) {
+    throw new SecretStoreUnavailableError(
+      `${kr.message}. Run "pnpm install" in the repository folder. To use a file in the instance folder instead (not for real keys), set TP_SECRET_STORE=file.`,
+    );
+  }
+  const store = new OsSecretStore(namespace, kr);
+  migrateFileStore(root, mode, store);
+  return store;
+}
+
+function migrateFileStore(root: string, mode: ModeT, to: OsSecretStore): void {
+  const file = join(root, 'secrets', 'store.json');
+  if (!existsSync(file)) return;
+  const all = JSON.parse(readFileSync(file, 'utf8')) as Record<string, string>;
+  for (const [key, value] of Object.entries(all)) {
+    const slash = key.indexOf('/');
+    const ns = key.slice(0, slash);
+    // Old revs used `trader-platform.<mode>` for every instance; take what belongs to this mode.
+    if (ns !== to.namespace && ns !== `${PLATFORM_ID}.${mode}`) continue;
+    const name = key.slice(slash + 1);
+    if (to.get(name) === undefined) to.set(name, value);
+  }
+  rmSync(file, { force: true });
+}
+
+/**
+ * What each service may read and write (ADR-0010). The order engine holds the trading keys; the master
+ * holds the market-data keys; each holds its own API token. Enforced in code for every service.
+ */
+export const SECRET_SCOPES: Record<ServiceNameT, readonly string[]> = {
+  master: ['token.master', 'data.'],
+  'order-engine': ['token.order-engine', 'broker.'],
+};
+
+/** Valid item names: `token.<service>`, `broker.<profile id>`, `data.<provider>`. */
+export const SECRET_NAME = /^(token\.(master|order-engine)|broker\.[a-z0-9][a-z0-9-]*|data\.[a-z0-9][a-z0-9-]*)$/;
+
+export function inScope(service: ServiceNameT, name: string): boolean {
+  return SECRET_SCOPES[service].some((p) => (p.endsWith('.') ? name.startsWith(p) : name === p));
+}
+
+export class SecretScopeError extends Error {
+  constructor(readonly service: ServiceNameT, readonly item: string) {
+    super(`${service} may not use credential "${item}" (ADR-0010)`);
+  }
+}
+
+/** A view of a store limited to one service's scope. Every service gets only this view. */
+export function scopedStore(store: SecretStore, service: ServiceNameT): SecretStore {
+  const check = (name: string) => {
+    if (!inScope(service, name)) throw new SecretScopeError(service, name);
+  };
+  return {
+    namespace: store.namespace,
+    backend: store.backend,
+    description: store.description,
+    get: (n) => (check(n), store.get(n)),
+    set: (n, v) => (check(n), store.set(n, v)),
+    delete: (n) => (check(n), store.delete(n)),
+  };
 }
 
 /** The token a client must present to a service. One per service per instance; generated on first start. */

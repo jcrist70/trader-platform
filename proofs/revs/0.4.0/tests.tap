@@ -1,0 +1,375 @@
+TAP version 13
+# Subtest: modes are exactly prod, dev, test
+ok 1 - modes are exactly prod, dev, test
+  ---
+  duration_ms: 0.529959
+  type: 'test'
+  ...
+# Subtest: health rejects missing fields and accepts a full record
+ok 2 - health rejects missing fields and accepts a full record
+  ---
+  duration_ms: 1.3655
+  type: 'test'
+  ...
+# Subtest: a broker profile names a credential item, never holds a key
+ok 3 - a broker profile names a credential item, never holds a key
+  ---
+  duration_ms: 0.421834
+  type: 'test'
+  ...
+# Subtest: stream messages are either an event or a reset
+ok 4 - stream messages are either an event or a reset
+  ---
+  duration_ms: 0.445208
+  type: 'test'
+  ...
+# Subtest: specs are generated from the same schemas
+ok 5 - specs are generated from the same schemas
+  ---
+  duration_ms: 7.70625
+  type: 'test'
+  ...
+# Subtest: every $ref in every generated document resolves inside that document
+ok 6 - every $ref in every generated document resolves inside that document
+  ---
+  duration_ms: 6.076916
+  type: 'test'
+  ...
+# Subtest: mode defaults to dev and rejects anything but prod, dev, test
+ok 7 - mode defaults to dev and rejects anything but prod, dev, test
+  ---
+  duration_ms: 0.597042
+  type: 'test'
+  ...
+# Subtest: PROD, DEV, and TEST never share a root, a port block, or a credential namespace
+ok 8 - PROD, DEV, and TEST never share a root, a port block, or a credential namespace
+  ---
+  duration_ms: 0.303708
+  type: 'test'
+  ...
+# Subtest: TEST without TP_HOME gets a fresh temporary root each time
+ok 9 - TEST without TP_HOME gets a fresh temporary root each time
+  ---
+  duration_ms: 0.171417
+  type: 'test'
+  ...
+# Subtest: tokens are generated once, stored 0600, and namespaced by mode
+ok 10 - tokens are generated once, stored 0600, and namespaced by mode
+  ---
+  duration_ms: 0.881125
+  type: 'test'
+  ...
+# Subtest: one process per service per instance; a dead owner’s lock is taken over
+ok 11 - one process per service per instance; a dead owner’s lock is taken over
+  ---
+  duration_ms: 0.94675
+  type: 'test'
+  ...
+# Subtest: each platform keeps instances in its own per-user application-data folder
+ok 12 - each platform keeps instances in its own per-user application-data folder
+  ---
+  duration_ms: 0.105709
+  type: 'test'
+  ...
+# Subtest: replaceFile swaps a file in place
+ok 13 - replaceFile swaps a file in place
+  ---
+  duration_ms: 0.422167
+  type: 'test'
+  ...
+# Subtest: market hub with keys
+    # Subtest: watching a symbol connects to Alpaca, authenticates, and subscribes
+    ok 1 - watching a symbol connects to Alpaca, authenticates, and subscribes
+      ---
+      duration_ms: 35.359583
+      type: 'test'
+      ...
+    # Subtest: trades, coalesced quotes, and bars reach subscribers in the platform format
+    ok 2 - trades, coalesced quotes, and bars reach subscribers in the platform format
+      ---
+      duration_ms: 287.68625
+      type: 'test'
+      ...
+    # Subtest: today’s bars and the snapshot come through the master
+    ok 3 - today’s bars and the snapshot come through the master
+      ---
+      duration_ms: 19.353541
+      type: 'test'
+      ...
+    # Subtest: bad input is refused plainly; /v1/market needs the token
+    ok 4 - bad input is refused plainly; /v1/market needs the token
+      ---
+      duration_ms: 2.214083
+      type: 'test'
+      ...
+    # Subtest: after a restart the master resubscribes to its watch list by itself
+    ok 5 - after a restart the master resubscribes to its watch list by itself
+      ---
+      duration_ms: 173.193
+      type: 'test'
+      ...
+    # Subtest: the desk page is served without any data or token; pnpm desk opens it signed in
+    ok 6 - the desk page is served without any data or token; pnpm desk opens it signed in
+      ---
+      duration_ms: 106.400416
+      type: 'test'
+      ...
+    1..6
+ok 14 - market hub with keys
+  ---
+  duration_ms: 755.035333
+  type: 'suite'
+  ...
+# Subtest: market hub problems are reported in plain words
+    # Subtest: no key: the hub says so and connects once a key is imported
+    ok 1 - no key: the hub says so and connects once a key is imported
+      ---
+      duration_ms: 337.665625
+      type: 'test'
+      ...
+    # Subtest: another program holding the key’s one connection: refused, with what to do
+    ok 2 - another program holding the key’s one connection: refused, with what to do
+      ---
+      duration_ms: 230.64725
+      type: 'test'
+      ...
+    # Subtest: a plan without the SIP feed: error that says to use IEX
+    ok 3 - a plan without the SIP feed: error that says to use IEX
+      ---
+      duration_ms: 229.54375
+      type: 'test'
+      ...
+    1..3
+ok 15 - market hub problems are reported in plain words
+  ---
+  duration_ms: 798.046708
+  type: 'suite'
+  ...
+# Subtest: the guard refuses live accounts outside PROD
+ok 16 - the guard refuses live accounts outside PROD
+  ---
+  duration_ms: 0.621542
+  type: 'test'
+  ...
+# Subtest: PROD and DEV side by side on one machine
+    # Subtest: four processes, four ports, two roots
+    ok 1 - four processes, four ports, two roots
+      ---
+      duration_ms: 0.229333
+      type: 'test'
+      ...
+    # Subtest: tokens differ and a DEV token cannot open PROD
+    ok 2 - tokens differ and a DEV token cannot open PROD
+      ---
+      duration_ms: 14.001333
+      type: 'test'
+      ...
+    # Subtest: the same configuration is accepted by the PROD order engine and refused for live by DEV
+    ok 3 - the same configuration is accepted by the PROD order engine and refused for live by DEV
+      ---
+      duration_ms: 8.85225
+      type: 'test'
+      ...
+    # Subtest: each master sees only its own instance
+    ok 4 - each master sees only its own instance
+      ---
+      duration_ms: 19.934625
+      type: 'test'
+      ...
+    1..4
+ok 17 - PROD and DEV side by side on one machine
+  ---
+  duration_ms: 498.985041
+  type: 'suite'
+  ...
+# Subtest: package scripts use no shell-specific syntax
+ok 18 - package scripts use no shell-specific syntax
+  ---
+  duration_ms: 0.638791
+  type: 'test'
+  ...
+# Subtest: file paths come from fileURLToPath, never URL.pathname
+ok 19 - file paths come from fileURLToPath, never URL.pathname
+  ---
+  duration_ms: 0.329375
+  type: 'test'
+  ...
+# Subtest: no process is stopped only with a POSIX signal
+ok 20 - no process is stopped only with a POSIX signal
+  ---
+  duration_ms: 0.13725
+  type: 'test'
+  ...
+# Subtest: no hard-coded POSIX paths or separators in code
+ok 21 - no hard-coded POSIX paths or separators in code
+  ---
+  duration_ms: 0.189375
+  type: 'test'
+  ...
+# Subtest: renames of shared files go through replaceFile (retries while Windows holds the target)
+ok 22 - renames of shared files go through replaceFile (retries while Windows holds the target)
+  ---
+  duration_ms: 0.163083
+  type: 'test'
+  ...
+# Subtest: the repository pins LF line endings so a Windows checkout is byte-identical
+ok 23 - the repository pins LF line endings so a Windows checkout is byte-identical
+  ---
+  duration_ms: 0.105625
+  type: 'test'
+  ...
+# Subtest: secrets list shows an imported broker item even before a profile names it
+ok 24 - secrets list shows an imported broker item even before a profile names it
+  ---
+  duration_ms: 300.452125
+  type: 'test'
+  ...
+# Subtest: profiles add, list, and remove; the guard and key presence show in the list
+ok 25 - profiles add, list, and remove; the guard and key presence show in the list
+  ---
+  duration_ms: 545.814917
+  type: 'test'
+  ...
+# Subtest: the standard instances use trader-platform.<mode>; any other folder gets its own namespace
+ok 26 - the standard instances use trader-platform.<mode>; any other folder gets its own namespace
+  ---
+  duration_ms: 0.847625
+  type: 'test'
+  ...
+# Subtest: PROD and DEV use the OS store, TEST a file; TP_SECRET_STORE overrides
+ok 27 - PROD and DEV use the OS store, TEST a file; TP_SECRET_STORE overrides
+  ---
+  duration_ms: 1.134416
+  type: 'test'
+  ...
+# Subtest: when the OS store cannot be loaded, PROD and DEV refuse with a plain message instead of writing a file
+ok 28 - when the OS store cannot be loaded, PROD and DEV refuse with a plain message instead of writing a file # SKIP the OS store module is installed here
+  ---
+  duration_ms: 0.04575
+  type: 'test'
+  ...
+# Subtest: item names are token.<service>, broker.<id>, or data.<provider>
+ok 29 - item names are token.<service>, broker.<id>, or data.<provider>
+  ---
+  duration_ms: 0.124875
+  type: 'test'
+  ...
+# Subtest: the order engine holds the trading keys, the master the market-data keys, each its own token
+ok 30 - the order engine holds the trading keys, the master the market-data keys, each its own token
+  ---
+  duration_ms: 0.206458
+  type: 'test'
+  ...
+# Subtest: entries from the old file store move into the OS store and the file is removed
+ok 31 - entries from the old file store move into the OS store and the file is removed
+  ---
+  duration_ms: 0.648709
+  type: 'test'
+  ...
+# Subtest: pnpm secrets imports a v01 .env into the right items and never prints a value
+ok 32 - pnpm secrets imports a v01 .env into the right items and never prints a value
+  ---
+  duration_ms: 436.243583
+  type: 'test'
+  ...
+# Subtest: round trip through the real OS credential store (macOS Keychain)
+ok 33 - round trip through the real OS credential store (macOS Keychain)
+  ---
+  duration_ms: 55.273375
+  type: 'test'
+  ...
+# Subtest: two services in one TEST instance
+    # Subtest: they are separate processes with separate ports and boots
+    ok 1 - they are separate processes with separate ports and boots
+      ---
+      duration_ms: 0.366584
+      type: 'test'
+      ...
+    # Subtest: /health is open and valid
+    ok 2 - /health is open and valid
+      ---
+      duration_ms: 15.772792
+      type: 'test'
+      ...
+    # Subtest: everything under /v1 needs the service’s own token
+    ok 3 - everything under /v1 needs the service’s own token
+      ---
+      duration_ms: 3.541542
+      type: 'test'
+      ...
+    # Subtest: the master sees both services; the status page (a web URL) shows them
+    ok 4 - the master sees both services; the status page (a web URL) shows them
+      ---
+      duration_ms: 11.197291
+      type: 'test'
+      ...
+    # Subtest: each service publishes its own OpenAPI document
+    ok 5 - each service publishes its own OpenAPI document
+      ---
+      duration_ms: 9.158042
+      type: 'test'
+      ...
+    # Subtest: WSS health stream: callbacks receive events in sequence
+    ok 6 - WSS health stream: callbacks receive events in sequence
+      ---
+      duration_ms: 126.833833
+      type: 'test'
+      ...
+    # Subtest: a client that reconnects with from=<seq> gets exactly the events it missed
+    ok 7 - a client that reconnects with from=<seq> gets exactly the events it missed
+      ---
+      duration_ms: 428.048375
+      type: 'test'
+      ...
+    # Subtest: wrong token or unknown channel is refused on WSS
+    ok 8 - wrong token or unknown channel is refused on WSS
+      ---
+      duration_ms: 2.928542
+      type: 'test'
+      ...
+    # Subtest: a second master in the same instance refuses to start
+    ok 9 - a second master in the same instance refuses to start
+      ---
+      duration_ms: 107.829125
+      type: 'test'
+      ...
+    # Subtest: a port already in use gives a plain message naming the setting to change, and leaves no lock behind
+    ok 10 - a port already in use gives a plain message naming the setting to change, and leaves no lock behind
+      ---
+      duration_ms: 100.39875
+      type: 'test'
+      ...
+    1..10
+ok 34 - two services in one TEST instance
+  ---
+  duration_ms: 1031.157583
+  type: 'suite'
+  ...
+# Subtest: restart safety (P2)
+    # Subtest: after a crash the service restarts on its stale lock and subscribers get a reset, then events from the new boot
+    ok 1 - after a crash the service restarts on its stale lock and subscribers get a reset, then events from the new boot
+      ---
+      duration_ms: 330.063209
+      type: 'test'
+      ...
+    # Subtest: a subscriber keeps going across a restart without the caller doing anything
+    ok 2 - a subscriber keeps going across a restart without the caller doing anything
+      ---
+      duration_ms: 404.232833
+      type: 'test'
+      ...
+    1..2
+ok 35 - restart safety (P2)
+  ---
+  duration_ms: 734.424583
+  type: 'suite'
+  ...
+1..35
+# tests 55
+# suites 5
+# pass 54
+# fail 0
+# cancelled 0
+# skipped 1
+# todo 0
+# duration_ms 1860.337667

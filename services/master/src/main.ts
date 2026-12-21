@@ -1,11 +1,13 @@
 /**
- * Master service (ADR-0001). Rev 0.1.0: the shell — health, instance, discovery of every service in its
- * instance, and a status page at `/` (the first web URL). Market hub, data, record, jobs, and stats
- * arrive as components in later revs. The master reads the order engine; it never places, changes,
+ * Master service (ADR-0001): health, instance, discovery of every service in its instance, the status
+ * page at `/`, the market hub (0.4.0) with its `market` channel, and the desk page at `/desk`. Data,
+ * record, jobs, and stats arrive as components in later revs. The master reads the order engine; it never places, changes,
  * or cancels orders, and it does not supervise the order engine.
  */
 import { Health, ServicesView, type ServiceName, type ServicesView as ServicesViewT } from '@tp/contracts';
+import { readFileSync } from 'node:fs';
 import { readServiceRecord } from '@tp/instance';
+import { MarketHub } from './market/hub.ts';
 import { PLATFORM_VERSION, runAsMain, type ServiceContext } from '@tp/service-kit';
 
 const VERSION = PLATFORM_VERSION;
@@ -43,21 +45,34 @@ function statusPage(ctx: ServiceContext, view: ServicesViewT): string {
 table{border-collapse:collapse;margin-top:16px}td,th{padding:6px 14px;border-bottom:1px solid #1f2937;text-align:left}.ok{color:#4ade80}.down{color:#f87171}code{color:#93c5fd}</style></head>
 <body><h1>trader-platform <span class="mode">${ctx.mode.toUpperCase()}</span></h1>
 <div>Instance root <code>${esc(ctx.root)}</code></div>
+<div>Credentials <code>${esc(ctx.store.description)}</code> · namespace <code>${esc(ctx.store.namespace)}</code></div>
 <table><tr><th>Service</th><th>State</th><th>Version</th><th>Uptime</th><th>Boot</th></tr>${rows}</table>
+<p>Desk: run <code>pnpm desk</code> to open it signed in.</p>
 <p><a style="color:#93c5fd" href="/health">/health</a> · <a style="color:#93c5fd" href="/openapi.json">/openapi.json</a></p></body></html>`;
 }
+
+let hub: MarketHub | undefined;
+const deskHtml = readFileSync(new URL('./desk/desk.html', import.meta.url), 'utf8');
 
 await runAsMain({
   service: 'master',
   version: VERSION,
-  routes: (ctx) => [
-    { method: 'GET', path: '/v1/services', auth: true, handler: async () => ({ status: 200, body: await servicesView(ctx) }) },
-    { method: 'GET', path: '/', auth: false, handler: async () => ({ status: 200, body: statusPage(ctx, await servicesView(ctx)), contentType: 'text/html; charset=utf-8' }) },
-    {
-      method: 'GET',
-      path: '/openapi.json',
-      auth: false,
-      handler: async () => ({ status: 200, body: (await import('@tp/contracts/specs')).openApi('master', VERSION) }),
-    },
-  ],
+  channels: ['market'],
+  routes: (ctx) => {
+    hub = new MarketHub(ctx);
+    return [
+      { method: 'GET', path: '/v1/services', auth: true, handler: async () => ({ status: 200, body: await servicesView(ctx) }) },
+      { method: 'GET', path: '/', auth: false, handler: async () => ({ status: 200, body: statusPage(ctx, await servicesView(ctx)), contentType: 'text/html; charset=utf-8' }) },
+      // The desk page carries no data; it reads the token from its URL fragment (pnpm desk) and calls /v1 like any client.
+      { method: 'GET', path: '/desk', auth: false, handler: () => ({ status: 200, body: deskHtml, contentType: 'text/html; charset=utf-8' }) },
+      ...hub.routes(),
+      {
+        method: 'GET',
+        path: '/openapi.json',
+        auth: false,
+        handler: async () => ({ status: 200, body: (await import('@tp/contracts/specs')).openApi('master', VERSION) }),
+      },
+    ];
+  },
+  onStart: () => hub?.start(),
 });

@@ -1,9 +1,10 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Mode, ServiceName } from '@tp/contracts';
+import { openSecretStore } from '@tp/instance';
 
 export const REPO = fileURLToPath(new URL('..', import.meta.url));
 
@@ -33,6 +34,7 @@ export function spawnService(service: ServiceName, mode: Mode, home: string, ext
       TP_PORT_ORDER_ENGINE: '0',
       TP_HEARTBEAT_MS: '50',
       TP_STOP_ON_STDIN_CLOSE: '1',
+      TP_SECRET_STORE: 'file', // tests are not about the store; tests/secrets.test.ts and the smoke run cover the OS store
       ...extra,
     },
     stdio: ['pipe', 'pipe', 'pipe'],
@@ -72,10 +74,13 @@ export function spawnService(service: ServiceName, mode: Mode, home: string, ext
   });
 }
 
-export function tokenFor(root: string, mode: Mode, service: ServiceName): string {
-  const store = JSON.parse(readFileSync(join(root, 'secrets', 'store.json'), 'utf8')) as Record<string, string>;
-  const t = store[`trader-platform.${mode}/token.${service}`];
-  if (!t) throw new Error('no token');
+/**
+ * A service's API token, read the way the service stores it. Test instances use the file store unless a
+ * caller starts them with TP_SECRET_STORE=os (the rev smoke run does, on macOS and Windows).
+ */
+export function tokenFor(root: string, mode: Mode, service: ServiceName, backend: 'file' | 'os' = 'file'): string {
+  const t = openSecretStore(mode, root, { TP_SECRET_STORE: backend }).get(`token.${service}`);
+  if (!t) throw new Error(`no token for ${service} in ${root}`);
   return t;
 }
 
