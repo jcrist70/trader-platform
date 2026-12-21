@@ -1,0 +1,13 @@
+{
+  "service": "order-engine",
+  "mode": "prod",
+  "root": "/var/folders/7v/sjhgm65n1bxdpcsm0b95w88c0000gn/T/tp-home-boySVj/prod",
+  "port": 60644,
+  "credentials": {
+    "backend": "os",
+    "store": "macOS Keychain",
+    "namespace": "trader-platform.prod.cf126860"
+  },
+  "bootId": "5d2bcc5f-433e-4417-a74e-b0bae9dd9d40",
+  "version": "0.7.1"
+}

@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "trader-platform order-engine",
-    "version": "0.6.3",
-    "x-contracts-version": "0.4.3"
+    "version": "0.7.2",
+    "x-contracts-version": "0.5.1"
   },
   "servers": [
     {
@@ -177,7 +177,7 @@
     },
     "/v1/pnl": {
       "get": {
-        "summary": "Today's P/L: realized from fills (FIFO per symbol) and unrealized",
+        "summary": "Today's P/L: realized from closed pairs, unrealized from open lots",
         "responses": {
           "200": {
             "description": "Day P/L",
@@ -187,6 +187,243 @@
                   "$ref": "#/components/schemas/DayPnl"
                 }
               }
+            }
+          },
+          "400": {
+            "description": "Bad input",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not possible in this state (no key, no profile)",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "422": {
+            "description": "Refused by the rules and risk gate or the broker",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "502": {
+            "description": "Alpaca error",
+            "content": {
+              "application/json": {}
+            }
+          }
+        }
+      }
+    },
+    "/v1/lots": {
+      "get": {
+        "summary": "Open lots, today's closed pairs, reconciliation state, and the partial-fill default",
+        "responses": {
+          "200": {
+            "description": "Lots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LotsView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad input",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not possible in this state (no key, no profile)",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "422": {
+            "description": "Refused by the rules and risk gate or the broker",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "502": {
+            "description": "Alpaca error",
+            "content": {
+              "application/json": {}
+            }
+          }
+        }
+      }
+    },
+    "/v1/lots/reconcile": {
+      "post": {
+        "summary": "Check the lots against the broker now (the engine also does this on its own, continuously)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Reconciliation state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReconcileState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad input",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not possible in this state (no key, no profile)",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "422": {
+            "description": "Refused by the rules and risk gate or the broker",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "502": {
+            "description": "Alpaca error",
+            "content": {
+              "application/json": {}
+            }
+          }
+        }
+      }
+    },
+    "/v1/lots/flatten": {
+      "post": {
+        "summary": "Flatten or cover every lot of one symbol at market, after cancelling its working orders",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "symbol": "RGTI"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "{ order: Order }",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "400": {
+            "description": "Bad input",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nothing held in that symbol",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "409": {
+            "description": "Not possible in this state (no key, no profile)",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "422": {
+            "description": "Refused by the rules and risk gate or the broker",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "502": {
+            "description": "Alpaca error",
+            "content": {
+              "application/json": {}
+            }
+          }
+        }
+      }
+    },
+    "/v1/lots/flatten-all": {
+      "post": {
+        "summary": "Cancel every working order, then flatten or cover every symbol at market",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "{ results }",
+            "content": {
+              "application/json": {}
             }
           },
           "400": {
@@ -286,7 +523,7 @@
         }
       },
       "post": {
-        "summary": "Send an order through the rules and risk gate",
+        "summary": "Send an entry (opens or adds to a lot) or an exit of one lot (intent exit, lotId) through the rules and risk gate",
         "requestBody": {
           "required": true,
           "content": {
@@ -300,6 +537,8 @@
                 "qty": 100,
                 "type": "limit",
                 "limitPrice": 12.85,
+                "intent": "entry",
+                "allowPartialFill": true,
                 "clientTs": "2026-12-21T18:40:00.000Z"
               }
             }
@@ -411,7 +650,7 @@
     },
     "/v1/positions/close": {
       "post": {
-        "summary": "Flatten or cover one position at market",
+        "summary": "Same as /v1/lots/flatten (kept for older callers)",
         "requestBody": {
           "required": true,
           "content": {
@@ -477,7 +716,7 @@
     },
     "/v1/positions/close-all": {
       "post": {
-        "summary": "Close every position at market and cancel every open order",
+        "summary": "Same as /v1/lots/flatten-all (kept for older callers)",
         "requestBody": {
           "required": true,
           "content": {
@@ -1443,6 +1682,23 @@
           "clientTs": {
             "description": "When the person clicked, from the client clock (RFC 3339). Journaled with the order.",
             "type": "string"
+          },
+          "intent": {
+            "description": "entry opens a lot; exit closes the lot named by lotId, its whole quantity.",
+            "default": "entry",
+            "type": "string",
+            "enum": [
+              "entry",
+              "exit"
+            ]
+          },
+          "lotId": {
+            "description": "The lot to close (intent exit).",
+            "type": "string"
+          },
+          "allowPartialFill": {
+            "description": "true: a day order that may fill in parts; false: fill-or-kill. Defaults to config/trading.json.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -1451,7 +1707,8 @@
           "qty",
           "type",
           "timeInForce",
-          "extendedHours"
+          "extendedHours",
+          "intent"
         ],
         "additionalProperties": false
       },
@@ -1732,6 +1989,53 @@
             "properties": {
               "type": {
                 "type": "string",
+                "const": "lots"
+              },
+              "view": {
+                "$ref": "#/components/schemas/LotsView"
+              }
+            },
+            "required": [
+              "type",
+              "view"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "notice"
+              },
+              "level": {
+                "type": "string",
+                "enum": [
+                  "info",
+                  "warn",
+                  "error"
+                ]
+              },
+              "text": {
+                "type": "string"
+              },
+              "ts": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "level",
+              "text",
+              "ts"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
                 "const": "broker"
               },
               "state": {
@@ -1827,6 +2131,308 @@
           "unrealized",
           "total",
           "perSymbol"
+        ],
+        "additionalProperties": false
+      },
+      "LotSource": {
+        "id": "LotSource",
+        "description": "platform: sent by this order engine; external: filled by another program on the account (Trader v01, the broker site); imported: from fills before 0.7.0.",
+        "type": "string",
+        "enum": [
+          "platform",
+          "external",
+          "imported"
+        ]
+      },
+      "Lot": {
+        "id": "Lot",
+        "description": "One entry and what is left of it. Lots on a symbol are all long or all short.",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "symbol": {
+            "type": "string"
+          },
+          "side": {
+            "type": "string",
+            "enum": [
+              "long",
+              "short"
+            ]
+          },
+          "qty": {
+            "description": "Shares still open.",
+            "type": "number"
+          },
+          "entryQty": {
+            "description": "Shares the entry filled.",
+            "type": "number"
+          },
+          "entryPrice": {
+            "description": "Average entry fill price.",
+            "type": "number"
+          },
+          "openedAt": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/LotSource"
+          },
+          "entryOrderId": {
+            "type": "string"
+          },
+          "clientTs": {
+            "type": "string"
+          },
+          "exitWorking": {
+            "description": "The one working exit for this lot, if any.",
+            "type": "object",
+            "properties": {
+              "clientOrderId": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              },
+              "limitPrice": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "clientOrderId",
+              "type"
+            ],
+            "additionalProperties": false
+          },
+          "fills": {
+            "description": "Every entry execution that built this lot, in order.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FillPiece"
+            }
+          },
+          "unfilled": {
+            "description": "Shares of the entry order that ended without filling.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "symbol",
+          "side",
+          "qty",
+          "entryQty",
+          "entryPrice",
+          "openedAt",
+          "source",
+          "fills"
+        ],
+        "additionalProperties": false
+      },
+      "TradePair": {
+        "id": "TradePair",
+        "description": "An entry paired with its exit.",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "lotId": {
+            "type": "string"
+          },
+          "symbol": {
+            "type": "string"
+          },
+          "side": {
+            "type": "string",
+            "enum": [
+              "long",
+              "short"
+            ]
+          },
+          "qty": {
+            "type": "number"
+          },
+          "entryPrice": {
+            "type": "number"
+          },
+          "exitPrice": {
+            "type": "number"
+          },
+          "pl": {
+            "type": "number"
+          },
+          "openedAt": {
+            "type": "string"
+          },
+          "closedAt": {
+            "type": "string"
+          },
+          "source": {
+            "description": "What closed the lot.",
+            "type": "string",
+            "enum": [
+              "platform",
+              "external",
+              "imported",
+              "flatten"
+            ]
+          },
+          "entryFills": {
+            "description": "The entry executions of the lot.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FillPiece"
+            }
+          },
+          "exitFills": {
+            "description": "The exit executions that closed this part of the lot; the exit price is their average.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FillPiece"
+            }
+          },
+          "unfilled": {
+            "description": "Shares of the exit order that ended without filling; they are still open in the lot.",
+            "type": "number"
+          },
+          "closedBy": {
+            "description": "Client order id of the exit.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "lotId",
+          "symbol",
+          "side",
+          "qty",
+          "entryPrice",
+          "exitPrice",
+          "pl",
+          "openedAt",
+          "closedAt",
+          "source",
+          "entryFills",
+          "exitFills"
+        ],
+        "additionalProperties": false
+      },
+      "ReconcileState": {
+        "id": "ReconcileState",
+        "type": "object",
+        "properties": {
+          "state": {
+            "description": "pending: orders are working, so a difference is expected for now.",
+            "type": "string",
+            "enum": [
+              "in-sync",
+              "pending",
+              "discrepancy"
+            ]
+          },
+          "checkedAt": {
+            "type": "string"
+          },
+          "symbols": {
+            "description": "Symbols where the broker and the lots disagree.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "symbol": {
+                  "type": "string"
+                },
+                "broker": {
+                  "type": "number"
+                },
+                "platform": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "symbol",
+                "broker",
+                "platform"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "since": {
+            "description": "When the current discrepancy was first seen.",
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "checkedAt",
+          "symbols"
+        ],
+        "additionalProperties": false
+      },
+      "LotsView": {
+        "id": "LotsView",
+        "type": "object",
+        "properties": {
+          "lots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Lot"
+            }
+          },
+          "pairs": {
+            "description": "Today's closed pairs.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TradePair"
+            }
+          },
+          "reconcile": {
+            "$ref": "#/components/schemas/ReconcileState"
+          },
+          "allowPartialFillDefault": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "lots",
+          "pairs",
+          "reconcile",
+          "allowPartialFillDefault"
+        ],
+        "additionalProperties": false
+      },
+      "FillPiece": {
+        "id": "FillPiece",
+        "description": "One execution as the broker reported it.",
+        "type": "object",
+        "properties": {
+          "qty": {
+            "type": "number"
+          },
+          "price": {
+            "type": "number"
+          },
+          "ts": {
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "fromTotals": {
+            "description": "True when the update stream missed this piece and it was recovered from the order's own totals (filled quantity and average price).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "qty",
+          "price",
+          "ts"
         ],
         "additionalProperties": false
       }

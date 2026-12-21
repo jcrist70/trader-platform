@@ -2,6 +2,49 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.7.2] — 2026-12-21 — restart double count fixed; desk fits narrower windows
+
+### Fixes
+
+- **A restart counted a finished order a second time.** The day cleanup forgot any finished order that no open lot named, such as a cover that closed an imported short. The next check with Alpaca then took that order for new and opened a phantom lot. 0.7.1 showed this as a long 100 @ 12.83 that did not exist. Finished orders are now kept for their whole day, and orders are also matched by Alpaca's order id. A test reproduces the restart and fails without the fix.
+- **The desk broke on windows narrower than about 1440 px:** the bottom tables pushed the chart over the order ticket. Columns now shrink instead, and the side columns narrow on smaller windows.
+- **Open orders moved to the right column**, under the order ticket. Lots and Trades today share the bottom. Lots drops its Last column (the quote bar shows it; hover a lot's P/L to see it), and Trades shows symbol and side in one cell.
+
+## [0.7.1] — 2026-12-21 — every fill piece shown; reconciliation trimmed
+
+### Delivers
+
+- **Every execution is shown as Alpaca reported it.** Under each lot an *in* line lists its pieces (shares @ price, time); under each closed trade an *in* and an *out* line. A flatten or exit that fills in two transactions shows both, and the trade's exit price is their average. An exit that fills in pieces is one trade, not one per piece. An order that ends short shows *unfilled N*; for an exit, those shares stay open in the lot. A piece recovered from the order's totals because the update stream missed it is marked with *.
+- **Reconciliation trimmed to the core:** detect, tell you at once, and correct only from Alpaca's own order reports. Removed: taking unexplained shares into a lot after a quiet minute, and undoing it later. Shares held from before today now show in the banner (*no order today*), and Flatten on that symbol closes them.
+- Exit shares waiting for a late report no longer count as a disagreement, never pair with your own new entries, and expire at the end of the day.
+- Contracts 0.5.1: `FillPiece`; `Lot.fills` and `Lot.unfilled`; `TradePair.entryFills`, `exitFills`, `unfilled`, `closedBy`.
+
+### Observe it
+
+- Buy or flatten during a fast market: the lot or trade lists each piece with its own price and time.
+
+## [0.7.0] — 2026-12-21 — lots, pairs, and continuous reconciliation
+
+### Delivers
+
+- **Lots.** Each buy (or short sale) opens its own lot with its own entry price. Buy several times, then exit any lot you choose, at market or at a limit typed on its row; the other lots are untouched. A working exit shows on its lot with × to cancel it.
+- **Pairs.** An exit and the lot it closed form a pair: *Trades today* lists them with entry → exit and P/L. Day P/L is today's pairs plus open lots at live prices.
+- **One direction per symbol.** While long lots are open the ticket only buys more (*Sell: exit a lot below*), and the reverse for shorts.
+- **Flatten** closes every lot of the selected symbol after cancelling its working orders; **Flatten all** closes everything.
+- **Partial fills are your choice:** *allow partial fill* on the ticket; unticked, an entry fills completely or not at all (fill or kill). The default comes from `<instance>/config/trading.json` (`defaultAllowPartialFill`, default true).
+- **Continuous reconciliation with Alpaca** (ADR-0012). The order engine checks lots against Alpaca's orders and positions every 2 s during the first 15 minutes, while orders work, or while anything disagrees, every 5 s otherwise, and at once after each fill or stream reconnect. Missed fills are recovered from the order's totals; fills by another program on the account (v01, Alpaca's site) are taken in and announced; exit shares sold before their purchase is reported wait for that report and pair with it; (the adoption of unexplained shares described here was removed in 0.7.1). A red banner shows any disagreement and clears itself; every event appears as a notice on the desk and in the journal. No manual sync.
+- **First start of the day** imports today's filled orders as pairs, so the day's P/L survives a restart.
+- **Order engine:** `GET /v1/lots`, `POST /v1/lots/flatten`, `POST /v1/lots/flatten-all`, `POST /v1/lots/reconcile`; orders take `intent` (entry or exit), `lotId`, and `allowPartialFill`; lots persist in `<instance>/state/lots.json`. The 0.6.1 position-close routes remain as aliases. Contracts 0.5.0 (`Lot`, `TradePair`, `ReconcileState`, `LotsView`, and `lots` and `notice` events).
+- The first-in-first-out day P/L of 0.6.2 is retired.
+- The quick-dev desk stays permanently alongside the coming Trader parity desk.
+
+### Observe it
+
+- Buy 100, then 10, then 1: three lots. Sell the middle one: one pair, two lots left.
+- Type a limit on a lot's row and press Enter: *exit LMT … working* on that lot only.
+- Trade the same symbol from v01 or Alpaca's site: a notice names the fill, the lot table follows, and the indicator returns to ✓ in sync.
+- After restarting, today's earlier trades are still in *Trades today* and in Day P/L.
+
 ## [0.6.3] — 2026-12-21 — P/L counts shares closed
 
 ### Delivers

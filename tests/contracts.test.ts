@@ -58,5 +58,5 @@ test('the OpenAPI documents list every route the services serve', () => {
   const m = Object.keys((openApi('master', '0') as { paths: object }).paths);
   const o = Object.keys((openApi('order-engine', '0') as { paths: object }).paths);
   for (const p of ['/desk', '/v1/market', '/v1/market/watch', '/v1/market/bars', '/v1/market/snapshot', '/v1/recorder', '/v1/tapes']) assert.ok(m.includes(p), p);
-  for (const p of ['/v1/broker', '/v1/positions', '/v1/orders', '/v1/orders/cancel', '/v1/positions/close', '/v1/positions/close-all']) assert.ok(o.includes(p), p);
+  for (const p of ['/v1/broker', '/v1/positions', '/v1/orders', '/v1/orders/cancel', '/v1/positions/close', '/v1/positions/close-all', '/v1/lots', '/v1/lots/reconcile', '/v1/lots/flatten', '/v1/lots/flatten-all']) assert.ok(o.includes(p), p);
 });

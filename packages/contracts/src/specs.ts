@@ -71,14 +71,18 @@ export function openApi(service: ServiceName, version: string): JsonObject {
           '/v1/status': { get: { summary: 'Broker profiles and whether this instance accepts them', responses: { 200: okJson('OrderEngineStatus', 'Status'), 401: unauthorized } } },
           '/v1/broker': { get: { summary: 'Active profile, update-stream state, account, and risk limits', responses: { 200: json('Broker state'), 401: unauthorized } } },
           '/v1/positions': { get: { summary: 'Open positions', responses: { 200: json('{ positions: Position[] }'), ...err } } },
-          '/v1/pnl': { get: { summary: "Today's P/L: realized from fills (FIFO per symbol) and unrealized", responses: { 200: okJson('DayPnl', 'Day P/L'), ...err } } },
+          '/v1/pnl': { get: { summary: "Today's P/L: realized from closed pairs, unrealized from open lots", responses: { 200: okJson('DayPnl', 'Day P/L'), ...err } } },
+          '/v1/lots': { get: { summary: "Open lots, today's closed pairs, reconciliation state, and the partial-fill default", responses: { 200: okJson('LotsView', 'Lots'), ...err } } },
+          '/v1/lots/reconcile': { post: { summary: 'Check the lots against the broker now (the engine also does this on its own, continuously)', requestBody: body(undefined, {}), responses: { 200: okJson('ReconcileState', 'Reconciliation state'), ...err } } },
+          '/v1/lots/flatten': { post: { summary: 'Flatten or cover every lot of one symbol at market, after cancelling its working orders', requestBody: body(undefined, { symbol: 'RGTI' }), responses: { 201: json('{ order: Order }'), 404: json('Nothing held in that symbol'), ...err } } },
+          '/v1/lots/flatten-all': { post: { summary: 'Cancel every working order, then flatten or cover every symbol at market', requestBody: body(undefined, {}), responses: { 201: json('{ results }'), ...err } } },
           '/v1/orders': {
             get: { summary: "Today's orders", parameters: [{ name: 'status', in: 'query', schema: { type: 'string', enum: ['open', 'all'] } }], responses: { 200: json('{ orders: Order[] }'), ...err } },
-            post: { summary: 'Send an order through the rules and risk gate', requestBody: body('OrderRequest', { symbol: 'RGTI', side: 'buy', qty: 100, type: 'limit', limitPrice: 12.85, clientTs: '2026-12-21T18:40:00.000Z' }), responses: { 201: json('{ order: Order }'), ...err } },
+            post: { summary: 'Send an entry (opens or adds to a lot) or an exit of one lot (intent exit, lotId) through the rules and risk gate', requestBody: body('OrderRequest', { symbol: 'RGTI', side: 'buy', qty: 100, type: 'limit', limitPrice: 12.85, intent: 'entry', allowPartialFill: true, clientTs: '2026-12-21T18:40:00.000Z' }), responses: { 201: json('{ order: Order }'), ...err } },
           },
           '/v1/orders/cancel': { post: { summary: 'Cancel an order', requestBody: body(undefined, { id: '<order id>' }), responses: { 202: json('Cancel sent'), ...err } } },
-          '/v1/positions/close': { post: { summary: 'Flatten or cover one position at market', requestBody: body(undefined, { symbol: 'RGTI' }), responses: { 201: json('{ order: Order }'), 404: json('No such position'), ...err } } },
-          '/v1/positions/close-all': { post: { summary: 'Close every position at market and cancel every open order', requestBody: body(undefined, {}), responses: { 201: json('{ results }'), ...err } } },
+          '/v1/positions/close': { post: { summary: 'Same as /v1/lots/flatten (kept for older callers)', requestBody: body(undefined, { symbol: 'RGTI' }), responses: { 201: json('{ order: Order }'), 404: json('No such position'), ...err } } },
+          '/v1/positions/close-all': { post: { summary: 'Same as /v1/lots/flatten-all (kept for older callers)', requestBody: body(undefined, {}), responses: { 201: json('{ results }'), ...err } } },
         };
   return {
     openapi: '3.1.0',

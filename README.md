@@ -46,13 +46,25 @@ pnpm desk
 
 `pnpm desk` opens the desk in your browser, signed in. Add a symbol to the watch list to see live quotes, 1-minute candles, and time and sales from Alpaca, using the `data.alpaca` key. Alpaca allows one market-data stream per key, so close other programs that use the same key (Trader v01, tradeTutor) while the desk runs.
 
-With a broker profile and its keys (see Credentials), the desk trades through the order engine: market and limit orders, positions with live P/L, open orders with cancel, and today's fills, with fills marked on the chart. Each order passes the rules and risk gate first; per-order limits default to 1,000 shares and $50,000 and can be changed in `<instance>/config/risk.json`:
+With a broker profile and its keys (see Credentials), the desk trades through the order engine: market and limit orders, lots with live P/L, open orders with cancel, and today's closed trades, with each lot's entry marked on the chart. Each order passes the rules and risk gate first; per-order limits default to 1,000 shares and $50,000 and can be changed in `<instance>/config/risk.json`:
 
 ```json
 { "maxQty": 1000, "maxNotional": 50000 }
 ```
 
 Every order's click, send, acknowledgement, and fill is written to `<instance>/journal/<date>.jsonl`.
+
+### Lots and pairs
+
+Each buy (or each short sale) opens its own **lot**. Every execution is kept as Alpaca reported it: under each lot an *in* line lists its pieces (shares, price, time), and under each closed trade an *in* and an *out* line; an order that ended short shows *unfilled N*. Buy several times and every lot keeps its own entry price; exit any one of them, at market or at a limit, and the others are untouched. An exit and the lot it closes form a **pair**, shown under *Trades today* with its P/L. One symbol holds lots in one direction at a time: while long lots are open the ticket only buys more, and selling is done lot by lot (or with Flatten). **Flatten** closes every lot of the selected symbol; **Flatten all** closes everything.
+
+**Partial fills** are your choice. With *allow partial fill* ticked, an order can fill in pieces and the pieces build one lot; unticked, an entry fills completely or not at all (fill or kill). The tick starts from `<instance>/config/trading.json`:
+
+```json
+{ "defaultAllowPartialFill": true }
+```
+
+**Staying in step with the broker.** The order engine checks its lots against Alpaca's orders and positions continuously: every 2 seconds in the first 15 minutes of the session, while orders are working, or while anything disagrees, and every 5 seconds otherwise; it also checks after every fill and whenever the update stream reconnects. A fill the stream missed is recovered from the order's own totals; a fill made by another program on the account (Trader v01, Alpaca's site) is taken into lots and announced; while the broker and the lots disagree, a red banner says by how much, and it clears by itself when the broker's late reports arrive. Corrections come only from Alpaca's own order reports. Shares the broker holds that no order today explains (held from before) are not guessed into a lot: the banner names them, and Flatten on that symbol closes them. Prices always come from the broker's reports; none is made up. Lots are kept in `<instance>/state/lots.json`.
 
 ## Recording
 

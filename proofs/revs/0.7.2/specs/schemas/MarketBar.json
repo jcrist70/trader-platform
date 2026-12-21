@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "id": "MarketBar",
+  "description": "A completed 1-minute bar from the provider.",
+  "type": "object",
+  "properties": {
+    "type": {
+      "type": "string",
+      "const": "bar"
+    },
+    "symbol": {
+      "type": "string"
+    },
+    "t": {
+      "description": "Start of the minute (RFC 3339).",
+      "type": "string"
+    },
+    "o": {
+      "type": "number"
+    },
+    "h": {
+      "type": "number"
+    },
+    "l": {
+      "type": "number"
+    },
+    "c": {
+      "type": "number"
+    },
+    "v": {
+      "type": "number"
+    },
+    "vw": {
+      "type": "number"
+    },
+    "n": {
+      "type": "number"
+    },
+    "corrected": {
+      "description": "True when the provider revised a bar it already sent.",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "type",
+    "symbol",
+    "t",
+    "o",
+    "h",
+    "l",
+    "c",
+    "v"
+  ],
+  "additionalProperties": false
+}

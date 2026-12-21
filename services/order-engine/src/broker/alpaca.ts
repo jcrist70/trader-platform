@@ -151,6 +151,11 @@ export class AlpacaTrading {
     await this.call('DELETE', `/v2/orders/${encodeURIComponent(id)}`);
   }
 
+  /** Cancel every open order on the account. */
+  async cancelAllOrders(): Promise<void> {
+    await this.call('DELETE', '/v2/orders');
+  }
+
   /** Close one position at market: Alpaca sends the opposite side for the whole quantity (sell a long, buy to cover a short). */
   async closePosition(symbol: string): Promise<Order> {
     return normOrder(await this.call<Json>('DELETE', `/v2/positions/${encodeURIComponent(symbol)}`), this.profileId);

@@ -16,6 +16,21 @@ export interface MockTrading {
   url: string;
   streamUrl: string;
   ordersReceived: () => number;
+  /** The last order body received. */
+  lastOrder: () => Json | undefined;
+  /** Market orders fill in two parts (60%, then 40%). */
+  splitFills: (on: boolean) => void;
+  /** The next n fill events are not sent on the stream (the order and position still change). */
+  dropStreamFills: (n: number) => void;
+  /** Order reports (GET /v2/orders) lag position changes by this long. */
+  lagOrderReports: (ms: number) => void;
+  /** Another program on the account fills an order. */
+  externalFill: (symbol: string, side: 'buy' | 'sell', qty: number, price: number, opts?: { stream?: boolean }) => void;
+  /** Fill every resting limit order on a symbol at its limit. */
+  fillLimits: (symbol: string) => void;
+  position: (symbol: string) => number;
+  /** Drop every order from today's reports (positions stay): as if they were placed yesterday. */
+  forgetOrders: () => void;
   stop: () => Promise<void>;
 }
 
@@ -24,6 +39,44 @@ export async function startMockTrading(): Promise<MockTrading> {
   const positions = new Map<string, { qty: number; avg: number }>();
   const listeners = new Set<Sock>();
   let received = 0;
+  let last: Json | undefined;
+  let split = false;
+  let drop = 0;
+  let lagMs = 0;
+  // What GET /v2/orders reports: a copy that can lag behind the live order.
+  const reported = new Map<string, Json>();
+  const report = (o: Json) => {
+    const copy = { ...o };
+    if (lagMs > 0) setTimeout(() => reported.set(String(o.id), copy), lagMs);
+    else reported.set(String(o.id), copy);
+  };
+  /** One execution: position, order totals, the stream event (unless dropped), and the order report. */
+  const execute = (o: Json, qty: number, price: number, opts: { stream?: boolean } = {}) => {
+    const symbol = String(o.symbol);
+    const pos = positions.get(symbol) ?? { qty: 0, avg: price };
+    const signed = o.side === 'sell' ? -qty : qty;
+    if (Math.sign(pos.qty) === Math.sign(signed) || pos.qty === 0) pos.avg = (pos.avg * Math.abs(pos.qty) + price * qty) / (Math.abs(pos.qty) + qty);
+    pos.qty += signed;
+    if (pos.qty === 0) positions.delete(symbol);
+    else positions.set(symbol, pos);
+    const prevQty = Number(o.filled_qty);
+    const prevAvg = Number(o.filled_avg_price ?? 0);
+    const cum = prevQty + qty;
+    const done = cum >= Number(o.qty);
+    Object.assign(o, {
+      filled_qty: String(cum),
+      filled_avg_price: String((prevAvg * prevQty + price * qty) / cum),
+      status: done ? 'filled' : 'partially_filled',
+      ...(done ? { filled_at: new Date().toISOString() } : {}),
+      updated_at: new Date().toISOString(),
+    });
+    report(o);
+    if (opts.stream === false || drop > 0) {
+      if (opts.stream !== false) drop--;
+      return;
+    }
+    push(done ? 'fill' : 'partial_fill', { ...o }, { price: String(price), qty: String(qty), position_qty: String(pos.qty) });
+  };
   const push = (event: string, order: Json, extra: Json = {}) => {
     const frame = Buffer.from(JSON.stringify({ stream: 'trade_updates', data: { event, order, timestamp: new Date().toISOString(), ...extra } }));
     for (const ws of listeners) if (ws.readyState === 1) ws.send(frame);
@@ -46,14 +99,14 @@ export async function startMockTrading(): Promise<MockTrading> {
       return reply(200, { status: 'ACTIVE', equity: '100000', cash: '100000', buying_power: '400000', daytrade_count: 0, pattern_day_trader: false });
     }
     if (req.method === 'GET' && url.pathname === '/v2/positions') {
-      return reply(200, [...positions].map(([symbol, p]) => ({ symbol, qty: String(p.qty), avg_entry_price: String(p.avg), market_value: String(p.qty * 10.5), unrealized_pl: '0', current_price: '10.5', side: p.qty >= 0 ? 'long' : 'short' })));
+      return reply(200, [...positions].map(([symbol, p]) => ({ symbol, qty: String(p.qty), avg_entry_price: String(p.avg), market_value: String(p.qty * 10.5), unrealized_pl: String((10.5 - p.avg) * p.qty), current_price: '10.5', side: p.qty >= 0 ? 'long' : 'short' })));
     }
     if (req.method === 'GET' && /^\/v2\/stocks\/[A-Z.]+\/trades\/latest$/.test(url.pathname)) {
       return reply(200, { symbol: url.pathname.split('/')[3], trade: { t: new Date().toISOString(), p: 10.5, s: 100, x: 'V' } });
     }
     if (req.method === 'GET' && url.pathname === '/v2/orders') {
       const status = url.searchParams.get('status');
-      const list = [...orders.values()].filter((o) => status === 'all' || !['filled', 'canceled', 'rejected', 'expired'].includes(String(o.status)));
+      const list = [...reported.values()].filter((o) => status === 'all' || !['filled', 'canceled', 'rejected', 'expired'].includes(String(o.status)));
       return reply(200, list.reverse());
     }
     if (req.method === 'POST' && url.pathname === '/v2/orders') {
@@ -79,54 +132,37 @@ export async function startMockTrading(): Promise<MockTrading> {
         status: 'accepted',
       };
       orders.set(String(o.id), o);
+      last = body;
+      report(o);
       setTimeout(() => {
         o.status = 'new';
+        report(o);
         push('new', { ...o });
         if (body.type === 'market') {
+          const qty = Number(body.qty);
           setTimeout(() => {
-            const qty = Number(body.qty);
-            const signed = body.side === 'sell' ? -qty : qty;
-            const pos = positions.get(String(body.symbol)) ?? { qty: 0, avg: 10.5 };
-            pos.qty += signed;
-            if (pos.qty === 0) positions.delete(String(body.symbol));
-            else positions.set(String(body.symbol), pos);
-            Object.assign(o, { status: 'filled', filled_qty: String(qty), filled_avg_price: '10.5', filled_at: new Date().toISOString() });
-            push('fill', { ...o }, { price: '10.5', qty: String(qty), position_qty: String(pos.qty) });
+            if (split && qty > 1 && body.time_in_force !== 'fok') {
+              const first = Math.ceil(qty * 0.6);
+              execute(o, first, 10.5);
+              setTimeout(() => execute(o, qty - first, 10.52), 30);
+            } else execute(o, qty, 10.5);
           }, 30);
         }
       }, 20);
       return reply(200, o);
     }
-    const placeMarket = (symbol: string, side: 'buy' | 'sell', qty: number): Json => {
-      const now = new Date().toISOString();
-      const o: Json = { id: randomUUID(), client_order_id: randomUUID(), created_at: now, submitted_at: now, symbol, qty: String(qty), filled_qty: '0', filled_avg_price: null, order_type: 'market', type: 'market', side, time_in_force: 'day', limit_price: null, extended_hours: false, status: 'accepted' };
-      orders.set(String(o.id), o);
-      setTimeout(() => {
-        const pos = positions.get(symbol) ?? { qty: 0, avg: 10.5 };
-        pos.qty += side === 'sell' ? -qty : qty;
-        if (pos.qty === 0) positions.delete(symbol);
-        else positions.set(symbol, pos);
-        Object.assign(o, { status: 'filled', filled_qty: String(qty), filled_avg_price: '10.5', filled_at: new Date().toISOString() });
-        push('fill', { ...o }, { price: '10.5', qty: String(qty), position_qty: String(pos.qty) });
-      }, 30);
-      return o;
-    };
-    const closeOne = url.pathname.match(/^\/v2\/positions\/([A-Z.]+)$/);
-    if (req.method === 'DELETE' && closeOne) {
-      const pos = positions.get(closeOne[1]!);
-      if (!pos) return reply(404, { code: 40410000, message: 'position not found' });
-      return reply(200, placeMarket(closeOne[1]!, pos.qty > 0 ? 'sell' : 'buy', Math.abs(pos.qty)));
-    }
-    if (req.method === 'DELETE' && url.pathname === '/v2/positions') {
-      if (url.searchParams.get('cancel_orders') === 'true') for (const o of orders.values()) if (!['filled', 'canceled'].includes(String(o.status))) { o.status = 'canceled'; push('canceled', { ...o }); }
-      return reply(207, [...positions].map(([symbol, p]) => ({ symbol, status: 200, body: placeMarket(symbol, p.qty > 0 ? 'sell' : 'buy', Math.abs(p.qty)) })));
+    if (req.method === 'DELETE' && url.pathname === '/v2/orders') {
+      for (const o of orders.values()) if (['new', 'accepted', 'partially_filled'].includes(String(o.status))) { o.status = 'canceled'; report(o); push('canceled', { ...o }); }
+      return reply(207, []);
     }
     const cancel = url.pathname.match(/^\/v2\/orders\/(.+)$/);
     if (req.method === 'DELETE' && cancel) {
       const o = orders.get(cancel[1]!);
       if (!o) return reply(404, { message: 'order not found' });
       setTimeout(() => {
+        if (o.status === 'filled') return;
         o.status = 'canceled';
+        report(o);
         push('canceled', { ...o });
       }, 20);
       return reply(204);
@@ -159,6 +195,30 @@ export async function startMockTrading(): Promise<MockTrading> {
     url: `http://127.0.0.1:${port}`,
     streamUrl: `ws://127.0.0.1:${port}/stream`,
     ordersReceived: () => received,
+    lastOrder: () => last,
+    splitFills: (on) => {
+      split = on;
+    },
+    dropStreamFills: (k) => {
+      drop = k;
+    },
+    lagOrderReports: (ms) => {
+      lagMs = ms;
+    },
+    externalFill: (symbol, side, qty, price, opts = {}) => {
+      const now = new Date().toISOString();
+      const o: Json = { id: randomUUID(), client_order_id: `v01-${randomUUID().slice(0, 8)}`, created_at: now, submitted_at: now, updated_at: now, symbol, qty: String(qty), filled_qty: '0', filled_avg_price: null, order_type: 'market', type: 'market', side, time_in_force: 'day', limit_price: null, extended_hours: false, status: 'new' };
+      orders.set(String(o.id), o);
+      execute(o, qty, price, opts);
+    },
+    fillLimits: (symbol) => {
+      for (const o of orders.values()) if (o.symbol === symbol && o.type === 'limit' && ['new', 'accepted', 'partially_filled'].includes(String(o.status))) execute(o, Number(o.qty) - Number(o.filled_qty), Number(o.limit_price));
+    },
+    position: (symbol) => positions.get(symbol)?.qty ?? 0,
+    forgetOrders: () => {
+      orders.clear();
+      reported.clear();
+    },
     stop: () =>
       new Promise((r) => {
         for (const ws of listeners) ws.close();

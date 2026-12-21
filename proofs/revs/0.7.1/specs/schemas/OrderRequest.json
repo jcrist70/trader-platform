@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "id": "OrderRequest",
+  "description": "What a client asks the order engine to send. The rules and risk gate decide; the broker never sees a refused order.",
+  "type": "object",
+  "properties": {
+    "profileId": {
+      "description": "Broker profile; defaults to the first accepted profile with keys.",
+      "type": "string"
+    },
+    "symbol": {
+      "$ref": "#/$defs/Symbol"
+    },
+    "side": {
+      "$ref": "#/$defs/OrderSide"
+    },
+    "qty": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+    },
+    "type": {
+      "$ref": "#/$defs/OrderType"
+    },
+    "limitPrice": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "timeInForce": {
+      "default": "day",
+      "$ref": "#/$defs/TimeInForce"
+    },
+    "extendedHours": {
+      "default": false,
+      "type": "boolean"
+    },
+    "clientTs": {
+      "description": "When the person clicked, from the client clock (RFC 3339). Journaled with the order.",
+      "type": "string"
+    },
+    "intent": {
+      "description": "entry opens a lot; exit closes the lot named by lotId, its whole quantity.",
+      "default": "entry",
+      "type": "string",
+      "enum": [
+        "entry",
+        "exit"
+      ]
+    },
+    "lotId": {
+      "description": "The lot to close (intent exit).",
+      "type": "string"
+    },
+    "allowPartialFill": {
+      "description": "true: a day order that may fill in parts; false: fill-or-kill. Defaults to config/trading.json.",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "symbol",
+    "side",
+    "qty",
+    "type",
+    "timeInForce",
+    "extendedHours",
+    "intent"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "Symbol": {
+      "id": "Symbol",
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9.-]{0,9}$"
+    },
+    "OrderSide": {
+      "id": "OrderSide",
+      "type": "string",
+      "enum": [
+        "buy",
+        "sell"
+      ]
+    },
+    "OrderType": {
+      "id": "OrderType",
+      "type": "string",
+      "enum": [
+        "market",
+        "limit"
+      ]
+    },
+    "TimeInForce": {
+      "id": "TimeInForce",
+      "type": "string",
+      "enum": [
+        "day",
+        "gtc",
+        "ioc"
+      ]
+    }
+  }
+}

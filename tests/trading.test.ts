@@ -171,7 +171,8 @@ describe('paper trading', () => {
     const restingId = (resting.body.order as { id: string }).id;
     await waitFor(() => (journal(engine).some((x) => x.orderId === restingId && x.event === 'canceled') ? true : undefined));
     const kinds = journal(engine).map((x) => x.kind);
-    for (const k of ['flatten_request', 'flatten_sent', 'flatten_all_request', 'flatten_all_sent']) assert.ok(kinds.includes(k), k);
+    for (const k of ['flatten_request', 'flatten_all_request', 'flatten_all_sent']) assert.ok(kinds.includes(k), k);
+    assert.ok(journal(engine).some((x) => x.kind === 'sent' && x.what === 'flatten'));
     const pnl = await a.get('/v1/pnl');
     assert.equal(pnl.status, 200);
     assert.equal(pnl.body.total, 0, 'the simulator fills everything at 10.50, so the day nets to zero');

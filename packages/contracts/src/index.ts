@@ -7,7 +7,7 @@
 import { z } from 'zod/v4';
 
 /** Version of the contract set. Bumped when any schema changes shape. */
-export const CONTRACTS_VERSION = '0.4.3';
+export const CONTRACTS_VERSION = '0.5.1';
 
 // ---------------------------------------------------------------- identity
 
@@ -236,6 +236,9 @@ export const OrderRequest = z
     timeInForce: TimeInForce.default('day'),
     extendedHours: z.boolean().default(false),
     clientTs: z.string().optional().describe('When the person clicked, from the client clock (RFC 3339). Journaled with the order.'),
+    intent: z.enum(['entry', 'exit']).default('entry').describe('entry opens a lot; exit closes the lot named by lotId, its whole quantity.'),
+    lotId: z.string().optional().describe('The lot to close (intent exit).'),
+    allowPartialFill: z.boolean().optional().describe('true: a day order that may fill in parts; false: fill-or-kill. Defaults to config/trading.json.'),
   })
   .meta({ id: 'OrderRequest', description: 'What a client asks the order engine to send. The rules and risk gate decide; the broker never sees a refused order.' });
 export type OrderRequest = z.infer<typeof OrderRequest>;
@@ -291,6 +294,80 @@ export const Account = z
   .meta({ id: 'Account' });
 export type Account = z.infer<typeof Account>;
 
+// ---------------------------------------------------------------- lots and pairs (0.7.0)
+
+export const LotSource = z.enum(['platform', 'external', 'imported']).meta({
+  id: 'LotSource',
+  description: 'platform: sent by this order engine; external: filled by another program on the account (Trader v01, the broker site); imported: from fills before 0.7.0.',
+});
+
+export const FillPiece = z
+  .object({
+    qty: z.number(),
+    price: z.number(),
+    ts: z.string(),
+    orderId: z.string().optional(),
+    fromTotals: z.boolean().optional().describe("True when the update stream missed this piece and it was recovered from the order's own totals (filled quantity and average price)."),
+  })
+  .meta({ id: 'FillPiece', description: 'One execution as the broker reported it.' });
+export type FillPiece = z.infer<typeof FillPiece>;
+
+export const Lot = z
+  .object({
+    id: z.string(),
+    symbol: z.string(),
+    side: z.enum(['long', 'short']),
+    qty: z.number().describe('Shares still open.'),
+    entryQty: z.number().describe('Shares the entry filled.'),
+    entryPrice: z.number().describe('Average entry fill price.'),
+    openedAt: z.string(),
+    source: LotSource,
+    entryOrderId: z.string().optional(),
+    clientTs: z.string().optional(),
+    exitWorking: z.object({ clientOrderId: z.string(), type: z.string(), limitPrice: z.number().optional() }).optional().describe('The one working exit for this lot, if any.'),
+    fills: z.array(FillPiece).describe('Every entry execution that built this lot, in order.'),
+    unfilled: z.number().optional().describe('Shares of the entry order that ended without filling.'),
+  })
+  .meta({ id: 'Lot', description: 'One entry and what is left of it. Lots on a symbol are all long or all short.' });
+export type Lot = z.infer<typeof Lot>;
+
+export const TradePair = z
+  .object({
+    id: z.string(),
+    lotId: z.string(),
+    symbol: z.string(),
+    side: z.enum(['long', 'short']),
+    qty: z.number(),
+    entryPrice: z.number(),
+    exitPrice: z.number(),
+    pl: z.number(),
+    openedAt: z.string(),
+    closedAt: z.string(),
+    source: z.enum(['platform', 'external', 'imported', 'flatten']).describe('What closed the lot.'),
+    entryFills: z.array(FillPiece).describe('The entry executions of the lot.'),
+    exitFills: z.array(FillPiece).describe('The exit executions that closed this part of the lot; the exit price is their average.'),
+    unfilled: z.number().optional().describe('Shares of the exit order that ended without filling; they are still open in the lot.'),
+    closedBy: z.string().optional().describe('Client order id of the exit.'),
+  })
+  .meta({ id: 'TradePair', description: 'An entry paired with its exit.' });
+export type TradePair = z.infer<typeof TradePair>;
+
+export const ReconcileState = z
+  .object({
+    state: z.enum(['in-sync', 'pending', 'discrepancy']).describe('pending: orders are working, so a difference is expected for now.'),
+    checkedAt: z.string(),
+    symbols: z.array(z.object({ symbol: z.string(), broker: z.number(), platform: z.number() })).describe('Symbols where the broker and the lots disagree.'),
+    since: z.string().optional().describe('When the current discrepancy was first seen.'),
+    message: z.string().optional(),
+  })
+  .meta({ id: 'ReconcileState' });
+export type ReconcileState = z.infer<typeof ReconcileState>;
+
+export const LotsView = z
+  .object({ lots: z.array(Lot), pairs: z.array(TradePair).describe("Today's closed pairs."), reconcile: ReconcileState, allowPartialFillDefault: z.boolean() })
+  .meta({ id: 'LotsView' });
+export type LotsView = z.infer<typeof LotsView>;
+
 export const DayPnl = z
   .object({
     day: z.string().describe('New York trading date.'),
@@ -310,6 +387,8 @@ export const OrdersEvent = z
     z.object({ type: z.literal('positions'), positions: z.array(Position) }),
     z.object({ type: z.literal('account'), account: Account }),
     z.object({ type: z.literal('pnl'), pnl: DayPnl }),
+    z.object({ type: z.literal('lots'), view: LotsView }),
+    z.object({ type: z.literal('notice'), level: z.enum(['info', 'warn', 'error']), text: z.string(), ts: z.string() }),
     z.object({ type: z.literal('broker'), state: z.enum(['idle', 'connecting', 'live', 'error']), message: z.string().optional(), profileId: z.string().optional() }),
   ])
   .meta({ id: 'OrdersEvent', description: "Payload of the order engine's `orders` channel." });
@@ -394,6 +473,12 @@ export const SCHEMAS = {
   Account,
   OrdersEvent,
   DayPnl,
+  LotSource,
+  Lot,
+  TradePair,
+  ReconcileState,
+  LotsView,
+  FillPiece,
 } as const;
 
 export { z };

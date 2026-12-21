@@ -1,0 +1,21 @@
+{
+  "id": "comp.lots",
+  "kind": "component",
+  "title": "Lots and pairs",
+  "status": "is",
+  "milestone": "A0",
+  "rev": "0.7.1",
+  "home": "services/order-engine/src/lots.ts",
+  "summary": "The lot book: each entry order opens a lot built from its executions, each kept as reported (shares, price, time); exits close a named lot whole, and the pieces of one exit make one pair whose exit price is their average. Shares an order ended without are recorded as unfilled. External fills open or close lots oldest first; exit shares with no lot wait for the late report they belong to. Pure and broker-free, so it is tested directly; the order engine owns persistence and reconciliation.",
+  "dependsOn": [
+    "pkg.contracts"
+  ],
+  "adr": [
+    "0012"
+  ],
+  "evidence": [
+    "services/order-engine/src/lots.ts",
+    "tests/lots.test.ts",
+    "tests/lots-engine.test.ts"
+  ]
+}

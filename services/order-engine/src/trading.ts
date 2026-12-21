@@ -1,17 +1,37 @@
 /**
- * Trading in the order engine (ADR-0001, the money path): picks the broker profile, applies the mode
- * guard and the risk gate, sends orders, follows the account's trade updates, and writes the execution
- * journal — append-only, one file per New York trading date, written only here (P4). Every order is
- * journaled with the client's click time, when it was sent, when the broker acknowledged it, and each
- * fill, so the other tools can see exactly where and when orders begin and end.
+ * Trading in the order engine (ADR-0001, the money path).
+ *
+ * Picks the broker profile, applies the mode guard and the rules and risk gate, sends orders, follows the
+ * account's trade updates, keeps the lot book (lots.ts, ADR-0012), reconciles it with the broker
+ * continuously, and writes the execution journal — append-only, one file per New York trading date,
+ * written only here (P4). Every order is journaled with the client's click time, when it was sent, when
+ * the broker acknowledged it, and each fill.
+ *
+ * Reconciliation (owner, 2026-12-21: "all discrepancies must auto-reconcile"): every 2 s in the first
+ * 15 minutes of the session, while any order is working, or while a discrepancy is open; every 5 s
+ * otherwise. Each pass reads today's orders and positions from the broker, applies any fill the stream
+ * did not report (priced from the broker's own averages), takes in fills made by other programs on the
+ * account, and compares the lots with the broker's positions. Any difference is announced at once on the
+ * `orders` channel and clears by itself when the broker's reports catch up.
  */
 import { randomBytes } from 'node:crypto';
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { type Account, type BrokerProfile, type DayPnl, type Order, OrderRequest, type OrdersEvent, type Position } from '@tp/contracts';
+import {
+  type Account,
+  type BrokerProfile,
+  type DayPnl,
+  type LotsView,
+  type Order,
+  OrderRequest,
+  type OrdersEvent,
+  type Position,
+  type ReconcileState,
+} from '@tp/contracts';
+import { replaceFile } from '@tp/instance';
 import { HttpError, queryOf, readJson, type Route, type ServiceContext } from '@tp/service-kit';
 import { AlpacaTrading, BrokerError, type BrokerKeys, normOrder, type TradeUpdate, TradeUpdatesStream, tradingStreamUrl } from './broker/alpaca.ts';
-import { computeDayPnl } from './pnl.ts';
+import { type BookState, type Change, LotBook } from './lots.ts';
 import { guardProfiles, loadProfiles } from './profiles.ts';
 
 interface Risk {
@@ -19,9 +39,11 @@ interface Risk {
   maxNotional: number;
 }
 const DEFAULT_RISK: Risk = { maxQty: 1000, maxNotional: 50_000 };
+const TERMINAL = new Set(['filled', 'canceled', 'expired', 'rejected', 'done_for_day', 'replaced']);
 
-const etDate = (d = new Date()) =>
-  new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+const etFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
+export const etDate = (d = new Date()) => etFmt.format(d);
+const dayOf = (iso: string) => etFmt.format(new Date(iso.replace(/(\.\d{3})\d+/, '$1')));
 
 /** Midnight New York time today, as RFC 3339 UTC (for "today's orders"). */
 function etMidnightIso(): string {
@@ -30,6 +52,15 @@ function etMidnightIso(): string {
   const off = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', timeZoneName: 'shortOffset' }).formatToParts(noon).find((p) => p.type === 'timeZoneName')?.value ?? 'GMT-5';
   const hours = Number(off.replace('GMT', '') || '0');
   return new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10)), -hours)).toISOString();
+}
+
+/** 09:30–09:45 New York time on a weekday: the opening minutes, when reports lag most. */
+function inOpeningMinutes(now = new Date()): boolean {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour12: false, hour: '2-digit', minute: '2-digit', weekday: 'short' }).formatToParts(now).map((x) => [x.type, x.value]),
+  );
+  const mins = (Number(p.hour) % 24) * 60 + Number(p.minute);
+  return p.weekday !== 'Sat' && p.weekday !== 'Sun' && mins >= 570 && mins < 585;
 }
 
 interface Active {
@@ -43,12 +74,25 @@ export class Trading {
   private state: { state: 'idle' | 'connecting' | 'live' | 'error'; message?: string } = { state: 'idle' };
   private refreshTimer: NodeJS.Timeout | undefined;
   private pickTimer: NodeJS.Timeout | undefined;
+  private reconcileTimer: NodeJS.Timeout | undefined;
+  private saveTimer: NodeJS.Timeout | undefined;
+  private stopped = false;
   private readonly sentAt = new Map<string, { clientTs?: string; sentTs: string }>();
+  private readonly book: LotBook;
+  private readonly stateFile: string;
+  private reconcile: ReconcileState = { state: 'in-sync', checkedAt: new Date().toISOString(), symbols: [] };
+  private bootstrapped: boolean;
 
   constructor(
     private readonly ctx: ServiceContext,
     private readonly env: NodeJS.ProcessEnv = process.env,
-  ) {}
+  ) {
+    this.stateFile = join(ctx.root, 'state', 'lots.json');
+    const saved = this.loadState();
+    this.book = new LotBook(saved);
+    this.bootstrapped = saved !== undefined;
+    this.book.rollDay(etDate(), dayOf);
+  }
 
   start(): () => void {
     this.pick();
@@ -56,10 +100,59 @@ export class Trading {
     this.pickTimer = setInterval(() => {
       if (!this.active) this.pick();
     }, Number(this.env.TP_PROFILE_POLL_MS ?? 10_000));
+    this.scheduleReconcile(500);
     return () => {
+      this.stopped = true;
       clearInterval(this.pickTimer);
       clearTimeout(this.refreshTimer);
+      clearTimeout(this.reconcileTimer);
       this.active?.stream.stop();
+      this.saveNow();
+    };
+  }
+
+  // ------------------------------------------------------------ state
+
+  private loadState(): BookState | undefined {
+    if (!existsSync(this.stateFile)) return undefined;
+    try {
+      return JSON.parse(readFileSync(this.stateFile, 'utf8')) as BookState;
+    } catch (err) {
+      this.ctx.log('lots_state_unreadable', { message: (err as Error).message });
+      return undefined;
+    }
+  }
+
+  private save(): void {
+    clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => this.saveNow(), 100);
+  }
+
+  private saveNow(): void {
+    clearTimeout(this.saveTimer);
+    mkdirSync(join(this.ctx.root, 'state'), { recursive: true });
+    const tmp = `${this.stateFile}.${process.pid}.tmp`;
+    writeFileSync(tmp, JSON.stringify(this.book.snapshot()));
+    replaceFile(tmp, this.stateFile);
+  }
+
+  private allowPartialDefault(): boolean {
+    const file = join(this.ctx.root, 'config', 'trading.json');
+    if (!existsSync(file)) return true;
+    try {
+      const v = (JSON.parse(readFileSync(file, 'utf8')) as { defaultAllowPartialFill?: boolean }).defaultAllowPartialFill;
+      return v !== false;
+    } catch {
+      return true;
+    }
+  }
+
+  lotsView(): LotsView {
+    return {
+      lots: this.book.openLots(),
+      pairs: this.book.pairsOn(etDate(), dayOf),
+      reconcile: this.reconcile,
+      allowPartialFillDefault: this.allowPartialDefault(),
     };
   }
 
@@ -98,12 +191,16 @@ export class Trading {
       tradingStreamUrl(first.profile.account, this.env),
       first.keys,
       (u) => this.onUpdate(u),
-      (state, message) => this.setState(state, message),
+      (state, message) => {
+        this.setState(state, message);
+        if (state === 'live') this.scheduleReconcile(0); // catch up on anything missed while disconnected
+      },
       this.ctx.log,
     );
     this.active = { profile: first.profile, broker, stream };
     stream.start();
     this.scheduleRefresh(0);
+    this.scheduleReconcile(0);
   }
 
   private setState(state: 'idle' | 'connecting' | 'live' | 'error', message?: string): void {
@@ -115,6 +212,16 @@ export class Trading {
     this.ctx.publish('orders', e);
   }
 
+  private notice(level: 'info' | 'warn' | 'error', text: string): void {
+    this.journal('notice', { level, text });
+    this.publish({ type: 'notice', level, text, ts: new Date().toISOString() });
+  }
+
+  private lotsChanged(): void {
+    this.save();
+    this.publish({ type: 'lots', view: this.lotsView() });
+  }
+
   // ------------------------------------------------------------ journal
 
   private journal(kind: string, fields: Record<string, unknown>): void {
@@ -123,7 +230,14 @@ export class Trading {
     appendFileSync(join(dir, `${etDate()}.jsonl`), JSON.stringify({ ts: new Date().toISOString(), kind, ...fields }) + '\n');
   }
 
-  // ------------------------------------------------------------ updates
+  private journalChange(cause: string, ch: Change, extra: Record<string, unknown> = {}): void {
+    for (const l of ch.opened) this.journal('lot_opened', { cause, lotId: l.id, symbol: l.symbol, side: l.side, source: l.source, ...extra });
+    for (const a of ch.added) this.journal('lot_filled', { cause, lotId: a.lot.id, qty: a.qty, price: a.price, lotQty: a.lot.qty, entryPrice: a.lot.entryPrice, ...extra });
+    for (const p of ch.pairs) this.journal('pair_closed', { cause, ...p, ...extra });
+    if (ch.unmatched > 0) this.journal('unmatched_exit', { cause, qty: ch.unmatched, ...extra });
+  }
+
+  // ------------------------------------------------------------ stream updates
 
   private onUpdate(u: TradeUpdate): void {
     const a = this.active;
@@ -145,7 +259,28 @@ export class Trading {
       ...(sent ? { clientTs: sent.clientTs, sentTs: sent.sentTs } : {}),
     });
     this.publish({ type: 'order', event: u.event, order, ts: u.timestamp });
+
+    let changed = false;
     if ((u.event === 'fill' || u.event === 'partial_fill') && u.qty != null && u.price != null) {
+      const ch = this.book.applyFill({
+        clientOrderId: order.clientOrderId,
+        orderId: order.id,
+        symbol: order.symbol,
+        side: order.side,
+        qty: u.qty,
+        price: u.price,
+        ts: u.timestamp,
+        cumQty: order.filledQty,
+      });
+      if (ch) {
+        changed = true;
+        this.journalChange('stream', ch, { orderId: order.id });
+        if (this.book.link(order.clientOrderId)?.kind === 'external' && (ch.opened.length || ch.pairs.length)) {
+          this.notice('warn', `${order.symbol}: ${order.side} ${u.qty} @ ${u.price} was filled by another program on this account; ${ch.pairs.length ? 'it closed lots oldest first' : 'it opened an external lot'}.`);
+        }
+        if (ch.unmatched > 0) this.notice('warn', `${order.symbol}: ${ch.unmatched} shares of ${order.side} @ ${u.price} found no lot yet; they will pair with the fill the broker has not reported.`);
+        if (ch.lateMatched) this.notice('info', `${order.symbol}: ${ch.lateMatched} late-reported shares paired with an exit that was waiting for them.`);
+      }
       this.publish({
         type: 'fill',
         orderId: order.id,
@@ -158,6 +293,13 @@ export class Trading {
       });
       this.scheduleRefresh(250);
     }
+    if (TERMINAL.has(order.status) || ['fill', 'canceled', 'expired', 'rejected', 'done_for_day'].includes(u.event)) {
+      this.book.finish(order.clientOrderId);
+      changed = true;
+      if (u.event === 'rejected') this.notice('error', `${order.symbol} ${order.side} ${order.qty} was rejected by the broker.`);
+    }
+    if (changed) this.lotsChanged();
+    this.scheduleReconcile(this.fastMs());
   }
 
   private scheduleRefresh(ms: number): void {
@@ -169,13 +311,176 @@ export class Trading {
     const a = this.active;
     if (!a) return;
     try {
-      const [positions, account, orders] = await Promise.all([a.broker.getPositions(), a.broker.getAccount(), a.broker.getOrders('all', etMidnightIso())]);
+      const [positions, account] = await Promise.all([a.broker.getPositions(), a.broker.getAccount()]);
       this.publish({ type: 'positions', positions });
       this.publish({ type: 'account', account });
-      this.publish({ type: 'pnl', pnl: computeDayPnl(etDate(), orders, positions) });
+      this.publish({ type: 'pnl', pnl: this.dayPnl(positions) });
     } catch (err) {
       this.ctx.log('broker_refresh_error', { message: (err as Error).message });
     }
+  }
+
+  // ------------------------------------------------------------ reconciliation
+
+  private fastMs(): number {
+    return Number(this.env.TP_RECONCILE_FAST_MS ?? 2000);
+  }
+
+  private scheduleReconcile(ms: number): void {
+    if (this.stopped) return;
+    clearTimeout(this.reconcileTimer);
+    this.reconcileTimer = setTimeout(() => void this.reconcilePass(), ms);
+  }
+
+  private async reconcilePass(): Promise<void> {
+    try {
+      await this.reconcileOnce();
+    } catch (err) {
+      this.ctx.log('reconcile_error', { message: (err as Error).message });
+    } finally {
+      const fast = inOpeningMinutes() || this.book.workingLinks().length > 0 || this.reconcile.state !== 'in-sync' || this.book.unmatched.length > 0;
+      this.scheduleReconcile(fast ? this.fastMs() : Number(this.env.TP_RECONCILE_SLOW_MS ?? 5_000));
+    }
+  }
+
+  /** One pass: orders, then positions. Exposed for tests through POST /v1/lots/reconcile. */
+  async reconcileOnce(): Promise<ReconcileState> {
+    const a = this.active;
+    if (!a) return this.reconcile;
+    const [orders, positions] = await Promise.all([a.broker.getOrders('all', etMidnightIso()), a.broker.getPositions()]);
+    const chronological = [...orders].sort((x, y) => (x.filledAt ?? x.createdAt).localeCompare(y.filledAt ?? y.createdAt) || x.createdAt.localeCompare(y.createdAt));
+
+    if (!this.bootstrapped) this.bootstrap(chronological);
+
+    let changed = false;
+    for (const o of chronological) {
+      const link = this.book.link(o.clientOrderId) ?? this.book.linkByOrderId(o.id);
+      if (!link && o.filledQty === 0) continue; // another program's order with nothing filled yet
+      if (link?.done && link.appliedQty >= o.filledQty) continue;
+      const r = this.book.applyOrderTotals({
+        clientOrderId: link?.clientOrderId ?? o.clientOrderId,
+        orderId: o.id,
+        symbol: o.symbol,
+        side: o.side,
+        filledQty: o.filledQty,
+        ...(o.filledAvgPrice != null ? { filledAvgPrice: o.filledAvgPrice } : {}),
+        ts: o.filledAt ?? o.updatedAt ?? new Date().toISOString(),
+        terminal: TERMINAL.has(o.status),
+      });
+      if (TERMINAL.has(o.status)) changed = true;
+      if (!r) continue;
+      changed = true;
+      const kind = this.book.link(o.clientOrderId)?.kind;
+      this.journalChange('reconcile', r, { orderId: o.id, recoveredQty: r.recoveredQty, price: r.price });
+      const what = r.lateMatched
+        ? `${r.lateMatched} paired with the exit that was waiting for them`
+        : r.pairs.length
+          ? 'it closed lots oldest first'
+          : 'it opened a lot';
+      this.notice(
+        kind === 'external' ? 'warn' : 'info',
+        kind === 'external'
+          ? `${o.symbol}: ${o.side} ${r.recoveredQty} @ ${r.price} was filled by another program on this account and reported late; ${what}.`
+          : `${o.symbol}: recovered ${r.recoveredQty} shares the broker filled but did not report (${o.side} @ ${r.price}, order ${o.id.slice(0, 8)}); ${what}.`,
+      );
+    }
+    if (changed) this.lotsChanged();
+    this.compare(positions, chronological);
+    return this.reconcile;
+  }
+
+  /** First run with no lot state: import today's fills, marked imported. */
+  private bootstrap(orders: Order[]): void {
+    let n = 0;
+    for (const o of orders) {
+      if (o.filledQty <= 0 || o.filledAvgPrice == null) continue;
+      this.book.registerEntry(o.clientOrderId, o.symbol, o.side); // replaced below by an imported link
+      const link = this.book.link(o.clientOrderId)!;
+      link.kind = 'imported';
+      const ch = this.book.applyOrderTotals({
+        clientOrderId: o.clientOrderId,
+        orderId: o.id,
+        symbol: o.symbol,
+        side: o.side,
+        filledQty: o.filledQty,
+        filledAvgPrice: o.filledAvgPrice,
+        ts: o.filledAt ?? o.createdAt,
+        terminal: TERMINAL.has(o.status),
+      });
+      if (ch) this.journalChange('import', ch, { orderId: o.id });
+      n++;
+    }
+    // Positions carried in from before today are not guessed: the lots only follow the broker's reports.
+    this.bootstrapped = true;
+    this.journal('lots_bootstrap', { orders: n });
+    if (n) this.notice('info', `Lots started from today's ${n} earlier fills, marked imported.`);
+    this.lotsChanged();
+  }
+
+  /**
+   * Compare the lots with the broker's positions and say so at once when they differ. Nothing is
+   * corrected here: corrections come only from the broker's own order reports (reconcileOnce), so the
+   * lots change when a report explains a difference, and never from a guess.
+   */
+  private compare(positions: Position[], orders: Order[]): void {
+    const now = Date.now();
+    const symbols = new Set([...this.book.symbols(), ...positions.map((p) => p.symbol)]);
+    const diffs = [...symbols]
+      .map((symbol) => ({ symbol, broker: positions.find((p) => p.symbol === symbol)?.qty ?? 0, platform: this.book.netQty(symbol) }))
+      .filter((d) => d.broker !== d.platform);
+    const nowIso = new Date(now).toISOString();
+    const working = diffs.some((d) => this.book.workingLinks(d.symbol).length > 0);
+    const state: ReconcileState['state'] = !diffs.length ? 'in-sync' : working ? 'pending' : 'discrepancy';
+    const prev = this.reconcile;
+    const explained = new Set(orders.map((o) => o.symbol));
+    const text = diffs
+      .map((d) => (explained.has(d.symbol) ? `${d.symbol} broker ${d.broker} vs lots ${d.platform}` : `${d.symbol} broker ${d.broker} vs lots ${d.platform}, with no order today (held from before?); Flatten closes it`))
+      .join('; ');
+    this.reconcile = {
+      state,
+      checkedAt: nowIso,
+      symbols: diffs,
+      ...(state === 'discrepancy' ? { since: prev.state === 'discrepancy' && prev.since ? prev.since : nowIso } : {}),
+      ...(state === 'discrepancy'
+        ? { message: `Broker and lots disagree: ${text}. Waiting for the broker's reports; checking every ${this.fastMs() / 1000} s.` }
+        : state === 'pending'
+          ? { message: `Orders working: ${text}.` }
+          : {}),
+    };
+    if (prev.state !== state || JSON.stringify(prev.symbols) !== JSON.stringify(diffs)) {
+      this.journal('reconcile_state', { state, symbols: diffs });
+      if (state === 'discrepancy') this.notice('error', this.reconcile.message!);
+      if (prev.state === 'discrepancy' && state === 'in-sync') this.notice('info', 'Broker and lots agree again.');
+      this.publish({ type: 'lots', view: this.lotsView() });
+    }
+  }
+
+  // ------------------------------------------------------------ day P/L
+
+  private dayPnl(positions: Position[]): DayPnl {
+    const day = etDate();
+    const pairs = this.book.pairsOn(day, dayOf);
+    const lots = this.book.openLots();
+    const symbols = [...new Set([...pairs.map((p) => p.symbol), ...lots.map((l) => l.symbol)])].sort();
+    const perSymbol = symbols.map((symbol) => {
+      const ps = pairs.filter((p) => p.symbol === symbol);
+      const ls = lots.filter((l) => l.symbol === symbol);
+      const price = positions.find((p) => p.symbol === symbol)?.currentPrice;
+      const unrealized = price == null ? 0 : ls.reduce((a, l) => a + (l.side === 'long' ? price - l.entryPrice : l.entryPrice - price) * l.qty, 0);
+      const closed = ps.reduce((a, p) => a + p.qty, 0);
+      const openedToday = this.book.lots.filter((l) => l.symbol === symbol && dayOf(l.openedAt) === day).reduce((a, l) => a + l.entryQty, 0);
+      return {
+        symbol,
+        realized: r2(ps.reduce((a, p) => a + p.pl, 0)),
+        unrealized: r2(unrealized),
+        closed,
+        traded: closed + openedToday,
+        openQty: ls.reduce((a, l) => a + (l.side === 'long' ? l.qty : -l.qty), 0),
+      };
+    });
+    const realized = r2(perSymbol.reduce((a, s) => a + s.realized, 0));
+    const unrealized = r2(perSymbol.reduce((a, s) => a + s.unrealized, 0));
+    return { day, realized, unrealized, total: r2(realized + unrealized), perSymbol };
   }
 
   // ------------------------------------------------------------ rules and risk gate
@@ -202,6 +507,11 @@ export class Trading {
     if (req.extendedHours && !(req.type === 'limit' && req.timeInForce === 'day')) {
       return { refuse: 'extended hours needs a limit order with time in force day', status: 422 };
     }
+    const allowPartial = req.allowPartialFill ?? this.allowPartialDefault();
+    if (!allowPartial && req.extendedHours) return { refuse: 'Full only (fill-or-kill) cannot be used in extended hours; allow partial fills', status: 422 };
+    if (req.intent === 'exit') return { active: a }; // closing a lot reduces risk; its size is the lot's
+    const dir = this.book.refuseEntry(req.symbol, req.side);
+    if (dir) return { refuse: dir, status: 422 };
     const r = this.risk();
     if (req.qty > r.maxQty) return { refuse: `quantity ${req.qty} is over this instance's limit of ${r.maxQty} shares per order (config/risk.json)`, status: 422 };
     const price = req.type === 'limit' ? req.limitPrice : await a.broker.latestPrice(req.symbol);
@@ -213,12 +523,74 @@ export class Trading {
     return { active: a };
   }
 
+  // ------------------------------------------------------------ sending
+
+  private async send(
+    a: Active,
+    o: { symbol: string; side: 'buy' | 'sell'; qty: number; type: 'market' | 'limit'; limitPrice?: number; timeInForce: string; extendedHours: boolean; clientTs?: string },
+    register: (clientOrderId: string) => void,
+    what: string,
+    clientOrderId = newClientOrderId(),
+  ): Promise<Order> {
+    register(clientOrderId); // before sending: a fill can arrive on the stream before the HTTP reply
+    const sentTs = new Date().toISOString();
+    this.sentAt.set(clientOrderId, { ...(o.clientTs ? { clientTs: o.clientTs } : {}), sentTs });
+    if (this.sentAt.size > 5000) this.sentAt.delete(this.sentAt.keys().next().value as string);
+    this.journal('sent', { what, clientOrderId, clientTs: o.clientTs, sentTs, profileId: a.profile.id, account: a.profile.account, symbol: o.symbol, side: o.side, qty: o.qty, type: o.type, limitPrice: o.limitPrice, timeInForce: o.timeInForce });
+    try {
+      const order = await a.broker.placeOrder({ ...o, clientOrderId });
+      this.book.setOrderId(clientOrderId, order.id);
+      this.journal('accepted', { clientOrderId, orderId: order.id, status: order.status, ackTs: new Date().toISOString(), ackMs: Date.now() - Date.parse(sentTs) });
+      this.lotsChanged();
+      this.scheduleReconcile(this.fastMs());
+      return order;
+    } catch (err) {
+      this.book.finish(clientOrderId);
+      this.lotsChanged();
+      this.journal('broker_error', { clientOrderId, what, message: (err as Error).message });
+      if (err instanceof BrokerError) throw new HttpError(err.status === 403 || err.status === 422 ? 422 : 502, err.message);
+      throw err;
+    }
+  }
+
+  private async cancelWorking(a: Active, symbol?: string): Promise<void> {
+    const open = (await a.broker.getOrders('open', etMidnightIso())).filter((o) => !symbol || o.symbol === symbol);
+    if (!open.length) return;
+    if (symbol) for (const o of open) await a.broker.cancelOrder(o.id).catch(() => undefined);
+    else await a.broker.cancelAllOrders();
+    const end = Date.now() + 3000;
+    while (Date.now() < end) {
+      const still = (await a.broker.getOrders('open', etMidnightIso())).filter((o) => !symbol || o.symbol === symbol);
+      if (!still.length) break;
+      await new Promise((r) => setTimeout(r, 150));
+    }
+    await this.reconcileOnce(); // apply any fills that landed before the cancels, release lot locks
+  }
+
+  /** Close everything on one symbol at market: cancel its working orders, then the broker's whole position. */
+  private async flattenSymbol(a: Active, symbol: string, clientTs?: string): Promise<Order | undefined> {
+    await this.cancelWorking(a, symbol);
+    const pos = (await a.broker.getPositions()).find((p) => p.symbol === symbol);
+    if (!pos || pos.qty === 0) return undefined;
+    const side = pos.qty > 0 ? 'sell' : 'buy';
+    return this.send(
+      a,
+      { symbol, side, qty: Math.abs(pos.qty), type: 'market', timeInForce: 'day', extendedHours: false, ...(clientTs ? { clientTs } : {}) },
+      (coid) => this.book.registerFlatten(coid, symbol, side, clientTs, Math.abs(pos.qty)),
+      'flatten',
+    );
+  }
+
   // ------------------------------------------------------------ routes
 
   routes(): Route[] {
     const broker = () => {
       if (!this.active) throw new HttpError(409, this.state.message ?? 'No usable broker profile.');
       return this.active.broker;
+    };
+    const activeOr409 = () => {
+      if (!this.active) throw new HttpError(409, this.state.message ?? 'No usable broker profile.');
+      return this.active;
     };
     const wrap = async <T>(fn: () => Promise<T>) => {
       try {
@@ -228,6 +600,31 @@ export class Trading {
         throw err;
       }
     };
+    const flattenOne = async (symbol: string, clientTs?: string) => {
+      const a = activeOr409();
+      this.journal('flatten_request', { symbol, clientTs, profileId: a.profile.id });
+      const order = await wrap(() => this.flattenSymbol(a, symbol, clientTs));
+      if (!order) throw new HttpError(404, `no open ${symbol} position`);
+      return { status: 201, body: { order } };
+    };
+    const flattenAll = async (clientTs?: string) => {
+      const a = activeOr409();
+      this.journal('flatten_all_request', { clientTs, profileId: a.profile.id });
+      await wrap(() => this.cancelWorking(a));
+      const positions = await wrap(() => a.broker.getPositions());
+      const results: { symbol: string; status: number; order?: Order; message?: string }[] = [];
+      for (const p of positions) {
+        try {
+          const order = await this.flattenSymbol(a, p.symbol, clientTs);
+          results.push({ symbol: p.symbol, status: 200, ...(order ? { order } : {}) });
+        } catch (err) {
+          results.push({ symbol: p.symbol, status: (err as HttpError).status ?? 500, message: (err as Error).message });
+        }
+      }
+      this.journal('flatten_all_sent', { clientTs, results: results.map((r) => ({ symbol: r.symbol, status: r.status, orderId: r.order?.id, message: r.message })) });
+      return { status: 201, body: { results } };
+    };
+
     return [
       {
         method: 'GET',
@@ -251,19 +648,23 @@ export class Trading {
               ...(account ? { account } : {}),
               ...(accountError ? { accountError } : {}),
               risk: this.risk(),
+              allowPartialFillDefault: this.allowPartialDefault(),
             },
           };
         },
+      },
+      { method: 'GET', path: '/v1/lots', auth: true, handler: () => ({ status: 200, body: this.lotsView() }) },
+      {
+        method: 'POST',
+        path: '/v1/lots/reconcile',
+        auth: true,
+        handler: async () => ({ status: 200, body: await wrap(() => this.reconcileOnce()) }),
       },
       {
         method: 'GET',
         path: '/v1/pnl',
         auth: true,
-        handler: async () => {
-          const b = broker();
-          const [orders, positions] = await wrap(() => Promise.all([b.getOrders('all', etMidnightIso()), b.getPositions()]));
-          return { status: 200, body: computeDayPnl(etDate(), orders, positions) satisfies DayPnl };
-        },
+        handler: async () => ({ status: 200, body: this.dayPnl(await wrap(() => broker().getPositions())) }),
       },
       { method: 'GET', path: '/v1/positions', auth: true, handler: async () => ({ status: 200, body: { positions: await wrap<Position[]>(() => broker().getPositions()) } }) },
       {
@@ -283,35 +684,47 @@ export class Trading {
           const parsed = OrderRequest.safeParse(await readJson(req));
           if (!parsed.success) throw new HttpError(422, parsed.error.issues.map((i) => `${i.path.join('.') || 'order'}: ${i.message}`).join('; '));
           const o = parsed.data;
-          const clientOrderId = `tp-${Date.now().toString(36)}-${randomBytes(3).toString('hex')}`;
+          const clientOrderId = newClientOrderId();
           this.journal('request', { clientOrderId, clientTs: o.clientTs, request: o });
+          // An exit closes its lot, whole: the lot decides the side and quantity.
+          let exitLot: ReturnType<LotBook['planExit']> | undefined;
+          if (o.intent === 'exit') {
+            if (!o.lotId) throw new HttpError(422, 'an exit names the lot to close (lotId)');
+            exitLot = this.book.planExit(o.lotId);
+            if ('refuse' in exitLot) {
+              this.journal('refused', { clientOrderId, clientTs: o.clientTs, reason: exitLot.refuse });
+              throw new HttpError(422, exitLot.refuse);
+            }
+            o.symbol = exitLot.lot.symbol;
+            o.side = exitLot.side;
+            o.qty = exitLot.qty;
+          }
           const g = await this.gate(o);
           if ('refuse' in g) {
             this.journal('refused', { clientOrderId, clientTs: o.clientTs, reason: g.refuse });
             throw new HttpError(g.status, g.refuse);
           }
-          const sentTs = new Date().toISOString();
-          this.sentAt.set(clientOrderId, { ...(o.clientTs ? { clientTs: o.clientTs } : {}), sentTs });
-          if (this.sentAt.size > 5000) this.sentAt.delete(this.sentAt.keys().next().value as string);
-          this.journal('sent', { clientOrderId, clientTs: o.clientTs, sentTs, profileId: g.active.profile.id, account: g.active.profile.account });
-          try {
-            const order = await g.active.broker.placeOrder({
+          const allowPartial = o.allowPartialFill ?? this.allowPartialDefault();
+          const order = await this.send(
+            g.active,
+            {
               symbol: o.symbol,
               side: o.side,
               qty: o.qty,
               type: o.type,
               ...(o.limitPrice != null ? { limitPrice: o.limitPrice } : {}),
-              timeInForce: o.timeInForce,
+              timeInForce: allowPartial ? o.timeInForce : 'fok',
               extendedHours: o.extendedHours,
-              clientOrderId,
-            });
-            this.journal('accepted', { clientOrderId, orderId: order.id, status: order.status, ackTs: new Date().toISOString(), ackMs: Date.now() - Date.parse(sentTs) });
-            return { status: 201, body: { order } };
-          } catch (err) {
-            this.journal('broker_error', { clientOrderId, message: (err as Error).message });
-            if (err instanceof BrokerError) throw new HttpError(err.status === 403 || err.status === 422 ? 422 : 502, err.message);
-            throw err;
-          }
+              ...(o.clientTs ? { clientTs: o.clientTs } : {}),
+            },
+            (coid) =>
+              exitLot && !('refuse' in exitLot)
+                ? this.book.registerExit(coid, exitLot.lot, o.type, o.limitPrice, o.clientTs)
+                : this.book.registerEntry(coid, o.symbol, o.side, o.clientTs, o.qty),
+            o.intent,
+            clientOrderId,
+          );
+          return { status: 201, body: { order } };
         },
       },
       {
@@ -323,10 +736,28 @@ export class Trading {
           if (!id) throw new HttpError(400, 'id is required');
           this.journal('cancel_request', { orderId: id });
           await wrap(() => broker().cancelOrder(id));
+          this.scheduleReconcile(300);
           return { status: 202, body: { id } };
         },
       },
-      // Flatten (0.6.1): closing reduces risk, so it is not limited by the risk gate, only journaled.
+      // Flatten: closing reduces risk, so it is not limited by the risk gate, only journaled.
+      {
+        method: 'POST',
+        path: '/v1/lots/flatten',
+        auth: true,
+        handler: async (req) => {
+          const { symbol, clientTs } = await readJson<{ symbol?: string; clientTs?: string }>(req);
+          if (!symbol || !/^[A-Z][A-Z0-9.-]{0,9}$/.test(symbol)) throw new HttpError(400, 'symbol is required');
+          return flattenOne(symbol, clientTs);
+        },
+      },
+      {
+        method: 'POST',
+        path: '/v1/lots/flatten-all',
+        auth: true,
+        handler: async (req) => flattenAll((await readJson<{ clientTs?: string }>(req)).clientTs),
+      },
+      // 0.6.1 names, kept for clients written against them.
       {
         method: 'POST',
         path: '/v1/positions/close',
@@ -334,31 +765,18 @@ export class Trading {
         handler: async (req) => {
           const { symbol, clientTs } = await readJson<{ symbol?: string; clientTs?: string }>(req);
           if (!symbol || !/^[A-Z][A-Z0-9.-]{0,9}$/.test(symbol)) throw new HttpError(400, 'symbol is required');
-          const b = broker();
-          this.journal('flatten_request', { symbol, clientTs, profileId: this.active?.profile.id });
-          try {
-            const order = await b.closePosition(symbol);
-            this.journal('flatten_sent', { symbol, clientTs, orderId: order.id, side: order.side, qty: order.qty, ackTs: new Date().toISOString() });
-            return { status: 201, body: { order } };
-          } catch (err) {
-            this.journal('broker_error', { symbol, action: 'flatten', message: (err as Error).message });
-            if (err instanceof BrokerError) throw new HttpError(err.status === 404 ? 404 : err.status === 403 || err.status === 422 ? 422 : 502, err.status === 404 ? `no open ${symbol} position` : err.message);
-            throw err;
-          }
+          return flattenOne(symbol, clientTs);
         },
       },
       {
         method: 'POST',
         path: '/v1/positions/close-all',
         auth: true,
-        handler: async (req) => {
-          const { clientTs } = await readJson<{ clientTs?: string }>(req);
-          this.journal('flatten_all_request', { clientTs, profileId: this.active?.profile.id });
-          const results = await wrap(() => broker().closeAll());
-          this.journal('flatten_all_sent', { clientTs, results: results.map((r) => ({ symbol: r.symbol, status: r.status, orderId: r.order?.id, message: r.message })) });
-          return { status: 201, body: { results } };
-        },
+        handler: async (req) => flattenAll((await readJson<{ clientTs?: string }>(req)).clientTs),
       },
     ];
   }
 }
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
+const newClientOrderId = () => `tp-${Date.now().toString(36)}-${randomBytes(3).toString('hex')}`;

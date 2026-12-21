@@ -13,7 +13,24 @@
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px system-ui, -apple-system, Segoe UI, sans-serif; }
-  .app { display: grid; grid-template-rows: 44px auto auto 1fr; grid-template-columns: 230px 1fr 330px; grid-template-areas: "top top top" "banner banner banner" "msg msg msg" "watch main tape"; height: 100vh; }
+  .app { display: grid; grid-template-rows: 44px auto auto auto 1fr; grid-template-columns: 230px minmax(0, 1fr) 330px; grid-template-areas: "top top top" "banner banner banner" "recon recon recon" "msg msg msg" "watch main tape"; height: 100vh; }
+  #reconBanner { grid-area: recon; padding: 6px 14px; background: #3a0f12; color: #fecaca; border-bottom: 1px solid #7f1d1d; display: none; font-size: 12.5px; font-weight: 600; }
+  #reconBanner.show { display: block; }
+  #toasts { position: fixed; top: 52px; right: 344px; display: flex; flex-direction: column; gap: 6px; z-index: 20; max-width: 520px; }
+  .toast { padding: 8px 12px; border-radius: 7px; font-size: 12.5px; line-height: 1.4; box-shadow: 0 4px 14px rgba(0,0,0,.4); border: 1px solid; }
+  .toast.info { background: #0f2a1a; border-color: #166534; color: #bbf7d0; }
+  .toast.warn { background: #2b2108; border-color: #a16207; color: #fde68a; }
+  .toast.error { background: #3a0f12; border-color: #b91c1c; color: #fecaca; }
+  .pc { grid-column: 1 / -1; padding: 0 0 3px 14px; color: var(--muted); font-size: 11px; white-space: normal; border-bottom: none; }
+  .pc b { font-weight: 600; color: var(--text, #cbd5e1); margin-right: 6px; }
+  .pc .uf { color: #f59e0b; margin-left: 8px; }
+  .pc .rt { color: #f59e0b; cursor: help; }
+  .tag { font: 600 9.5px system-ui, sans-serif; padding: 1px 4px; border-radius: 3px; background: #1f2937; color: var(--muted); margin-left: 4px; text-transform: uppercase; }
+  .lotx { display: flex; gap: 4px; justify-content: flex-end; align-items: center; }
+  .lotx input { width: 46px; background: var(--bg); border: 1px solid var(--line); color: var(--text); padding: 2px 5px; border-radius: 5px; font: 11.5px var(--mono); }
+  .lotx .working { color: #fcd34d; font-size: 11px; white-space: nowrap; }
+  #recon { font: 600 11px system-ui, sans-serif; text-transform: none; letter-spacing: 0; cursor: help; }
+  #recon.ok { color: var(--up); } #recon.pending { color: #fcd34d; } #recon.bad { color: var(--down); }
   #banner { grid-area: banner; padding: 5px 14px; background: #2b2108; color: #fcd34d; border-bottom: 1px solid #4a3a10; display: none; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: help; }
   #banner .i { display: inline-block; margin-left: 6px; width: 15px; height: 15px; line-height: 15px; text-align: center; border-radius: 50%; border: 1px solid #a16207; font-size: 10px; font-weight: 700; }
   #banner.show { display: block; }
@@ -45,7 +62,7 @@
   .wl .x { color: var(--muted); visibility: hidden; text-align: center; } .wl .row:hover .x { visibility: visible; }
   .wl .x:hover { color: var(--down); }
   .empty { color: var(--muted); padding: 14px 10px; line-height: 1.5; }
-  main { grid-area: main; display: grid; grid-template-rows: auto 1fr; min-width: 0; min-height: 0; }
+  main { grid-area: main; display: grid; grid-template-rows: auto 1fr; grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; }
   .quote { display: flex; align-items: baseline; gap: 22px; padding: 12px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
   .quote .sym { font: 600 22px var(--mono); }
   .quote .last { font: 600 26px var(--mono); }
@@ -64,22 +81,30 @@
   .tape .t .sz { text-align: right; }
   .tape .t.big { font-weight: 700; background: #141d2c; }
   main { grid-template-rows: auto 1fr 210px; }
-  .bottom { display: grid; grid-template-columns: 1.1fr 1.3fr 1fr; border-top: 1px solid var(--line); min-height: 0; }
-  .bottom section { border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+  .bottom { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border-top: 1px solid var(--line); min-height: 0; }
+  .bottom section { border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; min-width: 0; }
   .bottom section:last-child { border-right: none; }
-  .bottom h3, .ticket h3 { margin: 0; padding: 8px 12px; font-size: 11px; color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--line); text-transform: uppercase; letter-spacing: .6px; display: flex; justify-content: space-between; }
+  .ordbox { border-bottom: 1px solid var(--line); display: flex; flex-direction: column; max-height: 150px; min-height: 0; }
+  .ordbox .grid { flex: 1; }
+  .bottom h3, .ticket h3, .ordbox h3 { margin: 0; padding: 8px 12px; font-size: 11px; color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--line); text-transform: uppercase; letter-spacing: .6px; display: flex; justify-content: space-between; }
   .grid { overflow: auto; flex: 1; font: 12px var(--mono); }
   .grid .r { display: grid; gap: 8px; padding: 4px 12px; border-bottom: 1px solid #131a25; align-items: center; }
   .grid .r.h { color: var(--muted); font-size: 11px; position: sticky; top: 0; background: var(--bg); }
-  .pos .r { grid-template-columns: .9fr .7fr .9fr .9fr 1fr 62px; }
+  .pos .r { grid-template-columns: minmax(0, 1fr) 5ch 4ch 6.5ch 9ch 100px; white-space: nowrap; gap: 6px; padding: 4px 8px; }
+  .trd .r { grid-template-columns: 8.5ch minmax(0, 1fr) 4ch 13.5ch 8.5ch; white-space: nowrap; gap: 6px; padding: 4px 8px; }
   .flat { background: transparent; border: 1px solid #3b4558; color: var(--text); border-radius: 5px; padding: 2px 6px; font: 600 11px system-ui, sans-serif; cursor: pointer; }
   .flat:hover { border-color: var(--warn); color: #fde68a; }
   .flat.all { padding: 1px 7px; font-size: 10.5px; text-transform: none; letter-spacing: 0; }
   #plTotal { text-transform: none; letter-spacing: 0; font: 600 12px var(--mono); }
   .go .close { grid-column: 1 / span 2; background: #374151; } .go .close:hover { background: #4b5563; }
-  .ord .r { grid-template-columns: .9fr .8fr .55fr .6fr 1.4fr .9fr 22px; white-space: nowrap; }
+  .ord .r { grid-template-columns: minmax(0, 1fr) 9ch 10ch 7.5ch 14px; white-space: nowrap; gap: 6px; padding: 4px 10px; }
   .fil .r { grid-template-columns: 1fr .8fr .6fr .6fr 1fr; }
   .grid .num { text-align: right; }
+  /* Cells shrink and clip instead of widening the column (narrow windows). */
+  .grid .r > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .pc { padding-left: 10px; }
+  @media (max-width: 1440px) { .app { grid-template-columns: 160px minmax(0, 1fr) 290px; } #toasts { right: 304px; } .bottom .grid { font-size: 11.5px; } }
+  @media (max-width: 1200px) { .app { grid-template-columns: 130px minmax(0, 1fr) 290px; } #toasts { right: 304px; } .bottom .grid { font-size: 11px; } }
   .grid .cx { color: var(--muted); cursor: pointer; text-align: center; } .grid .cx:hover { color: var(--down); }
   .grid .none { color: var(--muted); padding: 10px 12px; font-family: system-ui, sans-serif; }
   .ticket { border-bottom: 1px solid var(--line); padding-bottom: 10px; }
@@ -119,6 +144,7 @@
     <span id="clock" class="clock">--:--:-- ET</span>
   </header>
   <div id="banner"></div>
+  <div id="reconBanner"></div>
   <div id="msg"></div>
   <aside class="watch">
     <form id="add" autocomplete="off"><input id="addSym" type="text" placeholder="Add symbol, e.g. RGTI" maxlength="10" spellcheck="false"></form>
@@ -134,9 +160,8 @@
     </div>
     <div id="chart"><div class="note" id="chartNote">Add a symbol on the left to start.</div></div>
     <div class="bottom">
-      <section><h3>Positions <span><span id="plTotal"></span> <button id="flatAll" class="flat all" style="display:none" title="Close every position at market and cancel every open order">Flatten all</button></span></h3><div id="pos" class="grid pos"></div></section>
-      <section><h3>Open orders</h3><div id="ord" class="grid ord"></div></section>
-      <section><h3>Fills today</h3><div id="fil" class="grid fil"></div></section>
+      <section><h3>Lots <span><span id="recon"></span> <span id="plTotal"></span> <button id="flatAll" class="flat all" style="display:none" title="Cancel every working order and close every lot at market">Flatten all</button></span></h3><div id="pos" class="grid pos"></div></section>
+      <section><h3>Trades today</h3><div id="trd" class="grid trd"></div></section>
     </div>
   </main>
   <aside class="tape">
@@ -149,14 +174,17 @@
       <div class="line" id="lmtLine" style="display:none"><label>Limit</label><input id="lmt" type="number" min="0" step="0.01">
         <button class="chip" id="atBid">Bid</button><button class="chip" id="atMid">Mid</button><button class="chip" id="atAsk">Ask</button></div>
       <div class="line" id="extLine" style="display:none"><label></label><label style="width:auto"><input id="ext" type="checkbox"> extended hours</label></div>
+      <div class="line"><label></label><label style="width:auto" title="On: a day order that may fill in parts. Off: fill-or-kill (Full only). Applies to entries and lot exits."><input id="partial" type="checkbox" checked> allow partial fill</label></div>
       <div class="go"><button id="buy" class="buy" disabled>Buy</button><button id="sell" class="sell" disabled>Sell</button>
         <button id="closeSel" class="close" style="display:none"></button></div>
       <div class="result" id="result"></div>
     </div>
+    <section class="ordbox"><h3>Open orders</h3><div id="ord" class="grid ord"></div></section>
     <h3>Time &amp; sales <span id="tapeSym"></span></h3>
     <div id="tape" class="rows"></div>
   </aside>
 </div>
+<div id="toasts"></div>
 <div id="signin"><div>
   <b>Open the desk from your terminal</b><br>
   This page needs the master's token, which stays in your OS credential store. In the repository folder run:<br><br>
@@ -224,7 +252,7 @@ setInterval(tickClock, 1000); tickClock();
 function showMsg(text) { const m = $('msg'); m.textContent = text || ''; m.classList.toggle('show', !!text); }
 
 // ---------------------------------------------------------------- state
-const S = { watch: [], sel: null, snap: {}, last: {}, quote: {}, hi: {}, lo: {}, bars: [], cur: null, tape: [], pendingTape: [], broker: null, positions: [], orders: new Map(), fills: [], type: 'market', pnl: null };
+const S = { watch: [], sel: null, snap: {}, last: {}, quote: {}, hi: {}, lo: {}, bars: [], cur: null, tape: [], pendingTape: [], broker: null, lots: { lots: [], pairs: [], reconcile: { state: 'in-sync', symbols: [] } }, partialSet: false, orders: new Map(), fills: [], type: 'market' };
 
 // ---------------------------------------------------------------- chart
 let chart, candles, vol;
@@ -461,56 +489,77 @@ $('atMid').onclick = () => { const q = S.quote[S.sel]; if (q) setLmt(Math.round(
 $('qBid').style.cursor = $('qAsk').style.cursor = 'pointer';
 $('qBid').onclick = $('atBid').onclick; $('qAsk').onclick = $('atAsk').onclick;
 $('qty').oninput = renderTicket; $('lmt').oninput = renderTicket;
+// ---------------------------------------------------------------- lots (0.7.0): entries open lots; each exit closes its own lot
+const lotsOf = (sym) => S.lots.lots.filter((l) => l.symbol === sym && l.qty > 0);
+const dirOf = (sym) => lotsOf(sym)[0]?.side;
+const lotPl = (l) => { const px = lastPx(l.symbol); return px == null ? null : (l.side === 'long' ? px - l.entryPrice : l.entryPrice - px) * l.qty; };
 function renderTicket() {
   // Orders go over REST, so the ticket works whenever a profile is active, even while the update stream reconnects.
   const ok = !!(S.sel && S.broker && S.broker.profile);
   const qty = Number($('qty').value);
   const tag = S.type === 'market' ? 'MKT' : '@ ' + ($('lmt').value || '?');
-  $('buy').textContent = `Buy ${qty || ''} ${S.sel || ''} ${tag}`; $('sell').textContent = `Sell ${qty || ''} ${S.sel || ''} ${tag}`;
-  $('buy').disabled = $('sell').disabled = !ok;
-  const pos = S.positions.find((p) => p.symbol === S.sel);
-  $('closeSel').style.display = ok && pos ? 'block' : 'none';
-  if (pos) $('closeSel').textContent = `${pos.qty < 0 ? 'Cover' : 'Flatten'} ${Math.abs(pos.qty)} ${pos.symbol} MKT (${pos.qty < 0 ? 'buy' : 'sell'})`;
+  const dir = S.sel ? dirOf(S.sel) : undefined;
+  $('buy').textContent = dir === 'short' ? 'Buy: cover a lot below' : `Buy ${qty || ''} ${S.sel || ''} ${tag}`;
+  $('sell').textContent = dir === 'long' ? 'Sell: exit a lot below' : `Sell ${qty || ''} ${S.sel || ''} ${tag}`;
+  $('buy').disabled = !ok || dir === 'short';
+  $('sell').disabled = !ok || dir === 'long';
+  const ls = S.sel ? lotsOf(S.sel) : [];
+  // Shares the broker holds that are in no lot (held from before) can be flattened too.
+  const held = S.sel ? (S.lots.reconcile?.symbols || []).find((d) => d.symbol === S.sel && d.platform === 0 && d.broker !== 0) : undefined;
+  $('closeSel').style.display = ok && (ls.length || held) ? 'block' : 'none';
+  if (ls.length) $('closeSel').textContent = `Flatten ${S.sel}: ${ls.length} lot${ls.length === 1 ? '' : 's'}, ${ls.reduce((a, l) => a + l.qty, 0)} sh MKT`;
+  else if (held) $('closeSel').textContent = `Flatten ${S.sel}: broker holds ${Math.abs(held.broker)} sh, MKT`;
 }
 function result(text, cls) { $('result').textContent = text; $('result').className = 'result ' + (cls || ''); }
+const live = () => S.broker?.profile?.account === 'live';
+const afterSend = () => { if (S.broker?.state !== 'live') { setTimeout(loadTrading, 1200); setTimeout(loadTrading, 4000); } };
 async function send(side) {
   const clientTs = new Date().toISOString();
-  const body = { symbol: S.sel, side, qty: Number($('qty').value), type: S.type, clientTs };
+  const body = { symbol: S.sel, side, qty: Number($('qty').value), type: S.type, clientTs, intent: 'entry', allowPartialFill: $('partial').checked };
   if (S.type === 'limit') { body.limitPrice = Number($('lmt').value); body.extendedHours = $('ext').checked; body.timeInForce = 'day'; }
-  if (S.broker?.profile?.account === 'live' && !confirm(`LIVE ACCOUNT: ${side} ${body.qty} ${S.sel} ${S.type === 'limit' ? '@ ' + body.limitPrice : 'at market'}?`)) return;
+  if (live() && !confirm(`LIVE ACCOUNT: ${side} ${body.qty} ${S.sel} ${S.type === 'limit' ? '@ ' + body.limitPrice : 'at market'}?`)) return;
   result('sending…');
   const t0 = performance.now();
   try {
     const r = await eng('/v1/orders', { method: 'POST', body: JSON.stringify(body) });
-    result(`${side === 'buy' ? 'Buy' : 'Sell'} ${body.qty} ${S.sel} ${r.order.status === 'accepted' ? 'accepted' : 'accepted (' + r.order.status + ')'} in ${Math.round(performance.now() - t0)} ms`, 'ok');
-    S.orders.set(r.order.id, r.order); renderOrders();
-    if (S.broker?.state !== 'live') { setTimeout(loadTrading, 1200); setTimeout(loadTrading, 4000); } // no update stream: poll instead
+    result(`${side === 'buy' ? 'Buy' : 'Sell'} ${body.qty} ${S.sel} ${r.order.status === 'accepted' ? 'accepted' : 'accepted (' + r.order.status + ')'} in ${Math.round(performance.now() - t0)} ms${body.allowPartialFill ? '' : ' (Full only)'}`, 'ok');
+    S.orders.set(r.order.id, r.order); renderOrders(); afterSend();
   } catch (e) { result(e.message, 'err'); }
 }
 $('buy').onclick = () => send('buy'); $('sell').onclick = () => send('sell');
-// Flatten (0.6.1): the order engine closes the whole position at market (sell a long, buy to cover a short).
-async function flatten(symbol) {
-  const pos = S.positions.find((p) => p.symbol === symbol);
-  const word = pos && pos.qty < 0 ? 'Cover' : 'Flatten';
-  if (S.broker?.profile?.account === 'live' && !confirm(`LIVE ACCOUNT: ${word} ${pos ? Math.abs(pos.qty) : ''} ${symbol} at market?`)) return;
-  result(`${word.toLowerCase()} ${symbol}: sending…`);
+/** Close one lot, its whole quantity, at market or at a limit. No other lot is touched. */
+async function exitLot(lot, limitPrice) {
+  const word = lot.side === 'long' ? 'Sell' : 'Cover';
+  const body = { symbol: lot.symbol, side: lot.side === 'long' ? 'sell' : 'buy', qty: lot.qty, type: limitPrice ? 'limit' : 'market', intent: 'exit', lotId: lot.id, allowPartialFill: $('partial').checked, clientTs: new Date().toISOString() };
+  if (limitPrice) { body.limitPrice = limitPrice; body.timeInForce = 'day'; }
+  if (live() && !confirm(`LIVE ACCOUNT: ${word} lot ${lot.qty} ${lot.symbol} ${limitPrice ? '@ ' + limitPrice : 'at market'}?`)) return;
+  result(`${word} lot ${lot.qty} ${lot.symbol}: sending…`);
   const t0 = performance.now();
   try {
-    const r = await eng('/v1/positions/close', { method: 'POST', body: JSON.stringify({ symbol, clientTs: new Date().toISOString() }) });
-    result(`${word} ${symbol}: ${r.order.side} ${r.order.qty} at market accepted in ${Math.round(performance.now() - t0)} ms`, 'ok');
-    S.orders.set(r.order.id, r.order); renderOrders();
-    if (S.broker?.state !== 'live') { setTimeout(loadTrading, 1200); setTimeout(loadTrading, 4000); }
+    const r = await eng('/v1/orders', { method: 'POST', body: JSON.stringify(body) });
+    result(`${word} lot ${lot.qty} ${lot.symbol} ${limitPrice ? '@ ' + fmt(limitPrice) : 'MKT'} accepted in ${Math.round(performance.now() - t0)} ms`, 'ok');
+    S.orders.set(r.order.id, r.order); renderOrders(); afterSend();
+  } catch (e) { result(e.message, 'err'); }
+}
+async function flatten(symbol) {
+  const ls = lotsOf(symbol);
+  if (live() && !confirm(`LIVE ACCOUNT: flatten ${symbol} (${ls.length} lots) at market?`)) return;
+  result(`flatten ${symbol}: sending…`);
+  try {
+    const r = await eng('/v1/lots/flatten', { method: 'POST', body: JSON.stringify({ symbol, clientTs: new Date().toISOString() }) });
+    result(`Flatten ${symbol}: ${r.order.side} ${r.order.qty} at market accepted`, 'ok');
+    S.orders.set(r.order.id, r.order); renderOrders(); afterSend();
   } catch (e) { result(e.message, 'err'); }
 }
 async function flattenAll() {
-  const n = S.positions.length;
-  if (!confirm(`${S.broker?.profile?.account === 'live' ? 'LIVE ACCOUNT: ' : ''}Close all ${n} position${n === 1 ? '' : 's'} at market and cancel every open order?`)) return;
+  const n = S.lots.lots.filter((l) => l.qty > 0).length;
+  if (!confirm(`${live() ? 'LIVE ACCOUNT: ' : ''}Cancel every working order and close all ${n} lot${n === 1 ? '' : 's'} at market?`)) return;
   result('flatten all: sending…');
   try {
-    const r = await eng('/v1/positions/close-all', { method: 'POST', body: JSON.stringify({ clientTs: new Date().toISOString() }) });
+    const r = await eng('/v1/lots/flatten-all', { method: 'POST', body: JSON.stringify({ clientTs: new Date().toISOString() }) });
     const bad = r.results.filter((x) => x.status >= 300);
     result(bad.length ? 'flatten all: ' + bad.map((x) => `${x.symbol}: ${x.message || x.status}`).join('; ') : `flatten all: ${r.results.length} closing order${r.results.length === 1 ? '' : 's'} sent`, bad.length ? 'err' : 'ok');
-    if (S.broker?.state !== 'live') { setTimeout(loadTrading, 1200); setTimeout(loadTrading, 4000); }
+    afterSend();
   } catch (e) { result(e.message, 'err'); }
 }
 $('closeSel').onclick = () => S.sel && flatten(S.sel);
@@ -537,71 +586,130 @@ function renderBroker() {
   if (b.state !== 'live') st.style.color = b.profile ? '#fcd34d' : '#fca5a5';
   el.appendChild(st); renderTicket();
 }
-function renderPositions() {
+// Every execution as the broker reported it (0.7.1): one line per side under a lot or a trade.
+function pieces(label, fills, unfilled, unfilledNote) {
+  const d = document.createElement('div'); d.className = 'pc';
+  const b = document.createElement('b'); b.textContent = label; d.appendChild(b);
+  (fills || []).forEach((f, i) => {
+    const s = document.createElement('span');
+    s.textContent = `${i ? ' · ' : ''}${f.qty} @ ${fmt(f.price)} ${tsEt(f.ts)}`;
+    if (f.fromTotals) { s.className = 'rt'; s.textContent += '*'; s.title = "The update stream missed this piece; recovered from the order's own totals (filled quantity and average price)"; }
+    d.appendChild(s);
+  });
+  if (unfilled) { const u = document.createElement('span'); u.className = 'uf'; u.textContent = `unfilled ${unfilled}${unfilledNote || ''}`; d.appendChild(u); }
+  return d;
+}
+const srcTag = (src) => src === 'platform' ? '' : `<span class="tag" title="${src === 'external' ? 'filled by another program on this account' : src === 'flatten' ? 'closed by Flatten' : 'from fills before lots existed, or taken in from the broker'}">${src === 'external' ? 'ext' : src === 'flatten' ? 'flat' : 'imp'}</span>`;
+function renderLots() {
   const box = $('pos'); box.textContent = '';
-  const head = document.createElement('div'); head.className = 'r h'; head.innerHTML = '<span>Symbol</span><span class="num">Qty</span><span class="num">Avg</span><span class="num">Last</span><span class="num">P/L</span><span></span>'; box.appendChild(head);
-  $('flatAll').style.display = S.positions.length ? 'inline-block' : 'none';
+  const head = document.createElement('div'); head.className = 'r h'; head.innerHTML = '<span>Symbol</span><span>Side</span><span class="num">Qty</span><span class="num">Entry</span><span class="num">P/L</span><span class="num">Exit this lot</span>'; box.appendChild(head);
+  const open = S.lots.lots.filter((l) => l.qty > 0);
+  $('flatAll').style.display = open.length ? 'inline-block' : 'none';
   renderTicket();
-  if (!S.positions.length) { const n = document.createElement('div'); n.className = 'none'; n.textContent = 'No open positions.'; box.appendChild(n); renderDayPnl(0); return; }
+  if (!open.length) { const n = document.createElement('div'); n.className = 'none'; n.textContent = 'No open lots.'; box.appendChild(n); renderDayPnl(0); return; }
   let total = 0;
-  for (const p of S.positions) {
-    const last = lastPx(p.symbol) ?? p.currentPrice; const upl = last != null ? (last - p.avgEntryPrice) * p.qty : p.unrealizedPl;
-    total += upl || 0;
-    const r = document.createElement('div'); r.className = 'r'; r.style.cursor = 'pointer'; r.onclick = () => S.watch.includes(p.symbol) ? select(p.symbol) : watch(p.symbol);
-    r.innerHTML = '<span></span><span class="num"></span><span class="num"></span><span class="num"></span><span class="num"></span><span class="num"><button class="flat"></button></span>';
-    const fb = r.children[5].firstChild; fb.textContent = p.qty < 0 ? 'Cover' : 'Flatten';
-    fb.title = `${p.qty < 0 ? 'Buy' : 'Sell'} ${Math.abs(p.qty)} ${p.symbol} at market`;
-    fb.onclick = (e) => { e.stopPropagation(); flatten(p.symbol); };
-    r.children[0].textContent = p.symbol; r.children[1].textContent = p.qty; r.children[2].textContent = fmt(p.avgEntryPrice); r.children[3].textContent = fmt(last);
-    r.children[4].textContent = pl(upl); r.children[4].className = 'num ' + (upl >= 0 ? 'up' : 'down');
+  for (const l of open) {
+    const upl = lotPl(l); total += upl || 0;
+    const r = document.createElement('div'); r.className = 'r';
+    r.innerHTML = '<span></span><span></span><span class="num"></span><span class="num"></span><span class="num"></span><span class="lotx"></span>';
+    r.children[0].innerHTML = '<span></span>' + srcTag(l.source); r.children[0].firstChild.textContent = l.symbol;
+    r.children[0].style.cursor = 'pointer'; r.children[0].onclick = () => S.watch.includes(l.symbol) ? select(l.symbol) : watch(l.symbol);
+    r.children[1].textContent = l.side === 'long' ? 'long' : 'short'; r.children[1].className = l.side === 'long' ? 'up' : 'down';
+    r.children[2].textContent = l.qty; r.children[3].textContent = fmt(l.entryPrice);
+    r.children[4].textContent = upl == null ? '' : pl(upl); r.children[4].className = 'num ' + (upl >= 0 ? 'up' : 'down');
+    r.children[4].title = `Last ${fmt(lastPx(l.symbol))}`;
+    r.title = `Opened ${tsEt(l.openedAt)}${l.entryQty !== l.qty ? ` · ${l.entryQty} filled, ${l.qty} open` : ''}`;
+    const x = r.children[5];
+    if (l.exitWorking) {
+      const ord = [...S.orders.values()].find((o) => o.clientOrderId === l.exitWorking.clientOrderId);
+      x.innerHTML = '<span class="working"></span><span class="cx" title="Cancel this exit">×</span>';
+      x.firstChild.textContent = `exit ${l.exitWorking.type === 'limit' ? 'LMT ' + fmt(l.exitWorking.limitPrice) : 'MKT'} working`;
+      x.lastChild.onclick = () => ord ? cancelOrder(ord.id) : result('that exit is not in the open orders yet; try again in a moment', 'err');
+    } else {
+      const word = l.side === 'long' ? 'Sell' : 'Cover';
+      x.innerHTML = `<input type="number" step="0.01" placeholder="px" title="Type a price and press Enter for a limit exit"><button class="flat"></button>`;
+      x.lastChild.textContent = word; x.lastChild.title = `${word} this lot (${l.qty}) at market`;
+      x.lastChild.onclick = () => exitLot(l);
+      x.firstChild.onkeydown = (e) => { if (e.key === 'Enter') { const v = Number(e.target.value); if (v > 0) exitLot(l, v); } };
+    }
     box.appendChild(r);
+    if ((l.fills && l.fills.length) || l.unfilled) box.appendChild(pieces('in', l.fills, l.unfilled));
   }
   renderDayPnl(total);
 }
-// Day P/L (0.6.2): realized from the order engine (FIFO over today's fills) plus open P/L at live prices.
+// Day P/L (0.7.0): closed pairs plus open lots at live prices.
 function renderDayPnl(openLive) {
   const el = $('plTotal');
-  if (!S.pnl && !S.positions.length) { el.textContent = ''; return; }
-  const realized = S.pnl ? S.pnl.realized : 0;
+  const pairs = S.lots.pairs || [];
+  if (!pairs.length && !S.lots.lots.some((l) => l.qty > 0)) { el.textContent = ''; return; }
+  const realized = pairs.reduce((a, p) => a + p.pl, 0);
   const day = realized + (openLive || 0);
   el.textContent = 'Day ' + pl(day);
   el.className = day >= 0 ? 'up' : 'down';
   el.style.cursor = 'help';
-  const rows = (S.pnl?.perSymbol || []).map((x) => `${x.symbol}: realized ${pl(x.realized)} on ${x.closed} shares closed (${x.traded} traded)${x.openQty ? `, open ${x.openQty}` : ''}`);
-  el.title = [`Day ${pl(day)} = realized ${pl(realized)} + open ${pl(openLive || 0)}`, ...rows, ...(S.pnl?.notes || [])].join('\n');
+  const bySym = {};
+  for (const p of pairs) { const o = (bySym[p.symbol] ??= { pl: 0, qty: 0, n: 0 }); o.pl += p.pl; o.qty += p.qty; o.n++; }
+  const rows = Object.entries(bySym).map(([s, o]) => `${s}: realized ${pl(o.pl)} on ${o.qty} shares in ${o.n} pair${o.n === 1 ? '' : 's'}`);
+  el.title = [`Day ${pl(day)} = realized ${pl(realized)} + open ${pl(openLive || 0)}`, ...rows].join('\n');
 }
 let posQueued = false;
-function schedulePosRender() { if (!posQueued && S.positions.length) { posQueued = true; setTimeout(() => { posQueued = false; renderPositions(); }, 300); } }
+function schedulePosRender() { if (!posQueued && S.lots.lots.some((l) => l.qty > 0)) { posQueued = true; setTimeout(() => { posQueued = false; renderLots(); }, 300); } }
 const OPEN = new Set(['new', 'accepted', 'pending_new', 'partially_filled', 'held', 'pending_replace', 'accepted_for_bidding']);
 function renderOrders() {
   const box = $('ord'); box.textContent = '';
-  const head = document.createElement('div'); head.className = 'r h'; head.innerHTML = '<span>Time</span><span>Symbol</span><span>Side</span><span class="num">Qty</span><span>Type</span><span>Status</span><span></span>'; box.appendChild(head);
+  const head = document.createElement('div'); head.className = 'r h'; head.innerHTML = '<span>Symbol</span><span>Order</span><span>Type</span><span>Status</span><span></span>'; box.appendChild(head);
   const open = [...S.orders.values()].filter((o) => OPEN.has(o.status)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   if (!open.length) { const n = document.createElement('div'); n.className = 'none'; n.textContent = 'No open orders.'; box.appendChild(n); }
   for (const o of open) {
     const r = document.createElement('div'); r.className = 'r';
-    r.innerHTML = '<span></span><span></span><span></span><span class="num"></span><span></span><span></span><span class="cx" title="Cancel">×</span>';
-    r.children[0].textContent = tsEt(o.createdAt); r.children[1].textContent = o.symbol; r.children[2].textContent = o.side; r.children[2].className = o.side === 'buy' ? 'up' : 'down';
-    r.children[3].textContent = o.filledQty ? `${o.filledQty}/${o.qty}` : o.qty; r.children[4].textContent = o.type === 'limit' ? 'LMT ' + fmt(o.limitPrice) : 'MKT';
-    r.children[5].textContent = o.status; r.children[6].onclick = () => cancelOrder(o.id);
+    r.innerHTML = '<span></span><span></span><span></span><span></span><span class="cx" title="Cancel">×</span>';
+    r.title = `Sent ${tsEt(o.createdAt)}`;
+    r.children[0].textContent = o.symbol;
+    r.children[1].textContent = `${o.side} ${o.filledQty ? `${o.filledQty}/${o.qty}` : o.qty}`; r.children[1].className = o.side === 'buy' ? 'up' : 'down';
+    r.children[2].textContent = (o.type === 'limit' ? 'LMT ' + fmt(o.limitPrice) : 'MKT') + (o.timeInForce === 'fok' ? ' FOK' : '');
+    r.children[3].textContent = o.status.replace('partially_filled', 'partial'); r.children[4].onclick = () => cancelOrder(o.id);
     box.appendChild(r);
   }
+  renderLots();
   drawOverlays();
 }
-function renderFills() {
-  const box = $('fil'); box.textContent = '';
-  const head = document.createElement('div'); head.className = 'r h'; head.innerHTML = '<span>Time</span><span>Symbol</span><span>Side</span><span class="num">Qty</span><span class="num">Price</span>'; box.appendChild(head);
-  if (!S.fills.length) { const n = document.createElement('div'); n.className = 'none'; n.textContent = 'No fills yet today.'; box.appendChild(n); }
-  for (const f of [...S.fills].sort((a, b) => b.ts.localeCompare(a.ts))) {
+function renderTrades() {
+  const box = $('trd'); box.textContent = '';
+  const head = document.createElement('div'); head.className = 'r h'; head.innerHTML = '<span>Closed</span><span>Symbol</span><span class="num">Qty</span><span class="num">Entry → Exit</span><span class="num">P/L</span>'; box.appendChild(head);
+  const pairs = [...(S.lots.pairs || [])].sort((a, b) => b.closedAt.localeCompare(a.closedAt));
+  if (!pairs.length) { const n = document.createElement('div'); n.className = 'none'; n.textContent = 'No closed trades yet today.'; box.appendChild(n); }
+  for (const p of pairs) {
     const r = document.createElement('div'); r.className = 'r';
-    r.innerHTML = '<span></span><span></span><span></span><span class="num"></span><span class="num"></span>';
-    r.children[0].textContent = tsEt(f.ts); r.children[1].textContent = f.symbol; r.children[2].textContent = f.side; r.children[2].className = f.side === 'buy' ? 'up' : 'down';
-    r.children[3].textContent = f.qty; r.children[4].textContent = fmt(f.price);
+    r.innerHTML = '<span></span><span></span><span class="num"></span><span class="num"></span><span class="num"></span>';
+    r.children[0].textContent = tsEt(p.closedAt);
+    r.children[1].innerHTML = '<span></span> <span></span>' + srcTag(p.source); r.children[1].firstChild.textContent = p.symbol;
+    r.children[1].children[1].textContent = p.side; r.children[1].children[1].className = p.side === 'long' ? 'up' : 'down';
+    r.children[2].textContent = p.qty; r.children[3].textContent = `${fmt(p.entryPrice)} → ${fmt(p.exitPrice)}`;
+    r.children[4].textContent = pl(p.pl); r.children[4].className = 'num ' + (p.pl >= 0 ? 'up' : 'down');
+    r.title = `Opened ${tsEt(p.openedAt)}, closed ${tsEt(p.closedAt)}`;
     box.appendChild(r);
+    if (p.entryFills && p.entryFills.length) box.appendChild(pieces('in', p.entryFills));
+    if ((p.exitFills && p.exitFills.length) || p.unfilled) box.appendChild(pieces('out', p.exitFills, p.unfilled, ' (still open in the lot)'));
   }
-  drawOverlays();
 }
-// Fills as markers, the position's average and resting limit orders as lines on the chart.
+// Reconciliation with the broker (0.7.0): an indicator always, a banner while a discrepancy is open.
+function renderRecon() {
+  const rc = S.lots.reconcile || { state: 'in-sync', symbols: [] };
+  const el = $('recon');
+  el.className = rc.state === 'in-sync' ? 'ok' : rc.state === 'pending' ? 'pending' : 'bad';
+  el.textContent = rc.state === 'in-sync' ? '✓ in sync' : rc.state === 'pending' ? '… orders working' : '⚠ discrepancy';
+  el.title = rc.state === 'in-sync' ? `Lots match the broker (checked ${rc.checkedAt ? tsEt(rc.checkedAt) : '—'})` : rc.message || '';
+  const b = $('reconBanner');
+  b.classList.toggle('show', rc.state === 'discrepancy');
+  if (rc.state === 'discrepancy') b.textContent = `⚠ ${rc.message || 'Broker and lots disagree'}${rc.since ? ' (since ' + tsEt(rc.since) + ')' : ''}`;
+}
+function toast(level, text) {
+  const t = document.createElement('div'); t.className = 'toast ' + level; t.textContent = text;
+  $('toasts').prepend(t);
+  while ($('toasts').children.length > 4) $('toasts').lastChild.remove();
+  setTimeout(() => t.remove(), level === 'error' ? 15000 : 8000);
+}
+// Fills as markers, each open lot's entry and resting limit orders as lines on the chart.
 let lines = [];
 function drawOverlays() {
   if (!candles || !S.sel) return;
@@ -611,22 +719,27 @@ function drawOverlays() {
     candles.setMarkers(marks);
     for (const l of lines) candles.removePriceLine(l);
     lines = [];
-    const pos = S.positions.find((p) => p.symbol === S.sel);
-    if (pos) lines.push(candles.createPriceLine({ price: pos.avgEntryPrice, color: '#60a5fa', lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: `avg ${pos.qty}` }));
+    for (const l of lotsOf(S.sel)) lines.push(candles.createPriceLine({ price: l.entryPrice, color: '#60a5fa', lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: `${l.side === 'long' ? 'L' : 'S'} ${l.qty}` }));
     for (const o of S.orders.values()) if (o.symbol === S.sel && OPEN.has(o.status) && o.limitPrice != null)
       lines.push(candles.createPriceLine({ price: o.limitPrice, color: o.side === 'buy' ? '#22c55e' : '#ef4444', lineWidth: 1, lineStyle: 1, axisLabelVisible: true, title: `${o.side} ${o.qty}` }));
   } catch (err) { console.error(err); }
 }
 
+function applyLots(v) {
+  S.lots = v;
+  if (!S.partialSet && typeof v.allowPartialFillDefault === 'boolean') { $('partial').checked = v.allowPartialFillDefault; S.partialSet = true; }
+  renderLots(); renderTrades(); renderRecon(); drawOverlays();
+}
+$('partial').onchange = () => { S.partialSet = true; };
 async function loadTrading() {
   if (!ENGINE) return renderBroker();
   try {
     S.broker = await eng('/v1/broker'); renderBroker();
     if (S.broker.state === 'idle' && !S.broker.profile) return;
-    const [p, o, d] = await Promise.all([eng('/v1/positions'), eng('/v1/orders?status=all'), eng('/v1/pnl').catch(() => null)]);
-    S.positions = p.positions; S.orders = new Map(o.orders.map((x) => [x.id, x])); S.pnl = d;
+    const [lv, o] = await Promise.all([eng('/v1/lots'), eng('/v1/orders?status=all')]);
+    applyLots(lv); S.orders = new Map(o.orders.map((x) => [x.id, x]));
     S.fills = o.orders.filter((x) => x.filledQty > 0 && x.filledAt).map((x) => ({ orderId: x.id, symbol: x.symbol, side: x.side, qty: x.filledQty, price: x.filledAvgPrice, ts: x.filledAt }));
-    renderPositions(); renderOrders(); renderFills();
+    renderOrders(); renderTrades();
   } catch (e) { S.broker = { state: 'error', message: e.message }; renderBroker(); }
 }
 let oSeq = null, oBoot = null, oBackoff = 500;
@@ -646,16 +759,16 @@ function connectOrders() {
     const d = m.data;
     if (d.type === 'broker') { S.broker = { ...(S.broker || {}), state: d.state, message: d.message }; if (d.state === 'live') loadTrading(); else renderBroker(); }
     else if (d.type === 'account') { S.broker = { ...(S.broker || {}), account: d.account }; renderBroker(); }
-    else if (d.type === 'positions') { S.positions = d.positions; renderPositions(); drawOverlays(); }
-    else if (d.type === 'pnl') { S.pnl = d.pnl; renderPositions(); }
+    else if (d.type === 'lots') applyLots(d.view);
+    else if (d.type === 'notice') toast(d.level, d.text);
     else if (d.type === 'order') { S.orders.set(d.order.id, d.order); renderOrders(); if (d.event === 'rejected') result(`${d.order.symbol} order rejected by the broker`, 'err'); }
-    else if (d.type === 'fill') { S.fills.push(d); renderFills(); result(`Filled ${d.side} ${d.qty} ${d.symbol} @ ${fmt(d.price)}`, 'ok'); }
+    else if (d.type === 'fill') { S.fills.push(d); drawOverlays(); result(`Filled ${d.side} ${d.qty} ${d.symbol} @ ${fmt(d.price)}`, 'ok'); }
   };
 }
 
 if (TOKEN) {
   initChart();
-  renderBroker(); renderPositions(); renderOrders(); renderFills();
+  renderBroker(); renderLots(); renderOrders(); renderTrades(); renderRecon();
   connectOrders();
   api('/v1/instance').then((i) => { $('mode').textContent = i.mode.toUpperCase(); $('mode').className = 'badge mode-' + i.mode; document.title = 'Desk · ' + i.mode.toUpperCase(); }).catch(() => {});
   refresh().then(connect); pollRecorder();

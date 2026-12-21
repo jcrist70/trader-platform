@@ -37,6 +37,23 @@
     "clientTs": {
       "description": "When the person clicked, from the client clock (RFC 3339). Journaled with the order.",
       "type": "string"
+    },
+    "intent": {
+      "description": "entry opens a lot; exit closes the lot named by lotId, its whole quantity.",
+      "default": "entry",
+      "type": "string",
+      "enum": [
+        "entry",
+        "exit"
+      ]
+    },
+    "lotId": {
+      "description": "The lot to close (intent exit).",
+      "type": "string"
+    },
+    "allowPartialFill": {
+      "description": "true: a day order that may fill in parts; false: fill-or-kill. Defaults to config/trading.json.",
+      "type": "boolean"
     }
   },
   "required": [
@@ -45,7 +62,8 @@
     "qty",
     "type",
     "timeInForce",
-    "extendedHours"
+    "extendedHours",
+    "intent"
   ],
   "additionalProperties": false,
   "$defs": {
