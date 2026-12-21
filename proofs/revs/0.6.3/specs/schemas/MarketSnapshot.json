@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "id": "MarketSnapshot",
+  "type": "object",
+  "properties": {
+    "symbol": {
+      "type": "string"
+    },
+    "lastTrade": {
+      "type": "object",
+      "properties": {
+        "price": {
+          "type": "number"
+        },
+        "size": {
+          "type": "number"
+        },
+        "ts": {
+          "description": "Exchange timestamp (RFC 3339, nanoseconds kept as given).",
+          "type": "string"
+        },
+        "exchange": {
+          "type": "string"
+        },
+        "conditions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "price",
+        "size",
+        "ts"
+      ],
+      "additionalProperties": false
+    },
+    "quote": {
+      "type": "object",
+      "properties": {
+        "bid": {
+          "type": "number"
+        },
+        "bidSize": {
+          "type": "number"
+        },
+        "ask": {
+          "type": "number"
+        },
+        "askSize": {
+          "type": "number"
+        },
+        "ts": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "bid",
+        "bidSize",
+        "ask",
+        "askSize",
+        "ts"
+      ],
+      "additionalProperties": false
+    },
+    "prevClose": {
+      "type": "number"
+    },
+    "dayOpen": {
+      "type": "number"
+    },
+    "dayHigh": {
+      "type": "number"
+    },
+    "dayLow": {
+      "type": "number"
+    },
+    "dayVolume": {
+      "type": "number"
+    }
+  },
+  "required": [
+    "symbol"
+  ],
+  "additionalProperties": false
+}

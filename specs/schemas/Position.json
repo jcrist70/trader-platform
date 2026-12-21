@@ -21,6 +21,10 @@
     },
     "currentPrice": {
       "type": "number"
+    },
+    "lastdayPrice": {
+      "description": "Previous close, for a position carried into today.",
+      "type": "number"
     }
   },
   "required": [

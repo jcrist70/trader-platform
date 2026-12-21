@@ -19,6 +19,7 @@
   #banner.show { display: block; }
   #banner b { color: #fde68a; }
   .pill.iex { border-color: #4a3a10; color: #fcd34d; }
+  .rec-on .dot { background: var(--down); animation: blink 1.4s infinite; } @keyframes blink { 50% { opacity: .25; } }
   header { grid-area: top; display: flex; align-items: center; gap: 14px; padding: 0 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
   header .brand { font-weight: 600; letter-spacing: .2px; }
   .badge { padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 600; }
@@ -70,7 +71,12 @@
   .grid { overflow: auto; flex: 1; font: 12px var(--mono); }
   .grid .r { display: grid; gap: 8px; padding: 4px 12px; border-bottom: 1px solid #131a25; align-items: center; }
   .grid .r.h { color: var(--muted); font-size: 11px; position: sticky; top: 0; background: var(--bg); }
-  .pos .r { grid-template-columns: 1fr .8fr 1fr 1fr 1.1fr; }
+  .pos .r { grid-template-columns: .9fr .7fr .9fr .9fr 1fr 62px; }
+  .flat { background: transparent; border: 1px solid #3b4558; color: var(--text); border-radius: 5px; padding: 2px 6px; font: 600 11px system-ui, sans-serif; cursor: pointer; }
+  .flat:hover { border-color: var(--warn); color: #fde68a; }
+  .flat.all { padding: 1px 7px; font-size: 10.5px; text-transform: none; letter-spacing: 0; }
+  #plTotal { text-transform: none; letter-spacing: 0; font: 600 12px var(--mono); }
+  .go .close { grid-column: 1 / span 2; background: #374151; } .go .close:hover { background: #4b5563; }
   .ord .r { grid-template-columns: .9fr .8fr .55fr .6fr 1.4fr .9fr 22px; white-space: nowrap; }
   .fil .r { grid-template-columns: 1fr .8fr .6fr .6fr 1fr; }
   .grid .num { text-align: right; }
@@ -107,6 +113,7 @@
     <span id="mode" class="badge">…</span>
     <span id="state" class="pill st-idle"><span class="dot"></span><span id="stateText">connecting to master</span></span>
     <span id="feed" class="pill" title="Market-data feed">feed …</span>
+    <span id="rec" class="pill" title="Session recorder">REC …</span>
     <span class="spacer"></span>
     <span id="session" class="pill">…</span>
     <span id="clock" class="clock">--:--:-- ET</span>
@@ -127,7 +134,7 @@
     </div>
     <div id="chart"><div class="note" id="chartNote">Add a symbol on the left to start.</div></div>
     <div class="bottom">
-      <section><h3>Positions <span id="plTotal"></span></h3><div id="pos" class="grid pos"></div></section>
+      <section><h3>Positions <span><span id="plTotal"></span> <button id="flatAll" class="flat all" style="display:none" title="Close every position at market and cancel every open order">Flatten all</button></span></h3><div id="pos" class="grid pos"></div></section>
       <section><h3>Open orders</h3><div id="ord" class="grid ord"></div></section>
       <section><h3>Fills today</h3><div id="fil" class="grid fil"></div></section>
     </div>
@@ -142,7 +149,8 @@
       <div class="line" id="lmtLine" style="display:none"><label>Limit</label><input id="lmt" type="number" min="0" step="0.01">
         <button class="chip" id="atBid">Bid</button><button class="chip" id="atMid">Mid</button><button class="chip" id="atAsk">Ask</button></div>
       <div class="line" id="extLine" style="display:none"><label></label><label style="width:auto"><input id="ext" type="checkbox"> extended hours</label></div>
-      <div class="go"><button id="buy" class="buy" disabled>Buy</button><button id="sell" class="sell" disabled>Sell</button></div>
+      <div class="go"><button id="buy" class="buy" disabled>Buy</button><button id="sell" class="sell" disabled>Sell</button>
+        <button id="closeSel" class="close" style="display:none"></button></div>
       <div class="result" id="result"></div>
     </div>
     <h3>Time &amp; sales <span id="tapeSym"></span></h3>
@@ -216,7 +224,7 @@ setInterval(tickClock, 1000); tickClock();
 function showMsg(text) { const m = $('msg'); m.textContent = text || ''; m.classList.toggle('show', !!text); }
 
 // ---------------------------------------------------------------- state
-const S = { watch: [], sel: null, snap: {}, last: {}, quote: {}, hi: {}, lo: {}, bars: [], cur: null, tape: [], pendingTape: [], broker: null, positions: [], orders: new Map(), fills: [], type: 'market' };
+const S = { watch: [], sel: null, snap: {}, last: {}, quote: {}, hi: {}, lo: {}, bars: [], cur: null, tape: [], pendingTape: [], broker: null, positions: [], orders: new Map(), fills: [], type: 'market', pnl: null };
 
 // ---------------------------------------------------------------- chart
 let chart, candles, vol;
@@ -413,6 +421,20 @@ function connect() {
 let watchQueued = false;
 function scheduleWatchRender() { if (!watchQueued) { watchQueued = true; setTimeout(() => { watchQueued = false; renderWatch(); }, 250); } }
 
+// Session recorder (0.6.0): how much of today is on tape.
+async function pollRecorder() {
+  try {
+    const r = await api('/v1/recorder');
+    const el = $('rec');
+    const words = { recording: 'REC ' + r.events.toLocaleString('en-US'), standby: 'REC standby', idle: 'REC idle', off: 'REC off' };
+    el.className = 'pill' + (r.state === 'recording' ? ' rec-on' : '');
+    el.innerHTML = '<span class="dot"></span><span></span>'; el.lastChild.textContent = words[r.state] || r.state;
+    const per = Object.entries(r.symbols).map(([s, c]) => `${s}: ${c.trades} trades, ${c.quotes} quotes, ${c.bars} bars`).join('\n');
+    el.title = `Session recorder: ${r.state}${r.message ? ' (' + r.message + ')' : ''}\n${r.day} · ${r.feed.toUpperCase()} · ${(r.bytes / 1e6).toFixed(1)} MB\n${per}\n\nStore: ${r.store}`;
+  } catch { /* the master is restarting */ }
+}
+setInterval(() => TOKEN && pollRecorder(), 3000);
+
 async function refresh() {
   try {
     const r = await api('/v1/market');
@@ -446,6 +468,9 @@ function renderTicket() {
   const tag = S.type === 'market' ? 'MKT' : '@ ' + ($('lmt').value || '?');
   $('buy').textContent = `Buy ${qty || ''} ${S.sel || ''} ${tag}`; $('sell').textContent = `Sell ${qty || ''} ${S.sel || ''} ${tag}`;
   $('buy').disabled = $('sell').disabled = !ok;
+  const pos = S.positions.find((p) => p.symbol === S.sel);
+  $('closeSel').style.display = ok && pos ? 'block' : 'none';
+  if (pos) $('closeSel').textContent = `${pos.qty < 0 ? 'Cover' : 'Flatten'} ${Math.abs(pos.qty)} ${pos.symbol} MKT (${pos.qty < 0 ? 'buy' : 'sell'})`;
 }
 function result(text, cls) { $('result').textContent = text; $('result').className = 'result ' + (cls || ''); }
 async function send(side) {
@@ -463,6 +488,34 @@ async function send(side) {
   } catch (e) { result(e.message, 'err'); }
 }
 $('buy').onclick = () => send('buy'); $('sell').onclick = () => send('sell');
+// Flatten (0.6.1): the order engine closes the whole position at market (sell a long, buy to cover a short).
+async function flatten(symbol) {
+  const pos = S.positions.find((p) => p.symbol === symbol);
+  const word = pos && pos.qty < 0 ? 'Cover' : 'Flatten';
+  if (S.broker?.profile?.account === 'live' && !confirm(`LIVE ACCOUNT: ${word} ${pos ? Math.abs(pos.qty) : ''} ${symbol} at market?`)) return;
+  result(`${word.toLowerCase()} ${symbol}: sending…`);
+  const t0 = performance.now();
+  try {
+    const r = await eng('/v1/positions/close', { method: 'POST', body: JSON.stringify({ symbol, clientTs: new Date().toISOString() }) });
+    result(`${word} ${symbol}: ${r.order.side} ${r.order.qty} at market accepted in ${Math.round(performance.now() - t0)} ms`, 'ok');
+    S.orders.set(r.order.id, r.order); renderOrders();
+    if (S.broker?.state !== 'live') { setTimeout(loadTrading, 1200); setTimeout(loadTrading, 4000); }
+  } catch (e) { result(e.message, 'err'); }
+}
+async function flattenAll() {
+  const n = S.positions.length;
+  if (!confirm(`${S.broker?.profile?.account === 'live' ? 'LIVE ACCOUNT: ' : ''}Close all ${n} position${n === 1 ? '' : 's'} at market and cancel every open order?`)) return;
+  result('flatten all: sending…');
+  try {
+    const r = await eng('/v1/positions/close-all', { method: 'POST', body: JSON.stringify({ clientTs: new Date().toISOString() }) });
+    const bad = r.results.filter((x) => x.status >= 300);
+    result(bad.length ? 'flatten all: ' + bad.map((x) => `${x.symbol}: ${x.message || x.status}`).join('; ') : `flatten all: ${r.results.length} closing order${r.results.length === 1 ? '' : 's'} sent`, bad.length ? 'err' : 'ok');
+    if (S.broker?.state !== 'live') { setTimeout(loadTrading, 1200); setTimeout(loadTrading, 4000); }
+  } catch (e) { result(e.message, 'err'); }
+}
+$('closeSel').onclick = () => S.sel && flatten(S.sel);
+$('flatAll').onclick = flattenAll;
+
 async function cancelOrder(id) {
   try { await eng('/v1/orders/cancel', { method: 'POST', body: JSON.stringify({ id }) }); result('cancel sent'); if (S.broker?.state !== 'live') setTimeout(loadTrading, 1200); }
   catch (e) { result(e.message, 'err'); }
@@ -486,19 +539,36 @@ function renderBroker() {
 }
 function renderPositions() {
   const box = $('pos'); box.textContent = '';
-  const head = document.createElement('div'); head.className = 'r h'; head.innerHTML = '<span>Symbol</span><span class="num">Qty</span><span class="num">Avg</span><span class="num">Last</span><span class="num">P/L</span>'; box.appendChild(head);
-  if (!S.positions.length) { const n = document.createElement('div'); n.className = 'none'; n.textContent = 'No open positions.'; box.appendChild(n); $('plTotal').textContent = ''; return; }
+  const head = document.createElement('div'); head.className = 'r h'; head.innerHTML = '<span>Symbol</span><span class="num">Qty</span><span class="num">Avg</span><span class="num">Last</span><span class="num">P/L</span><span></span>'; box.appendChild(head);
+  $('flatAll').style.display = S.positions.length ? 'inline-block' : 'none';
+  renderTicket();
+  if (!S.positions.length) { const n = document.createElement('div'); n.className = 'none'; n.textContent = 'No open positions.'; box.appendChild(n); renderDayPnl(0); return; }
   let total = 0;
   for (const p of S.positions) {
     const last = lastPx(p.symbol) ?? p.currentPrice; const upl = last != null ? (last - p.avgEntryPrice) * p.qty : p.unrealizedPl;
     total += upl || 0;
     const r = document.createElement('div'); r.className = 'r'; r.style.cursor = 'pointer'; r.onclick = () => S.watch.includes(p.symbol) ? select(p.symbol) : watch(p.symbol);
-    r.innerHTML = '<span></span><span class="num"></span><span class="num"></span><span class="num"></span><span class="num"></span>';
+    r.innerHTML = '<span></span><span class="num"></span><span class="num"></span><span class="num"></span><span class="num"></span><span class="num"><button class="flat"></button></span>';
+    const fb = r.children[5].firstChild; fb.textContent = p.qty < 0 ? 'Cover' : 'Flatten';
+    fb.title = `${p.qty < 0 ? 'Buy' : 'Sell'} ${Math.abs(p.qty)} ${p.symbol} at market`;
+    fb.onclick = (e) => { e.stopPropagation(); flatten(p.symbol); };
     r.children[0].textContent = p.symbol; r.children[1].textContent = p.qty; r.children[2].textContent = fmt(p.avgEntryPrice); r.children[3].textContent = fmt(last);
     r.children[4].textContent = pl(upl); r.children[4].className = 'num ' + (upl >= 0 ? 'up' : 'down');
     box.appendChild(r);
   }
-  $('plTotal').textContent = pl(total); $('plTotal').className = total >= 0 ? 'up' : 'down';
+  renderDayPnl(total);
+}
+// Day P/L (0.6.2): realized from the order engine (FIFO over today's fills) plus open P/L at live prices.
+function renderDayPnl(openLive) {
+  const el = $('plTotal');
+  if (!S.pnl && !S.positions.length) { el.textContent = ''; return; }
+  const realized = S.pnl ? S.pnl.realized : 0;
+  const day = realized + (openLive || 0);
+  el.textContent = 'Day ' + pl(day);
+  el.className = day >= 0 ? 'up' : 'down';
+  el.style.cursor = 'help';
+  const rows = (S.pnl?.perSymbol || []).map((x) => `${x.symbol}: realized ${pl(x.realized)} on ${x.closed} shares closed (${x.traded} traded)${x.openQty ? `, open ${x.openQty}` : ''}`);
+  el.title = [`Day ${pl(day)} = realized ${pl(realized)} + open ${pl(openLive || 0)}`, ...rows, ...(S.pnl?.notes || [])].join('\n');
 }
 let posQueued = false;
 function schedulePosRender() { if (!posQueued && S.positions.length) { posQueued = true; setTimeout(() => { posQueued = false; renderPositions(); }, 300); } }
@@ -553,8 +623,8 @@ async function loadTrading() {
   try {
     S.broker = await eng('/v1/broker'); renderBroker();
     if (S.broker.state === 'idle' && !S.broker.profile) return;
-    const [p, o] = await Promise.all([eng('/v1/positions'), eng('/v1/orders?status=all')]);
-    S.positions = p.positions; S.orders = new Map(o.orders.map((x) => [x.id, x]));
+    const [p, o, d] = await Promise.all([eng('/v1/positions'), eng('/v1/orders?status=all'), eng('/v1/pnl').catch(() => null)]);
+    S.positions = p.positions; S.orders = new Map(o.orders.map((x) => [x.id, x])); S.pnl = d;
     S.fills = o.orders.filter((x) => x.filledQty > 0 && x.filledAt).map((x) => ({ orderId: x.id, symbol: x.symbol, side: x.side, qty: x.filledQty, price: x.filledAvgPrice, ts: x.filledAt }));
     renderPositions(); renderOrders(); renderFills();
   } catch (e) { S.broker = { state: 'error', message: e.message }; renderBroker(); }
@@ -577,6 +647,7 @@ function connectOrders() {
     if (d.type === 'broker') { S.broker = { ...(S.broker || {}), state: d.state, message: d.message }; if (d.state === 'live') loadTrading(); else renderBroker(); }
     else if (d.type === 'account') { S.broker = { ...(S.broker || {}), account: d.account }; renderBroker(); }
     else if (d.type === 'positions') { S.positions = d.positions; renderPositions(); drawOverlays(); }
+    else if (d.type === 'pnl') { S.pnl = d.pnl; renderPositions(); }
     else if (d.type === 'order') { S.orders.set(d.order.id, d.order); renderOrders(); if (d.event === 'rejected') result(`${d.order.symbol} order rejected by the broker`, 'err'); }
     else if (d.type === 'fill') { S.fills.push(d); renderFills(); result(`Filled ${d.side} ${d.qty} ${d.symbol} @ ${fmt(d.price)}`, 'ok'); }
   };
@@ -587,7 +658,7 @@ if (TOKEN) {
   renderBroker(); renderPositions(); renderOrders(); renderFills();
   connectOrders();
   api('/v1/instance').then((i) => { $('mode').textContent = i.mode.toUpperCase(); $('mode').className = 'badge mode-' + i.mode; document.title = 'Desk · ' + i.mode.toUpperCase(); }).catch(() => {});
-  refresh().then(connect);
+  refresh().then(connect); pollRecorder();
 }
 </script>
 </body>

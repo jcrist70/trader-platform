@@ -7,7 +7,7 @@
 import { z } from 'zod/v4';
 
 /** Version of the contract set. Bumped when any schema changes shape. */
-export const CONTRACTS_VERSION = '0.4.1';
+export const CONTRACTS_VERSION = '0.4.3';
 
 // ---------------------------------------------------------------- identity
 
@@ -272,6 +272,7 @@ export const Position = z
     marketValue: z.number().optional(),
     unrealizedPl: z.number().optional(),
     currentPrice: z.number().optional(),
+    lastdayPrice: z.number().optional().describe("Previous close, for a position carried into today."),
   })
   .meta({ id: 'Position' });
 export type Position = z.infer<typeof Position>;
@@ -290,12 +291,25 @@ export const Account = z
   .meta({ id: 'Account' });
 export type Account = z.infer<typeof Account>;
 
+export const DayPnl = z
+  .object({
+    day: z.string().describe('New York trading date.'),
+    realized: z.number().describe("From today's fills, first in, first out per symbol."),
+    unrealized: z.number().describe('Open positions at the broker’s last price.'),
+    total: z.number(),
+    perSymbol: z.array(z.object({ symbol: z.string(), realized: z.number(), unrealized: z.number(), closed: z.number().describe('Shares closed today: the quantity the realized P/L is on.'), traded: z.number().describe('Shares filled today, both sides.'), openQty: z.number() })),
+    notes: z.array(z.string()).optional(),
+  })
+  .meta({ id: 'DayPnl' });
+export type DayPnl = z.infer<typeof DayPnl>;
+
 export const OrdersEvent = z
   .discriminatedUnion('type', [
     z.object({ type: z.literal('order'), event: z.string().describe('Broker event: new, fill, partial_fill, canceled, rejected, …'), order: Order, ts: z.string() }),
     z.object({ type: z.literal('fill'), orderId: z.string(), symbol: z.string(), side: OrderSide, qty: z.number(), price: z.number(), ts: z.string(), positionQty: z.number().optional() }),
     z.object({ type: z.literal('positions'), positions: z.array(Position) }),
     z.object({ type: z.literal('account'), account: Account }),
+    z.object({ type: z.literal('pnl'), pnl: DayPnl }),
     z.object({ type: z.literal('broker'), state: z.enum(['idle', 'connecting', 'live', 'error']), message: z.string().optional(), profileId: z.string().optional() }),
   ])
   .meta({ id: 'OrdersEvent', description: "Payload of the order engine's `orders` channel." });
@@ -379,6 +393,7 @@ export const SCHEMAS = {
   Position,
   Account,
   OrdersEvent,
+  DayPnl,
 } as const;
 
 export { z };

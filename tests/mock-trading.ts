@@ -97,6 +97,30 @@ export async function startMockTrading(): Promise<MockTrading> {
       }, 20);
       return reply(200, o);
     }
+    const placeMarket = (symbol: string, side: 'buy' | 'sell', qty: number): Json => {
+      const now = new Date().toISOString();
+      const o: Json = { id: randomUUID(), client_order_id: randomUUID(), created_at: now, submitted_at: now, symbol, qty: String(qty), filled_qty: '0', filled_avg_price: null, order_type: 'market', type: 'market', side, time_in_force: 'day', limit_price: null, extended_hours: false, status: 'accepted' };
+      orders.set(String(o.id), o);
+      setTimeout(() => {
+        const pos = positions.get(symbol) ?? { qty: 0, avg: 10.5 };
+        pos.qty += side === 'sell' ? -qty : qty;
+        if (pos.qty === 0) positions.delete(symbol);
+        else positions.set(symbol, pos);
+        Object.assign(o, { status: 'filled', filled_qty: String(qty), filled_avg_price: '10.5', filled_at: new Date().toISOString() });
+        push('fill', { ...o }, { price: '10.5', qty: String(qty), position_qty: String(pos.qty) });
+      }, 30);
+      return o;
+    };
+    const closeOne = url.pathname.match(/^\/v2\/positions\/([A-Z.]+)$/);
+    if (req.method === 'DELETE' && closeOne) {
+      const pos = positions.get(closeOne[1]!);
+      if (!pos) return reply(404, { code: 40410000, message: 'position not found' });
+      return reply(200, placeMarket(closeOne[1]!, pos.qty > 0 ? 'sell' : 'buy', Math.abs(pos.qty)));
+    }
+    if (req.method === 'DELETE' && url.pathname === '/v2/positions') {
+      if (url.searchParams.get('cancel_orders') === 'true') for (const o of orders.values()) if (!['filled', 'canceled'].includes(String(o.status))) { o.status = 'canceled'; push('canceled', { ...o }); }
+      return reply(207, [...positions].map(([symbol, p]) => ({ symbol, status: 200, body: placeMarket(symbol, p.qty > 0 ? 'sell' : 'buy', Math.abs(p.qty)) })));
+    }
     const cancel = url.pathname.match(/^\/v2\/orders\/(.+)$/);
     if (req.method === 'DELETE' && cancel) {
       const o = orders.get(cancel[1]!);

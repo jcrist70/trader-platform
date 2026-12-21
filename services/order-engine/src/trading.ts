@@ -8,9 +8,10 @@
 import { randomBytes } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { type Account, type BrokerProfile, type Order, OrderRequest, type OrdersEvent, type Position } from '@tp/contracts';
+import { type Account, type BrokerProfile, type DayPnl, type Order, OrderRequest, type OrdersEvent, type Position } from '@tp/contracts';
 import { HttpError, queryOf, readJson, type Route, type ServiceContext } from '@tp/service-kit';
 import { AlpacaTrading, BrokerError, type BrokerKeys, normOrder, type TradeUpdate, TradeUpdatesStream, tradingStreamUrl } from './broker/alpaca.ts';
+import { computeDayPnl } from './pnl.ts';
 import { guardProfiles, loadProfiles } from './profiles.ts';
 
 interface Risk {
@@ -168,9 +169,10 @@ export class Trading {
     const a = this.active;
     if (!a) return;
     try {
-      const [positions, account] = await Promise.all([a.broker.getPositions(), a.broker.getAccount()]);
+      const [positions, account, orders] = await Promise.all([a.broker.getPositions(), a.broker.getAccount(), a.broker.getOrders('all', etMidnightIso())]);
       this.publish({ type: 'positions', positions });
       this.publish({ type: 'account', account });
+      this.publish({ type: 'pnl', pnl: computeDayPnl(etDate(), orders, positions) });
     } catch (err) {
       this.ctx.log('broker_refresh_error', { message: (err as Error).message });
     }
@@ -253,6 +255,16 @@ export class Trading {
           };
         },
       },
+      {
+        method: 'GET',
+        path: '/v1/pnl',
+        auth: true,
+        handler: async () => {
+          const b = broker();
+          const [orders, positions] = await wrap(() => Promise.all([b.getOrders('all', etMidnightIso()), b.getPositions()]));
+          return { status: 200, body: computeDayPnl(etDate(), orders, positions) satisfies DayPnl };
+        },
+      },
       { method: 'GET', path: '/v1/positions', auth: true, handler: async () => ({ status: 200, body: { positions: await wrap<Position[]>(() => broker().getPositions()) } }) },
       {
         method: 'GET',
@@ -312,6 +324,39 @@ export class Trading {
           this.journal('cancel_request', { orderId: id });
           await wrap(() => broker().cancelOrder(id));
           return { status: 202, body: { id } };
+        },
+      },
+      // Flatten (0.6.1): closing reduces risk, so it is not limited by the risk gate, only journaled.
+      {
+        method: 'POST',
+        path: '/v1/positions/close',
+        auth: true,
+        handler: async (req) => {
+          const { symbol, clientTs } = await readJson<{ symbol?: string; clientTs?: string }>(req);
+          if (!symbol || !/^[A-Z][A-Z0-9.-]{0,9}$/.test(symbol)) throw new HttpError(400, 'symbol is required');
+          const b = broker();
+          this.journal('flatten_request', { symbol, clientTs, profileId: this.active?.profile.id });
+          try {
+            const order = await b.closePosition(symbol);
+            this.journal('flatten_sent', { symbol, clientTs, orderId: order.id, side: order.side, qty: order.qty, ackTs: new Date().toISOString() });
+            return { status: 201, body: { order } };
+          } catch (err) {
+            this.journal('broker_error', { symbol, action: 'flatten', message: (err as Error).message });
+            if (err instanceof BrokerError) throw new HttpError(err.status === 404 ? 404 : err.status === 403 || err.status === 422 ? 422 : 502, err.status === 404 ? `no open ${symbol} position` : err.message);
+            throw err;
+          }
+        },
+      },
+      {
+        method: 'POST',
+        path: '/v1/positions/close-all',
+        auth: true,
+        handler: async (req) => {
+          const { clientTs } = await readJson<{ clientTs?: string }>(req);
+          this.journal('flatten_all_request', { clientTs, profileId: this.active?.profile.id });
+          const results = await wrap(() => broker().closeAll());
+          this.journal('flatten_all_sent', { clientTs, results: results.map((r) => ({ symbol: r.symbol, status: r.status, orderId: r.order?.id, message: r.message })) });
+          return { status: 201, body: { results } };
         },
       },
     ];

@@ -135,6 +135,49 @@ describe('paper trading', () => {
     assert.ok(journal(engine).some((x) => x.kind === 'broker_error'));
   });
 
+  test('flatten closes a long, cover closes a short, flatten all closes everything and cancels open orders', async () => {
+    const a = engineApi(engine);
+    const positions = async () => ((await a.get('/v1/positions')).body.positions as { symbol: string; qty: number }[]).map((p) => [p.symbol, p.qty]);
+    const settle = async (want: unknown[]) => {
+      const end = Date.now() + 3000;
+      let got: unknown[] = [];
+      while (Date.now() < end) {
+        got = await positions();
+        if (JSON.stringify(got) === JSON.stringify(want)) return;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      assert.deepEqual(got, want);
+    };
+    await settle([['RGTI', 100]]); // from the market buy above
+    const r = await a.post('/v1/positions/close', { symbol: 'RGTI', clientTs: new Date().toISOString() });
+    assert.equal(r.status, 201);
+    assert.deepEqual([(r.body.order as { side: string }).side, (r.body.order as { qty: number }).qty], ['sell', 100]);
+    await settle([]);
+    assert.equal((await a.post('/v1/positions/close', { symbol: 'RGTI' })).status, 404, 'nothing to close');
+
+    assert.equal((await a.post('/v1/orders', { symbol: 'IONQ', side: 'sell', qty: 50, type: 'market' })).status, 201);
+    await settle([['IONQ', -50]]);
+    const cover = await a.post('/v1/positions/close', { symbol: 'IONQ' });
+    assert.deepEqual([(cover.body.order as { side: string }).side, (cover.body.order as { qty: number }).qty], ['buy', 50], 'a short is covered with a buy');
+    await settle([]);
+
+    await a.post('/v1/orders', { symbol: 'RGTI', side: 'buy', qty: 20, type: 'market' });
+    await a.post('/v1/orders', { symbol: 'IONQ', side: 'sell', qty: 10, type: 'market' });
+    const resting = await a.post('/v1/orders', { symbol: 'RGTI', side: 'buy', qty: 5, type: 'limit', limitPrice: 9 });
+    await settle([['RGTI', 20], ['IONQ', -10]]);
+    const all = await a.post('/v1/positions/close-all', {});
+    assert.equal(all.status, 201);
+    await settle([]);
+    const restingId = (resting.body.order as { id: string }).id;
+    await waitFor(() => (journal(engine).some((x) => x.orderId === restingId && x.event === 'canceled') ? true : undefined));
+    const kinds = journal(engine).map((x) => x.kind);
+    for (const k of ['flatten_request', 'flatten_sent', 'flatten_all_request', 'flatten_all_sent']) assert.ok(kinds.includes(k), k);
+    const pnl = await a.get('/v1/pnl');
+    assert.equal(pnl.status, 200);
+    assert.equal(pnl.body.total, 0, 'the simulator fills everything at 10.50, so the day nets to zero');
+    assert.ok((pnl.body.perSymbol as { symbol: string }[]).some((x) => x.symbol === 'IONQ'));
+  });
+
   test('browsers: only this instance’s master page may call the order engine', async () => {
     const pre = (origin: string) => fetch(`${engine.base}/v1/orders`, { method: 'OPTIONS', headers: { origin, 'access-control-request-method': 'POST' } });
     const good = await pre(`http://127.0.0.1:${master.port}`);

@@ -48,14 +48,37 @@ export function openApi(service: ServiceName, version: string): JsonObject {
     '/v1/instance': { get: { summary: 'Where this instance lives', responses: { 200: okJson('InstanceInfo', 'Instance'), 401: unauthorized } } },
     '/openapi.json': { get: { summary: 'This document', security: [], responses: { 200: { description: 'OpenAPI 3.1' } } } },
   };
+  const json = (description: string) => ({ description, content: { 'application/json': {} } });
+  const body = (name: keyof typeof SCHEMAS | undefined, example: Record<string, unknown>) => ({
+    required: true,
+    content: { 'application/json': { ...(name ? { schema: ref(name) } : { schema: { type: 'object' } }), example } },
+  });
+  const err = { 400: json('Bad input'), 401: unauthorized, 409: json('Not possible in this state (no key, no profile)'), 422: json('Refused by the rules and risk gate or the broker'), 502: json('Alpaca error') };
   const own: JsonObject =
     service === 'master'
       ? {
           '/': { get: { summary: 'Status page (web URL)', security: [], responses: { 200: { description: 'HTML', content: { 'text/html': {} } } } } },
+          '/desk': { get: { summary: 'The desk (web URL); signed in through pnpm desk', security: [], responses: { 200: { description: 'HTML', content: { 'text/html': {} } } } } },
           '/v1/services': { get: { summary: 'Health of every service in this instance', responses: { 200: okJson('ServicesView', 'Services'), 401: unauthorized } } },
+          '/v1/market': { get: { summary: 'Market hub status, watch list, and latest trade and quote per symbol', responses: { 200: json('{ status: MarketStatus, latest }'), 401: unauthorized } } },
+          '/v1/market/watch': { post: { summary: 'Add or remove a watch-list symbol', requestBody: body(undefined, { symbol: 'RGTI', watch: true }), responses: { 200: okJson('MarketStatus', 'New status'), ...err } } },
+          '/v1/market/bars': { get: { summary: "Today's 1-minute bars from 04:00 ET", parameters: [{ name: 'symbol', in: 'query', required: true, schema: { type: 'string' } }, { name: 'date', in: 'query', schema: { type: 'string', format: 'date' } }], responses: { 200: okJson('MarketBars', 'Bars'), ...err } } },
+          '/v1/market/snapshot': { get: { summary: 'Latest trade, quote, and day figures', parameters: [{ name: 'symbol', in: 'query', required: true, schema: { type: 'string' } }], responses: { 200: okJson('MarketSnapshot', 'Snapshot'), ...err } } },
+          '/v1/recorder': { get: { summary: 'Session recorder state and counts', responses: { 200: json('Recorder status'), 401: unauthorized } } },
+          '/v1/tapes': { get: { summary: 'What the market-data store holds', responses: { 200: json('Tapes per feed, day, and symbol'), 401: unauthorized } } },
         }
       : {
           '/v1/status': { get: { summary: 'Broker profiles and whether this instance accepts them', responses: { 200: okJson('OrderEngineStatus', 'Status'), 401: unauthorized } } },
+          '/v1/broker': { get: { summary: 'Active profile, update-stream state, account, and risk limits', responses: { 200: json('Broker state'), 401: unauthorized } } },
+          '/v1/positions': { get: { summary: 'Open positions', responses: { 200: json('{ positions: Position[] }'), ...err } } },
+          '/v1/pnl': { get: { summary: "Today's P/L: realized from fills (FIFO per symbol) and unrealized", responses: { 200: okJson('DayPnl', 'Day P/L'), ...err } } },
+          '/v1/orders': {
+            get: { summary: "Today's orders", parameters: [{ name: 'status', in: 'query', schema: { type: 'string', enum: ['open', 'all'] } }], responses: { 200: json('{ orders: Order[] }'), ...err } },
+            post: { summary: 'Send an order through the rules and risk gate', requestBody: body('OrderRequest', { symbol: 'RGTI', side: 'buy', qty: 100, type: 'limit', limitPrice: 12.85, clientTs: '2026-12-21T18:40:00.000Z' }), responses: { 201: json('{ order: Order }'), ...err } },
+          },
+          '/v1/orders/cancel': { post: { summary: 'Cancel an order', requestBody: body(undefined, { id: '<order id>' }), responses: { 202: json('Cancel sent'), ...err } } },
+          '/v1/positions/close': { post: { summary: 'Flatten or cover one position at market', requestBody: body(undefined, { symbol: 'RGTI' }), responses: { 201: json('{ order: Order }'), 404: json('No such position'), ...err } } },
+          '/v1/positions/close-all': { post: { summary: 'Close every position at market and cancel every open order', requestBody: body(undefined, {}), responses: { 201: json('{ results }'), ...err } } },
         };
   return {
     openapi: '3.1.0',

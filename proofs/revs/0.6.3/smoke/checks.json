@@ -1,0 +1,275 @@
+{
+  "ok": true,
+  "version": "0.6.3",
+  "credentialStore": "macOS Keychain",
+  "checks": [
+    {
+      "name": "pnpm secrets imports keys into macOS Keychain",
+      "ok": true,
+      "detail": 0
+    },
+    {
+      "name": "prod master is healthy and reports version 0.6.3",
+      "ok": true,
+      "detail": {
+        "version": "0.6.3",
+        "mode": "prod"
+      }
+    },
+    {
+      "name": "prod master keeps its credentials in macOS Keychain",
+      "ok": true,
+      "detail": {
+        "backend": "os",
+        "store": "macOS Keychain",
+        "namespace": "trader-platform.prod.f05c77e0"
+      }
+    },
+    {
+      "name": "prod master wrote no credential file",
+      "ok": true
+    },
+    {
+      "name": "prod master sees both of its services running",
+      "ok": true,
+      "detail": [
+        {
+          "service": "master",
+          "running": true,
+          "health": {
+            "ok": true,
+            "service": "master",
+            "mode": "prod",
+            "version": "0.6.3",
+            "contracts": "0.4.3",
+            "bootId": "0797e512-2c5f-4597-ade7-603985a6dc49",
+            "startedAt": "2026-12-21T18:56:43.270Z",
+            "uptimeMs": 615,
+            "pid": 86260
+          }
+        },
+        {
+          "service": "order-engine",
+          "running": true,
+          "health": {
+            "ok": true,
+            "service": "order-engine",
+            "mode": "prod",
+            "version": "0.6.3",
+            "contracts": "0.4.3",
+            "bootId": "0a4c5e3b-7603-42d9-8c53-ba5c3ce44afa",
+            "startedAt": "2026-12-21T18:56:43.416Z",
+            "uptimeMs": 468,
+            "pid": 86266
+          }
+        }
+      ]
+    },
+    {
+      "name": "prod status page names both services",
+      "ok": true
+    },
+    {
+      "name": "prod order-engine is healthy and reports version 0.6.3",
+      "ok": true,
+      "detail": {
+        "version": "0.6.3",
+        "mode": "prod"
+      }
+    },
+    {
+      "name": "prod order-engine keeps its credentials in macOS Keychain",
+      "ok": true,
+      "detail": {
+        "backend": "os",
+        "store": "macOS Keychain",
+        "namespace": "trader-platform.prod.f05c77e0"
+      }
+    },
+    {
+      "name": "prod order-engine wrote no credential file",
+      "ok": true
+    },
+    {
+      "name": "prod order engine accepts the live profile",
+      "ok": true,
+      "detail": {
+        "id": "live-1",
+        "account": "live",
+        "accepted": true,
+        "keys": "missing"
+      }
+    },
+    {
+      "name": "dev master is healthy and reports version 0.6.3",
+      "ok": true,
+      "detail": {
+        "version": "0.6.3",
+        "mode": "dev"
+      }
+    },
+    {
+      "name": "dev master keeps its credentials in macOS Keychain",
+      "ok": true,
+      "detail": {
+        "backend": "os",
+        "store": "macOS Keychain",
+        "namespace": "trader-platform.dev.8f8b0098"
+      }
+    },
+    {
+      "name": "dev master wrote no credential file",
+      "ok": true
+    },
+    {
+      "name": "dev master sees both of its services running",
+      "ok": true,
+      "detail": [
+        {
+          "service": "master",
+          "running": true,
+          "health": {
+            "ok": true,
+            "service": "master",
+            "mode": "dev",
+            "version": "0.6.3",
+            "contracts": "0.4.3",
+            "bootId": "b1595b0a-7954-4b0f-be15-d4dc509756b4",
+            "startedAt": "2026-12-21T18:56:43.576Z",
+            "uptimeMs": 332,
+            "pid": 86268
+          }
+        },
+        {
+          "service": "order-engine",
+          "running": true,
+          "health": {
+            "ok": true,
+            "service": "order-engine",
+            "mode": "dev",
+            "version": "0.6.3",
+            "contracts": "0.4.3",
+            "bootId": "73e47405-431e-4c02-ba4a-6b64b89b5148",
+            "startedAt": "2026-12-21T18:56:43.723Z",
+            "uptimeMs": 185,
+            "pid": 86276
+          }
+        }
+      ]
+    },
+    {
+      "name": "dev status page names both services",
+      "ok": true
+    },
+    {
+      "name": "dev order-engine is healthy and reports version 0.6.3",
+      "ok": true,
+      "detail": {
+        "version": "0.6.3",
+        "mode": "dev"
+      }
+    },
+    {
+      "name": "dev order-engine keeps its credentials in macOS Keychain",
+      "ok": true,
+      "detail": {
+        "backend": "os",
+        "store": "macOS Keychain",
+        "namespace": "trader-platform.dev.8f8b0098"
+      }
+    },
+    {
+      "name": "dev order-engine wrote no credential file",
+      "ok": true
+    },
+    {
+      "name": "dev order engine refuses the live profile",
+      "ok": true,
+      "detail": {
+        "id": "live-1",
+        "account": "live",
+        "accepted": false,
+        "reason": "live accounts are not allowed in dev",
+        "keys": "missing"
+      }
+    },
+    {
+      "name": "dev order engine sees the imported keys for paper-1 and none for live-1",
+      "ok": true,
+      "detail": {
+        "paper-1": "present",
+        "live-1": "missing"
+      }
+    },
+    {
+      "name": "four services on four ports",
+      "ok": true,
+      "detail": {
+        "prod.master": 54467,
+        "prod.order-engine": 54468,
+        "dev.master": 54469,
+        "dev.order-engine": 54470
+      }
+    },
+    {
+      "name": "a DEV token cannot open PROD",
+      "ok": true,
+      "detail": 401
+    },
+    {
+      "name": "no token, no /v1",
+      "ok": true,
+      "detail": 401
+    },
+    {
+      "name": "heartbeats arrive in sequence before the restart",
+      "ok": true,
+      "detail": [
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "name": "the subscriber is told about the new boot",
+      "ok": true,
+      "detail": {
+        "kind": "reset",
+        "channel": "health",
+        "bootId": "0cbdd685-045b-4904-a145-a84ccfa1c740",
+        "reason": "new-boot",
+        "firstSeq": 0,
+        "source": {
+          "service": "master",
+          "mode": "dev"
+        }
+      }
+    },
+    {
+      "name": "heartbeats continue in sequence from the new boot without the caller doing anything",
+      "ok": true,
+      "detail": [
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "name": "PROD kept running while DEV restarted",
+      "ok": true,
+      "detail": "0797e512-2c5f-4597-ade7-603985a6dc49"
+    },
+    {
+      "name": "no artifact contains a token or a key",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "the smoke run left nothing in macOS Keychain",
+      "ok": true,
+      "detail": []
+    }
+  ]
+}

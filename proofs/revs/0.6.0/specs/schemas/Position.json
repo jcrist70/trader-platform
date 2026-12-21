@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "id": "Position",
+  "type": "object",
+  "properties": {
+    "symbol": {
+      "type": "string"
+    },
+    "qty": {
+      "description": "Negative for a short position.",
+      "type": "number"
+    },
+    "avgEntryPrice": {
+      "type": "number"
+    },
+    "marketValue": {
+      "type": "number"
+    },
+    "unrealizedPl": {
+      "type": "number"
+    },
+    "currentPrice": {
+      "type": "number"
+    }
+  },
+  "required": [
+    "symbol",
+    "qty",
+    "avgEntryPrice"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "id": "DayPnl",
+  "type": "object",
+  "properties": {
+    "day": {
+      "description": "New York trading date.",
+      "type": "string"
+    },
+    "realized": {
+      "description": "From today's fills, first in, first out per symbol.",
+      "type": "number"
+    },
+    "unrealized": {
+      "description": "Open positions at the broker’s last price.",
+      "type": "number"
+    },
+    "total": {
+      "type": "number"
+    },
+    "perSymbol": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "symbol": {
+            "type": "string"
+          },
+          "realized": {
+            "type": "number"
+          },
+          "unrealized": {
+            "type": "number"
+          },
+          "shares": {
+            "description": "Shares filled today.",
+            "type": "number"
+          },
+          "openQty": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "symbol",
+          "realized",
+          "unrealized",
+          "shares",
+          "openQty"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "day",
+    "realized",
+    "unrealized",
+    "total",
+    "perSymbol"
+  ],
+  "additionalProperties": false
+}

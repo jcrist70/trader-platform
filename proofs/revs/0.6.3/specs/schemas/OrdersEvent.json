@@ -1,0 +1,394 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "id": "OrdersEvent",
+  "description": "Payload of the order engine's `orders` channel.",
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "order"
+        },
+        "event": {
+          "description": "Broker event: new, fill, partial_fill, canceled, rejected, …",
+          "type": "string"
+        },
+        "order": {
+          "$ref": "#/$defs/Order"
+        },
+        "ts": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "event",
+        "order",
+        "ts"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "fill"
+        },
+        "orderId": {
+          "type": "string"
+        },
+        "symbol": {
+          "type": "string"
+        },
+        "side": {
+          "$ref": "#/$defs/OrderSide"
+        },
+        "qty": {
+          "type": "number"
+        },
+        "price": {
+          "type": "number"
+        },
+        "ts": {
+          "type": "string"
+        },
+        "positionQty": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "type",
+        "orderId",
+        "symbol",
+        "side",
+        "qty",
+        "price",
+        "ts"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "positions"
+        },
+        "positions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Position"
+          }
+        }
+      },
+      "required": [
+        "type",
+        "positions"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "account"
+        },
+        "account": {
+          "$ref": "#/$defs/Account"
+        }
+      },
+      "required": [
+        "type",
+        "account"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "pnl"
+        },
+        "pnl": {
+          "$ref": "#/$defs/DayPnl"
+        }
+      },
+      "required": [
+        "type",
+        "pnl"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "broker"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "idle",
+            "connecting",
+            "live",
+            "error"
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "profileId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "state"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Order": {
+      "id": "Order",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "clientOrderId": {
+          "type": "string"
+        },
+        "profileId": {
+          "type": "string"
+        },
+        "symbol": {
+          "type": "string"
+        },
+        "side": {
+          "$ref": "#/$defs/OrderSide"
+        },
+        "qty": {
+          "type": "number"
+        },
+        "filledQty": {
+          "type": "number"
+        },
+        "filledAvgPrice": {
+          "type": "number"
+        },
+        "type": {
+          "type": "string"
+        },
+        "limitPrice": {
+          "type": "number"
+        },
+        "timeInForce": {
+          "type": "string"
+        },
+        "extendedHours": {
+          "type": "boolean"
+        },
+        "status": {
+          "$ref": "#/$defs/OrderStatus"
+        },
+        "createdAt": {
+          "type": "string"
+        },
+        "updatedAt": {
+          "type": "string"
+        },
+        "filledAt": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "clientOrderId",
+        "profileId",
+        "symbol",
+        "side",
+        "qty",
+        "filledQty",
+        "type",
+        "timeInForce",
+        "extendedHours",
+        "status",
+        "createdAt"
+      ],
+      "additionalProperties": false
+    },
+    "OrderSide": {
+      "id": "OrderSide",
+      "type": "string",
+      "enum": [
+        "buy",
+        "sell"
+      ]
+    },
+    "OrderStatus": {
+      "id": "OrderStatus",
+      "description": "The broker's order status (new, accepted, partially_filled, filled, canceled, rejected, expired, …).",
+      "type": "string"
+    },
+    "Position": {
+      "id": "Position",
+      "type": "object",
+      "properties": {
+        "symbol": {
+          "type": "string"
+        },
+        "qty": {
+          "description": "Negative for a short position.",
+          "type": "number"
+        },
+        "avgEntryPrice": {
+          "type": "number"
+        },
+        "marketValue": {
+          "type": "number"
+        },
+        "unrealizedPl": {
+          "type": "number"
+        },
+        "currentPrice": {
+          "type": "number"
+        },
+        "lastdayPrice": {
+          "description": "Previous close, for a position carried into today.",
+          "type": "number"
+        }
+      },
+      "required": [
+        "symbol",
+        "qty",
+        "avgEntryPrice"
+      ],
+      "additionalProperties": false
+    },
+    "Account": {
+      "id": "Account",
+      "type": "object",
+      "properties": {
+        "profileId": {
+          "type": "string"
+        },
+        "account": {
+          "$ref": "#/$defs/AccountKind"
+        },
+        "status": {
+          "type": "string"
+        },
+        "equity": {
+          "type": "number"
+        },
+        "cash": {
+          "type": "number"
+        },
+        "buyingPower": {
+          "type": "number"
+        },
+        "daytradeCount": {
+          "type": "number"
+        },
+        "patternDayTrader": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "profileId",
+        "account",
+        "status",
+        "equity",
+        "cash",
+        "buyingPower"
+      ],
+      "additionalProperties": false
+    },
+    "AccountKind": {
+      "id": "AccountKind",
+      "type": "string",
+      "enum": [
+        "paper",
+        "live"
+      ]
+    },
+    "DayPnl": {
+      "id": "DayPnl",
+      "type": "object",
+      "properties": {
+        "day": {
+          "description": "New York trading date.",
+          "type": "string"
+        },
+        "realized": {
+          "description": "From today's fills, first in, first out per symbol.",
+          "type": "number"
+        },
+        "unrealized": {
+          "description": "Open positions at the broker’s last price.",
+          "type": "number"
+        },
+        "total": {
+          "type": "number"
+        },
+        "perSymbol": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "symbol": {
+                "type": "string"
+              },
+              "realized": {
+                "type": "number"
+              },
+              "unrealized": {
+                "type": "number"
+              },
+              "closed": {
+                "description": "Shares closed today: the quantity the realized P/L is on.",
+                "type": "number"
+              },
+              "traded": {
+                "description": "Shares filled today, both sides.",
+                "type": "number"
+              },
+              "openQty": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "symbol",
+              "realized",
+              "unrealized",
+              "closed",
+              "traded",
+              "openQty"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "day",
+        "realized",
+        "unrealized",
+        "total",
+        "perSymbol"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

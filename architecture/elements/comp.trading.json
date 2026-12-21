@@ -6,7 +6,7 @@
   "milestone": "A0",
   "rev": "0.5.0",
   "home": "services/order-engine/src/trading.ts",
-  "summary": "The money path in the order engine: picks the first accepted broker profile with keys, applies the rules and risk gate (limit price rules, shares and value per order from config/risk.json, no price means no market order), sends orders to Alpaca, follows trade_updates, and publishes orders, fills, positions, and account on the orders channel. The desk reaches it directly; the master never relays orders.",
+  "summary": "The money path in the order engine: picks the first accepted broker profile with keys, applies the rules and risk gate (limit price rules, shares and value per order from config/risk.json, no price means no market order), sends orders to Alpaca, follows trade_updates, and publishes orders, fills, positions, and account on the orders channel. Flatten and cover close positions at market through Alpaca's close-position calls (0.6.1). Day P/L from today's fills, first in, first out (0.6.2). The desk reaches it directly; the master never relays orders.",
   "dependsOn": [
     "svc.order-engine",
     "cfg.broker-profiles",
@@ -18,9 +18,11 @@
     "0010"
   ],
   "evidence": [
-    "services/order-engine/src/trading.ts",
     "services/order-engine/src/broker/alpaca.ts",
-    "tests/trading.test.ts",
-    "tests/mock-trading.ts"
+    "services/order-engine/src/pnl.ts",
+    "services/order-engine/src/trading.ts",
+    "tests/mock-trading.ts",
+    "tests/pnl.test.ts",
+    "tests/trading.test.ts"
   ]
 }

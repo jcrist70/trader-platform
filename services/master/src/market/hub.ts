@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { MarketBars, type MarketQuote, type MarketSnapshot, type MarketStatus, type MarketTrade, Symbol as SymbolSchema } from '@tp/contracts';
 import { replaceFile } from '@tp/instance';
 import { HttpError, queryOf, readJson, type Route, type ServiceContext } from '@tp/service-kit';
+import { listTapes, Recorder } from './recorder.ts';
 import { ALPACA_DATA_URL, ALPACA_STREAM_URL, AlpacaRestError, AlpacaStream, type DataKeys, type Feed, fetchBars, fetchSnapshot, isNoSip } from './alpaca.ts';
 
 const QUOTE_INTERVAL_MS = 100;
@@ -36,6 +37,7 @@ export class MarketHub {
   private flushTimer: NodeJS.Timeout | undefined;
   private keyWatch: NodeJS.Timeout | undefined;
   private sipProbe: NodeJS.Timeout | undefined;
+  private readonly recorder: Recorder;
 
   constructor(
     private readonly ctx: ServiceContext,
@@ -44,6 +46,7 @@ export class MarketHub {
     this.file = join(ctx.root, 'config', 'market.json');
     this.config = this.load();
     this.status = this.makeStatus('idle');
+    this.recorder = new Recorder(ctx.mode, ctx.log, env);
     this.stream = this.makeStream(this.feed);
   }
 
@@ -69,13 +72,18 @@ export class MarketHub {
     return new AlpacaStream(ALPACA_STREAM_URL(feed, this.env), feed, () => this.keys(), {
       onTrade: (t) => {
         this.lastTrade.set(t.symbol, t);
+        this.recorder.trade(t);
         this.ctx.publish('market', t);
       },
       onQuote: (q) => {
         this.lastQuote.set(q.symbol, q);
+        this.recorder.quote(q); // every raw quote is recorded; only the published stream is coalesced
         this.pendingQuotes.set(q.symbol, q);
       },
-      onBar: (b) => this.ctx.publish('market', b),
+      onBar: (b) => {
+        this.recorder.bar(b);
+        this.ctx.publish('market', b);
+      },
       onState: (state, message) => this.setState(state, message),
       onError: (code) => {
         if (code !== 409 || feed !== 'sip') return false;
@@ -124,6 +132,7 @@ export class MarketHub {
   }
 
   start(): () => void {
+    const stopRecorder = this.recorder.start();
     this.flushTimer = setInterval(() => this.flushQuotes(), QUOTE_INTERVAL_MS);
     this.apply();
     // Keys can be imported while the master runs; look again every 10 s while they are missing.
@@ -136,6 +145,7 @@ export class MarketHub {
       clearInterval(this.keyWatch);
       clearInterval(this.sipProbe);
       this.stream.stop();
+      stopRecorder();
     };
   }
 
@@ -177,6 +187,7 @@ export class MarketHub {
   private setState(state: MarketStatus['state'], message?: string): void {
     if (state === this.status.state && message === this.status.message && this.status.feed === this.feed) return;
     this.status = this.makeStatus(state, message);
+    this.recorder.streamState(state === 'live', this.feed, this.config.watch, message ?? state);
     this.ctx.log('market_state', { state, message, feed: this.feed });
     this.ctx.publish('market', this.status);
   }
@@ -251,6 +262,8 @@ export class MarketHub {
           },
         }),
       },
+      { method: 'GET', path: '/v1/recorder', auth: true, handler: () => ({ status: 200, body: this.recorder.status() }) },
+      { method: 'GET', path: '/v1/tapes', auth: true, handler: () => ({ status: 200, body: { store: this.recorder.status().store, tapes: listTapes(this.recorder.status().store) } }) },
       {
         method: 'POST',
         path: '/v1/market/watch',

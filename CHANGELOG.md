@@ -2,6 +2,56 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.6.3] — 2026-12-21 — P/L counts shares closed
+
+### Delivers
+
+- The day P/L breakdown says how many shares the realized P/L is on (shares closed), with shares traded in brackets: *RGTI: realized +$2.00 on 100 shares closed (200 traded)*. `DayPnl.perSymbol` has `closed` and `traded` in place of `shares` (contracts 0.4.3).
+
+## [0.6.2] — 2026-12-21 — day P/L
+
+### Delivers
+
+- **Day P/L in the Positions header,** whether or not anything is open: realized P/L from today's fills plus open P/L at live prices. Hover it for realized and open per symbol and shares traded.
+- **The order engine computes realized P/L** (`GET /v1/pnl`, and a `pnl` event on the `orders` channel after each fill): today's fills matched first in, first out per symbol, long and short. A position carried from a previous day enters at its previous close; without one, those shares are left out and the result says so. Contracts 0.4.2 (`DayPnl`, `Position.lastdayPrice`).
+
+### Observe it
+
+- After today's RGTI short at 12.85 and cover at 12.83: *Day +$2.00*.
+
+## [0.6.1] — 2026-12-21 — flatten and cover
+
+### Delivers
+
+- **Cover or Flatten on every position row:** closes that position at market for its whole quantity (buy to cover a short, sell a long).
+- **Flatten all** in the Positions header: cancels every open order, then closes every position at market, after one confirmation.
+- **The order ticket** shows *Cover 100 RGTI MKT (buy)* or *Flatten 10 RGTI MKT (sell)* whenever the selected symbol has a position.
+- **Order engine:** `POST /v1/positions/close` and `POST /v1/positions/close-all`, through Alpaca's own close-position calls, so the closing order is always exactly the opposite quantity. Closing reduces risk, so the risk gate does not limit it; every flatten is journaled with its click time. A live account asks before each flatten.
+- **The published OpenAPI documents** now list the market, recorder, and trading routes added since 0.4.0, and a test keeps them complete.
+
+### Observe it
+
+- Sell 100 RGTI: the position row shows *Cover*; click it and the position closes, with the buy in *Fills today*.
+
+## [0.6.0] — 2026-12-21 — the session recorder
+
+### Delivers
+
+- **Session recorder in the master** (ADR-0011): every trade, every raw quote (not the coalesced stream), and every bar the hub receives for the watch list goes on tape, with the exchange time to the nanosecond and the time it arrived.
+- **One market-data store per machine,** shared by all instances: `~/Library/Application Support/trader-platform/store` (Windows `%LOCALAPPDATA%\trader-platform\store`). Tapes are append-only JSON lines under `tapes/<feed>/<date>/<SYMBOL>/`, with `segments.jsonl` recording when recording was live and why it stopped.
+- **One writer at a time:** a lock in the store; another master shows *REC standby* and takes over when the recorder stops.
+- **REC pill on the desk:** a blinking dot and the event count while recording; hover for per-symbol counts, size, feed, and the store path.
+- `pnpm tapes` lists what is recorded; `GET /v1/recorder` and `GET /v1/tapes`; `TP_RECORD=0` turns recording off.
+
+### Observe it
+
+- Restart `pnpm dev`, reload the desk: *REC* blinks and counts up with every print.
+- `pnpm tapes`: today's RGTI with its trades, quotes, and bars.
+
+### Not yet
+
+- DEV playing back a recorded session; Parquet compaction; the Data Library.
+
 ## [0.5.2] — 2026-12-21 — one-line IEX banner
 
 ### Delivers

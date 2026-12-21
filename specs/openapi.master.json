@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "trader-platform master",
-    "version": "0.5.1",
-    "x-contracts-version": "0.4.1"
+    "version": "0.6.3",
+    "x-contracts-version": "0.4.3"
   },
   "servers": [
     {
@@ -92,6 +92,20 @@
         }
       }
     },
+    "/desk": {
+      "get": {
+        "summary": "The desk (web URL); signed in through pnpm desk",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "HTML",
+            "content": {
+              "text/html": {}
+            }
+          }
+        }
+      }
+    },
     "/v1/services": {
       "get": {
         "summary": "Health of every service in this instance",
@@ -104,6 +118,270 @@
                   "$ref": "#/components/schemas/ServicesView"
                 }
               }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/market": {
+      "get": {
+        "summary": "Market hub status, watch list, and latest trade and quote per symbol",
+        "responses": {
+          "200": {
+            "description": "{ status: MarketStatus, latest }",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/market/watch": {
+      "post": {
+        "summary": "Add or remove a watch-list symbol",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "symbol": "RGTI",
+                "watch": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "New status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad input",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not possible in this state (no key, no profile)",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "422": {
+            "description": "Refused by the rules and risk gate or the broker",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "502": {
+            "description": "Alpaca error",
+            "content": {
+              "application/json": {}
+            }
+          }
+        }
+      }
+    },
+    "/v1/market/bars": {
+      "get": {
+        "summary": "Today's 1-minute bars from 04:00 ET",
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bars",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketBars"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad input",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not possible in this state (no key, no profile)",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "422": {
+            "description": "Refused by the rules and risk gate or the broker",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "502": {
+            "description": "Alpaca error",
+            "content": {
+              "application/json": {}
+            }
+          }
+        }
+      }
+    },
+    "/v1/market/snapshot": {
+      "get": {
+        "summary": "Latest trade, quote, and day figures",
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketSnapshot"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad input",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not possible in this state (no key, no profile)",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "422": {
+            "description": "Refused by the rules and risk gate or the broker",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "502": {
+            "description": "Alpaca error",
+            "content": {
+              "application/json": {}
+            }
+          }
+        }
+      }
+    },
+    "/v1/recorder": {
+      "get": {
+        "summary": "Session recorder state and counts",
+        "responses": {
+          "200": {
+            "description": "Recorder status",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tapes": {
+      "get": {
+        "summary": "What the market-data store holds",
+        "responses": {
+          "200": {
+            "description": "Tapes per feed, day, and symbol",
+            "content": {
+              "application/json": {}
             }
           },
           "401": {
@@ -1137,6 +1415,10 @@
           },
           "currentPrice": {
             "type": "number"
+          },
+          "lastdayPrice": {
+            "description": "Previous close, for a position carried into today.",
+            "type": "number"
           }
         },
         "required": [
@@ -1297,6 +1579,23 @@
             "properties": {
               "type": {
                 "type": "string",
+                "const": "pnl"
+              },
+              "pnl": {
+                "$ref": "#/components/schemas/DayPnl"
+              }
+            },
+            "required": [
+              "type",
+              "pnl"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
                 "const": "broker"
               },
               "state": {
@@ -1322,6 +1621,78 @@
             "additionalProperties": false
           }
         ]
+      },
+      "DayPnl": {
+        "id": "DayPnl",
+        "type": "object",
+        "properties": {
+          "day": {
+            "description": "New York trading date.",
+            "type": "string"
+          },
+          "realized": {
+            "description": "From today's fills, first in, first out per symbol.",
+            "type": "number"
+          },
+          "unrealized": {
+            "description": "Open positions at the broker’s last price.",
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "perSymbol": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "symbol": {
+                  "type": "string"
+                },
+                "realized": {
+                  "type": "number"
+                },
+                "unrealized": {
+                  "type": "number"
+                },
+                "closed": {
+                  "description": "Shares closed today: the quantity the realized P/L is on.",
+                  "type": "number"
+                },
+                "traded": {
+                  "description": "Shares filled today, both sides.",
+                  "type": "number"
+                },
+                "openQty": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "symbol",
+                "realized",
+                "unrealized",
+                "closed",
+                "traded",
+                "openQty"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "day",
+          "realized",
+          "unrealized",
+          "total",
+          "perSymbol"
+        ],
+        "additionalProperties": false
       }
     },
     "securitySchemes": {

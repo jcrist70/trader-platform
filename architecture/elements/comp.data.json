@@ -7,10 +7,12 @@
   "home": "services/master",
   "summary": "Fetch once, store once: catalog and store (Parquet and DuckDB) in R1; Data Library UI and per-symbol automation in R2.",
   "dependsOn": [
+    "comp.recorder",
     "svc.master"
   ],
   "adr": [
-    "0001"
+    "0001",
+    "0011"
   ],
   "evidence": []
 }

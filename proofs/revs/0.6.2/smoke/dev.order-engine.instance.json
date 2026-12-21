@@ -1,0 +1,13 @@
+{
+  "service": "order-engine",
+  "mode": "dev",
+  "root": "/var/folders/7v/sjhgm65n1bxdpcsm0b95w88c0000gn/T/tp-home-VXFusY/dev",
+  "port": 53939,
+  "credentials": {
+    "backend": "os",
+    "store": "macOS Keychain",
+    "namespace": "trader-platform.dev.5773558b"
+  },
+  "bootId": "8f84c62a-c93f-4e95-ac62-be976867fd26",
+  "version": "0.6.2"
+}

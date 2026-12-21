@@ -56,6 +56,7 @@ export function normPosition(p: Json): Position {
   const mv = n(p.market_value);
   const pl = n(p.unrealized_pl);
   const cur = n(p.current_price);
+  const lastday = n(p.lastday_price);
   return {
     symbol: String(p.symbol),
     qty: n(p.qty) ?? 0,
@@ -63,6 +64,7 @@ export function normPosition(p: Json): Position {
     ...(mv != null ? { marketValue: mv } : {}),
     ...(pl != null ? { unrealizedPl: pl } : {}),
     ...(cur != null ? { currentPrice: cur } : {}),
+    ...(lastday != null ? { lastdayPrice: lastday } : {}),
   };
 }
 
@@ -147,6 +149,22 @@ export class AlpacaTrading {
 
   async cancelOrder(id: string): Promise<void> {
     await this.call('DELETE', `/v2/orders/${encodeURIComponent(id)}`);
+  }
+
+  /** Close one position at market: Alpaca sends the opposite side for the whole quantity (sell a long, buy to cover a short). */
+  async closePosition(symbol: string): Promise<Order> {
+    return normOrder(await this.call<Json>('DELETE', `/v2/positions/${encodeURIComponent(symbol)}`), this.profileId);
+  }
+
+  /** Close every position at market and cancel every open order first. */
+  async closeAll(): Promise<{ symbol: string; status: number; order?: Order; message?: string }[]> {
+    const r = await this.call<{ symbol: string; status: number; body?: Json }[]>('DELETE', '/v2/positions?cancel_orders=true');
+    return (Array.isArray(r) ? r : []).map((x) => ({
+      symbol: x.symbol,
+      status: x.status,
+      ...(x.body && x.status < 300 ? { order: normOrder(x.body, this.profileId) } : {}),
+      ...(x.body && x.status >= 300 ? { message: String((x.body as { message?: string }).message ?? '') } : {}),
+    }));
   }
 
   /** Latest trade price, for the notional check on market orders (IEX: available to every Alpaca plan). */

@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "trader-platform order-engine",
-    "version": "0.5.1",
-    "x-contracts-version": "0.4.1"
+    "version": "0.6.3",
+    "x-contracts-version": "0.4.3"
   },
   "servers": [
     {
@@ -100,6 +100,434 @@
                   "$ref": "#/components/schemas/ApiError"
                 }
               }
+            }
+          }
+        }
+      }
+    },
+    "/v1/broker": {
+      "get": {
+        "summary": "Active profile, update-stream state, account, and risk limits",
+        "responses": {
+          "200": {
+            "description": "Broker state",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/positions": {
+      "get": {
+        "summary": "Open positions",
+        "responses": {
+          "200": {
+            "description": "{ positions: Position[] }",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "400": {
+            "description": "Bad input",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not possible in this state (no key, no profile)",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "422": {
+            "description": "Refused by the rules and risk gate or the broker",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "502": {
+            "description": "Alpaca error",
+            "content": {
+              "application/json": {}
+            }
+          }
+        }
+      }
+    },
+    "/v1/pnl": {
+      "get": {
+        "summary": "Today's P/L: realized from fills (FIFO per symbol) and unrealized",
+        "responses": {
+          "200": {
+            "description": "Day P/L",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DayPnl"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad input",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not possible in this state (no key, no profile)",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "422": {
+            "description": "Refused by the rules and risk gate or the broker",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "502": {
+            "description": "Alpaca error",
+            "content": {
+              "application/json": {}
+            }
+          }
+        }
+      }
+    },
+    "/v1/orders": {
+      "get": {
+        "summary": "Today's orders",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "open",
+                "all"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{ orders: Order[] }",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "400": {
+            "description": "Bad input",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not possible in this state (no key, no profile)",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "422": {
+            "description": "Refused by the rules and risk gate or the broker",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "502": {
+            "description": "Alpaca error",
+            "content": {
+              "application/json": {}
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Send an order through the rules and risk gate",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderRequest"
+              },
+              "example": {
+                "symbol": "RGTI",
+                "side": "buy",
+                "qty": 100,
+                "type": "limit",
+                "limitPrice": 12.85,
+                "clientTs": "2026-12-21T18:40:00.000Z"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "{ order: Order }",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "400": {
+            "description": "Bad input",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not possible in this state (no key, no profile)",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "422": {
+            "description": "Refused by the rules and risk gate or the broker",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "502": {
+            "description": "Alpaca error",
+            "content": {
+              "application/json": {}
+            }
+          }
+        }
+      }
+    },
+    "/v1/orders/cancel": {
+      "post": {
+        "summary": "Cancel an order",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "id": "<order id>"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Cancel sent",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "400": {
+            "description": "Bad input",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not possible in this state (no key, no profile)",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "422": {
+            "description": "Refused by the rules and risk gate or the broker",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "502": {
+            "description": "Alpaca error",
+            "content": {
+              "application/json": {}
+            }
+          }
+        }
+      }
+    },
+    "/v1/positions/close": {
+      "post": {
+        "summary": "Flatten or cover one position at market",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "symbol": "RGTI"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "{ order: Order }",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "400": {
+            "description": "Bad input",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such position",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "409": {
+            "description": "Not possible in this state (no key, no profile)",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "422": {
+            "description": "Refused by the rules and risk gate or the broker",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "502": {
+            "description": "Alpaca error",
+            "content": {
+              "application/json": {}
+            }
+          }
+        }
+      }
+    },
+    "/v1/positions/close-all": {
+      "post": {
+        "summary": "Close every position at market and cancel every open order",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "{ results }",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "400": {
+            "description": "Bad input",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not possible in this state (no key, no profile)",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "422": {
+            "description": "Refused by the rules and risk gate or the broker",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "502": {
+            "description": "Alpaca error",
+            "content": {
+              "application/json": {}
             }
           }
         }
@@ -1123,6 +1551,10 @@
           },
           "currentPrice": {
             "type": "number"
+          },
+          "lastdayPrice": {
+            "description": "Previous close, for a position carried into today.",
+            "type": "number"
           }
         },
         "required": [
@@ -1283,6 +1715,23 @@
             "properties": {
               "type": {
                 "type": "string",
+                "const": "pnl"
+              },
+              "pnl": {
+                "$ref": "#/components/schemas/DayPnl"
+              }
+            },
+            "required": [
+              "type",
+              "pnl"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
                 "const": "broker"
               },
               "state": {
@@ -1308,6 +1757,78 @@
             "additionalProperties": false
           }
         ]
+      },
+      "DayPnl": {
+        "id": "DayPnl",
+        "type": "object",
+        "properties": {
+          "day": {
+            "description": "New York trading date.",
+            "type": "string"
+          },
+          "realized": {
+            "description": "From today's fills, first in, first out per symbol.",
+            "type": "number"
+          },
+          "unrealized": {
+            "description": "Open positions at the broker’s last price.",
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "perSymbol": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "symbol": {
+                  "type": "string"
+                },
+                "realized": {
+                  "type": "number"
+                },
+                "unrealized": {
+                  "type": "number"
+                },
+                "closed": {
+                  "description": "Shares closed today: the quantity the realized P/L is on.",
+                  "type": "number"
+                },
+                "traded": {
+                  "description": "Shares filled today, both sides.",
+                  "type": "number"
+                },
+                "openQty": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "symbol",
+                "realized",
+                "unrealized",
+                "closed",
+                "traded",
+                "openQty"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "day",
+          "realized",
+          "unrealized",
+          "total",
+          "perSymbol"
+        ],
+        "additionalProperties": false
       }
     },
     "securitySchemes": {

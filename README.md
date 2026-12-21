@@ -54,6 +54,10 @@ With a broker profile and its keys (see Credentials), the desk trades through th
 
 Every order's click, send, acknowledgement, and fill is written to `<instance>/journal/<date>.jsonl`.
 
+## Recording
+
+While the desk watches symbols, the master records every trade, quote, and bar for them into one market-data store per machine (`<app data>/trader-platform/store`). `pnpm tapes` lists what is recorded. The desk's *REC* pill shows it working.
+
 ## Credentials
 
 Keys live in the OS credential store: the Keychain on macOS, Credential Manager on Windows (ADR-0010). Nothing goes in a `.env` file.
@@ -103,6 +107,7 @@ Each service's token is the `token.<service>` item in its instance's credential 
 | `pnpm specs` | Regenerate `specs/` |
 | `pnpm check:architecture` | Validate the registry and ADRs; regenerate `architecture/REGISTRY.md` |
 | `pnpm desk` | Open the desk in your browser, signed in |
+| `pnpm tapes` | List recorded sessions in the market-data store |
 | `pnpm secrets` | List, import, set, or delete credentials (never prints a value) |
 | `pnpm profiles` | List, add, or remove broker profiles |
 | `pnpm rev` | Record a rev (see `REVS.md`) |

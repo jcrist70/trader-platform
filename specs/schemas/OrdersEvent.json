@@ -111,6 +111,23 @@
       "properties": {
         "type": {
           "type": "string",
+          "const": "pnl"
+        },
+        "pnl": {
+          "$ref": "#/$defs/DayPnl"
+        }
+      },
+      "required": [
+        "type",
+        "pnl"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
           "const": "broker"
         },
         "state": {
@@ -241,6 +258,10 @@
         },
         "currentPrice": {
           "type": "number"
+        },
+        "lastdayPrice": {
+          "description": "Previous close, for a position carried into today.",
+          "type": "number"
         }
       },
       "required": [
@@ -296,6 +317,78 @@
         "paper",
         "live"
       ]
+    },
+    "DayPnl": {
+      "id": "DayPnl",
+      "type": "object",
+      "properties": {
+        "day": {
+          "description": "New York trading date.",
+          "type": "string"
+        },
+        "realized": {
+          "description": "From today's fills, first in, first out per symbol.",
+          "type": "number"
+        },
+        "unrealized": {
+          "description": "Open positions at the broker’s last price.",
+          "type": "number"
+        },
+        "total": {
+          "type": "number"
+        },
+        "perSymbol": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "symbol": {
+                "type": "string"
+              },
+              "realized": {
+                "type": "number"
+              },
+              "unrealized": {
+                "type": "number"
+              },
+              "closed": {
+                "description": "Shares closed today: the quantity the realized P/L is on.",
+                "type": "number"
+              },
+              "traded": {
+                "description": "Shares filled today, both sides.",
+                "type": "number"
+              },
+              "openQty": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "symbol",
+              "realized",
+              "unrealized",
+              "closed",
+              "traded",
+              "openQty"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "day",
+        "realized",
+        "unrealized",
+        "total",
+        "perSymbol"
+      ],
+      "additionalProperties": false
     }
   }
 }

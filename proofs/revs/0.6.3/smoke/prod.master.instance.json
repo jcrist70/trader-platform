@@ -1,0 +1,13 @@
+{
+  "service": "master",
+  "mode": "prod",
+  "root": "/var/folders/7v/sjhgm65n1bxdpcsm0b95w88c0000gn/T/tp-home-IQt24n/prod",
+  "port": 54467,
+  "credentials": {
+    "backend": "os",
+    "store": "macOS Keychain",
+    "namespace": "trader-platform.prod.f05c77e0"
+  },
+  "bootId": "0797e512-2c5f-4597-ade7-603985a6dc49",
+  "version": "0.6.3"
+}

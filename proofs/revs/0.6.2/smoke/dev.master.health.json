@@ -1,0 +1,11 @@
+{
+  "ok": true,
+  "service": "master",
+  "mode": "dev",
+  "version": "0.6.2",
+  "contracts": "0.4.2",
+  "bootId": "d4393a10-3aeb-4c82-bcec-5fec91823308",
+  "startedAt": "2026-12-21T18:53:48.655Z",
+  "uptimeMs": 323,
+  "pid": 84211
+}
