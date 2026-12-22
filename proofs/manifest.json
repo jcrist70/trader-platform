@@ -5231,6 +5231,476 @@
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         }
       ]
+    },
+    {
+      "version": "0.13.0",
+      "ok": false,
+      "node": "v24.14.1",
+      "platform": "darwin 25.6.0 arm64",
+      "commit": "9c63e5bcdb2f16cdbcac87b91e03264f77da402f",
+      "dirty": true,
+      "startedAt": "2026-12-22T17:15:07.326Z",
+      "finishedAt": "2026-12-22T17:17:49.554Z",
+      "steps": [
+        {
+          "name": "version",
+          "ok": true,
+          "ms": 2
+        },
+        {
+          "name": "architecture",
+          "ok": true,
+          "ms": 31
+        },
+        {
+          "name": "typecheck",
+          "ok": true,
+          "ms": 843
+        },
+        {
+          "name": "tests",
+          "ok": false,
+          "ms": 41788
+        },
+        {
+          "name": "specs",
+          "ok": true,
+          "ms": 180
+        },
+        {
+          "name": "stats",
+          "ok": true,
+          "ms": 89507
+        },
+        {
+          "name": "drift",
+          "ok": true,
+          "ms": 26049
+        },
+        {
+          "name": "smoke",
+          "ok": true,
+          "ms": 3783
+        }
+      ],
+      "files": [
+        {
+          "path": "proofs/revs/0.13.0/CHANGELOG-section.md",
+          "sha256": "5056a31fbbc96b4620e1a880742de75f96ef6b604c439a89ce7c2dd88ec9d03b"
+        },
+        {
+          "path": "proofs/revs/0.13.0/REGISTRY.md",
+          "sha256": "5cea2db4315e7b3c3f68e0048d6ea22b8143e877dfbf9d049502231a05c694a6"
+        },
+        {
+          "path": "proofs/revs/0.13.0/SUMMARY.md",
+          "sha256": "839740bf2bf584bbc867213a01510fa9258396659a1cb150a4bb0434c0227e51"
+        },
+        {
+          "path": "proofs/revs/0.13.0/architecture.json",
+          "sha256": "b45753c4a141d273b0f888ce6c5542d020ed7ee86d76ab5766e70a19cf2a1159"
+        },
+        {
+          "path": "proofs/revs/0.13.0/drift/charts.json",
+          "sha256": "df13418fa7622076fcd621e1e7da63b70478abfc370f88fb1d32f3a93766437d"
+        },
+        {
+          "path": "proofs/revs/0.13.0/drift/charts.md",
+          "sha256": "d5895791ce72bd80d2c348a746602763ae04e5ee167d324a9d27cc2105fd2b8e"
+        },
+        {
+          "path": "proofs/revs/0.13.0/drift/engines.json",
+          "sha256": "7abb40bf4dca79e163c5ae8d1129fad44af9e835835d5f1a2b1c3ab383f701de"
+        },
+        {
+          "path": "proofs/revs/0.13.0/drift/engines.md",
+          "sha256": "40c74172f58007ab74c2308ef2ae1b60cbdfa0463cc829e4e2bcb0a2e7147272"
+        },
+        {
+          "path": "proofs/revs/0.13.0/drift/sources.json",
+          "sha256": "0a774748421a5ec46f49f5bbe0382d00b58ce6c94a32ca65dba34fc462e41337"
+        },
+        {
+          "path": "proofs/revs/0.13.0/drift/sources.md",
+          "sha256": "aa519abe7bdda308f0a3d33eed86a4d34ecbbe6ede9a4062a8972320b2b6b5b6"
+        },
+        {
+          "path": "proofs/revs/0.13.0/drift/speeds.json",
+          "sha256": "403d7346d72884439ac40dcbc9d158d95cec8aae6fafd7208dec766305cff6ba"
+        },
+        {
+          "path": "proofs/revs/0.13.0/drift/speeds.md",
+          "sha256": "62852f2a5ae47e9de9df67ec0307c474c817efeebb508c6dc64ddc9b282b9950"
+        },
+        {
+          "path": "proofs/revs/0.13.0/drift-charts.log",
+          "sha256": "0773a8d74c58d4d7b6d6cfa68059c361575327bbaee60fbba3268aabafbdb5ca"
+        },
+        {
+          "path": "proofs/revs/0.13.0/drift-engines.log",
+          "sha256": "5cfeb198e004c3421ded03dd87e2942fa641da293496ae025710cb21ff8ed9d0"
+        },
+        {
+          "path": "proofs/revs/0.13.0/drift-sources.log",
+          "sha256": "5b5f73f20e5f8c0f68b0eb89713478dde855c6864e1cbc25cb49d67fb6f7289b"
+        },
+        {
+          "path": "proofs/revs/0.13.0/drift-speeds.log",
+          "sha256": "2c771190cd1d836bc1d8f51f79d91a12a2d8ff2343b8dfa46a7d99204d37a53a"
+        },
+        {
+          "path": "proofs/revs/0.13.0/env.json",
+          "sha256": "9ab7e3a3dce62fa32e313d408d868a4780fec860082214b838732ecec5b81b53"
+        },
+        {
+          "path": "proofs/revs/0.13.0/smoke/auth.json",
+          "sha256": "72ad5ed544d0f216d2bb116f7a6cd3aa33ad355daddc48d2586a9bf639658da7"
+        },
+        {
+          "path": "proofs/revs/0.13.0/smoke/checks.json",
+          "sha256": "e077860cd5f2afe33fef90949673dba35012f4d545e802d8ccbf91e7f8c42a95"
+        },
+        {
+          "path": "proofs/revs/0.13.0/smoke/dev.master.health.json",
+          "sha256": "0ac8246e0180c1689b4db257c205a5d0a1cf302f9f2eca1a99b82711c79778f0"
+        },
+        {
+          "path": "proofs/revs/0.13.0/smoke/dev.master.instance.json",
+          "sha256": "3642e84bfcd187d9cb7905ea966f8d40d098abfe7824bc52c7adabf2a5c760b6"
+        },
+        {
+          "path": "proofs/revs/0.13.0/smoke/dev.master.services.json",
+          "sha256": "572cb9347c96ffac5830c34e72986b2907495ba01a4a634b3b7d5e346498297b"
+        },
+        {
+          "path": "proofs/revs/0.13.0/smoke/dev.master.stream.jsonl",
+          "sha256": "798a5fbfa0d3c5518a903b86ea007a91229026630782e8bb4c42e38d96e183e4"
+        },
+        {
+          "path": "proofs/revs/0.13.0/smoke/dev.order-engine.health.json",
+          "sha256": "8a642928194cdfd75c10d0547423ae6a3fffda5887ac7754eaa5d9522f285b8e"
+        },
+        {
+          "path": "proofs/revs/0.13.0/smoke/dev.order-engine.instance.json",
+          "sha256": "17a808cea882a26e56b7b709d254e2512715968d2e58c8862f76b0319f6e0752"
+        },
+        {
+          "path": "proofs/revs/0.13.0/smoke/dev.order-engine.status.json",
+          "sha256": "5a676239fca2d344a35472423d97ba58289f4c30f92281d20bcb18b2526cd610"
+        },
+        {
+          "path": "proofs/revs/0.13.0/smoke/dev.secrets-import.txt",
+          "sha256": "5bca637720796605f99bd806df7ceb76280612274c1b20cb7b84d17d69fdd448"
+        },
+        {
+          "path": "proofs/revs/0.13.0/smoke/dev.stats.health.json",
+          "sha256": "59ee6b2a06ae55d00bc7cc8a88e05a48f3ea4a4a44a64aa83203617e613e66ac"
+        },
+        {
+          "path": "proofs/revs/0.13.0/smoke/dev.stats.instance.json",
+          "sha256": "3841685b44b52d031125aa5c2e970392a9b0f4482bd8d649266245252790c6d9"
+        },
+        {
+          "path": "proofs/revs/0.13.0/smoke/dev.stats.status.json",
+          "sha256": "6f4e3d4e09fba59a4c3a9a90d9ef21c16782e51124d33abbcde508179ff1e2e5"
+        },
+        {
+          "path": "proofs/revs/0.13.0/smoke/dev.status.html",
+          "sha256": "f5fe46eb874b96dc2664eb498c4727de68d4a771a42a4563ab841e187ae91e2e"
+        },
+        {
+          "path": "proofs/revs/0.13.0/smoke/prod.master.health.json",
+          "sha256": "c273d053957e2b716541a2929555f080fa3e8bb6e6b519766fcaf0124b8ac6dc"
+        },
+        {
+          "path": "proofs/revs/0.13.0/smoke/prod.master.instance.json",
+          "sha256": "8e0fde5e72abe354ab4b14991d36120638ee88ff128b42c9e4036d0958ac76c9"
+        },
+        {
+          "path": "proofs/revs/0.13.0/smoke/prod.master.services.json",
+          "sha256": "95aebaaa89b0fd572f7103d6570e20d014fe06c4cea4dfc40c98790b82d852b3"
+        },
+        {
+          "path": "proofs/revs/0.13.0/smoke/prod.order-engine.health.json",
+          "sha256": "79300b5fa0cc418d7727b2c357ce413c00161824482cab606631622ee53dd40c"
+        },
+        {
+          "path": "proofs/revs/0.13.0/smoke/prod.order-engine.instance.json",
+          "sha256": "c2ac5c0b8b9b441b277d0b1e305a96b134cc81c2d4e0d8bffca8e1699cb50e68"
+        },
+        {
+          "path": "proofs/revs/0.13.0/smoke/prod.order-engine.status.json",
+          "sha256": "01d631c29fffbca5c1c2a759ad21c00a7f098b64a8f5cf3bce38509b49ab474a"
+        },
+        {
+          "path": "proofs/revs/0.13.0/smoke/prod.stats.health.json",
+          "sha256": "8ce6bfb734eb2b5385c082c156fa6211858b053599ee67ff45c9fd9f2902998f"
+        },
+        {
+          "path": "proofs/revs/0.13.0/smoke/prod.stats.instance.json",
+          "sha256": "abfc21e10d2c08c6479da1d05bc244c96626447e519f40bd58764c96b5219e36"
+        },
+        {
+          "path": "proofs/revs/0.13.0/smoke/prod.stats.status.json",
+          "sha256": "d9e388af74d88428c6d831d8ea7c6cee25238256730405d11ce28a1e853f7592"
+        },
+        {
+          "path": "proofs/revs/0.13.0/smoke/prod.status.html",
+          "sha256": "3dcc7c084dd8a17e9a46a91d58390ad871e414341d276c54c094678eedd0288b"
+        },
+        {
+          "path": "proofs/revs/0.13.0/smoke.log",
+          "sha256": "bf082bab66722daff87cd71c2e24a742169b1c1fc9ea5adf5996ffa29265365a"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/asyncapi.master.json",
+          "sha256": "6b587846022ec28a4a7cd712af4f2fc0b215b90698b4e7ae59ef2344043153bf"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/asyncapi.order-engine.json",
+          "sha256": "2cb2ee27608eeb83728fb80e5dcff7217ccd6709cffdcd513d3feebee02476d6"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/asyncapi.stats.json",
+          "sha256": "b4fe4ca3e244890f7a13bf6da4505b5f9f9e9e288039eaaedbbde022f553f42d"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/openapi.master.json",
+          "sha256": "0a9bf4f95a42c394d1809bf7dc81a72339de27bc54550eec28f17f143494285c"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/openapi.order-engine.json",
+          "sha256": "99f15a143c5926c930178e6856552fb8f875387500cc5ed9732993e9b09f1018"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/openapi.stats.json",
+          "sha256": "4214e1bd2bc2bf07241e33faa64a4ab71b2fa0d945937131ab287e58fc917f22"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/Account.json",
+          "sha256": "1ab939ea4d2366b7b589b928ffcb8623b90341e06cebe66b0ae93ecb1479e568"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/AccountKind.json",
+          "sha256": "0101e0e3fb4b91b97b65185b514de6ff69ff882dce5174951ad2d01fab483b02"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/ApiError.json",
+          "sha256": "5734756363fd0297a5dfc728f26e5529adeccdd995a09c0a6701137f00a471a5"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/BrokerProfile.json",
+          "sha256": "e91537c422d154e5185e6f72f2e8ee372ca022cb7344d4fd61158bc60d77dfb7"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/DayPnl.json",
+          "sha256": "7cfc32d11fd16e685441cde2e9ffc2397f010494d4145e7d2390ee53fc99c884"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/FillPiece.json",
+          "sha256": "45124ffce822928a166972f0c8f18c578927320b3a097ab4011cd67968b7d2de"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/Health.json",
+          "sha256": "2f71c198e99e514a782c40cc2f87db14ba24646eeaf30b5f90ee9f5769b303a7"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/Heartbeat.json",
+          "sha256": "fe638bf62611305193e642b5e5c041ee9f4e5d4bfa826fc8a44c30d1116954c7"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/HistoryEvent.json",
+          "sha256": "d2a3fec56b700209a02bd592686146ed35f347c809849271d9c7967a78e4dd95"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/HistoryJob.json",
+          "sha256": "f62d888eb340fe5f576480014dd1078c3a5b47f5eea56ae0a8fe18e550871193"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/InstanceInfo.json",
+          "sha256": "20821dacf4b4fe2417cb675e7952391ec1a85feb67d95c3610917460f7484129"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/Lot.json",
+          "sha256": "36b43364b55d286c183bd41c0105becec04015df798e1b5cb2d252639d22bee4"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/LotSource.json",
+          "sha256": "5f1988e7219ed1a961cf393df639939c910ebf54a3dae111c13d35f0981fad1f"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/LotsView.json",
+          "sha256": "11807057dd1aef3225964910f52106efa77a501c0a1114ec2f0fe364f5273692"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/MarketBar.json",
+          "sha256": "58d42fc2ee403a9c221e4beed033f5a3604311342ff52a422101e9c2e9c8e557"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/MarketBars.json",
+          "sha256": "966e67a943389470b296adbb69725fded0403c1d1bd500a30f1f8ccab42da80e"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/MarketEvent.json",
+          "sha256": "6cdd4c9742b549e0a28600858a5d9c21591091e334358c4ce02b3219879a2498"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/MarketQuote.json",
+          "sha256": "453e9315ca753a7eb0854005e14491965b4de7f1e94fb4bb2e7ee0ab58639c96"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/MarketSnapshot.json",
+          "sha256": "33040b2e87b6fe3ca09e3040d8baa6aed2974323ca12cff3653d7bf92b1b465d"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/MarketState.json",
+          "sha256": "c5598c54b27811a0350f7d2230d2e06f67f2d1850e1c859821d50673932e1dbf"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/MarketStatus.json",
+          "sha256": "fb53225af00a677a842fd18aaa4ba574275573045291e4da1280447f5811b129"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/MarketTrade.json",
+          "sha256": "06ac59ea7ba7e3e3478de2d5c46419e9acf3776e324a0770d2dcb34f47bd5d7e"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/Mode.json",
+          "sha256": "84a4748d35c721d163f3483a71b1a99b0b946d80086565e963a8b1c868261036"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/Order.json",
+          "sha256": "8fe28eb6969136055096657f0299548e1893d3d21324b864461376dd9f50640d"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/OrderEngineStatus.json",
+          "sha256": "b059e9fb3b002c9b5ec1641ff85e53e7f87a630aa453627a333154962dfdad4f"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/OrderRequest.json",
+          "sha256": "f3f7c9a33eac43a8b4a1d36f93ee418ad129804a2f2dabc8ddf5dfd7c35be2a1"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/OrderSide.json",
+          "sha256": "9bd56c9ee2e7b4b9661bb7bba78fc98ab844d39dda318691f176822200af1102"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/OrderStatus.json",
+          "sha256": "a157e34b5557c2a319e538e1fab39932d6395f9cc402508b9c6db80847c0c63d"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/OrderType.json",
+          "sha256": "9948dcb132e0ba1199fee00291ad6828ae4a645761d6c1d81c54949c2e8486c5"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/OrdersEvent.json",
+          "sha256": "7601ce99e75da3fdd0af3d4b007774c01379925b3b5fc6f5e38dc0c6e66df737"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/Position.json",
+          "sha256": "89983f20a4f4b8088e6fb528d13e2294528a4ead1f01f8f921efa5f4afc7eb7a"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/ProfileStatus.json",
+          "sha256": "1a28eeb73f7dd79d02a594b33fd156f1728c2a6dbbad5b3bc99ee428ceece5e0"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/PythonRuntime.json",
+          "sha256": "899eab08e474108afcefd688d898d8481645608b92b501976df654d11efca52c"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/ReconcileState.json",
+          "sha256": "44eabde9f1b75dff4e1643b4401bac59de1455420d2f1cd595d2c2b6fc3d141a"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/ReplayStatus.json",
+          "sha256": "4155e3ca93f1b4ed77acbdf8cd819380f35f97d0074d43076fb2f725a5c2cb08"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/ServiceName.json",
+          "sha256": "579a85babce268ccd62dcdb868ff6e7a70815ae4018ad75568068192cb05fbd9"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/ServiceRecord.json",
+          "sha256": "f57cb8c04de6a30fb992ab4b1710ab4b29b32f76aab6d1e03268f45f60107606"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/ServicesView.json",
+          "sha256": "42b2379363477a7cb0905de7f7f52161fdaeaf9cbe25ad312e926aeacb1a705c"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/SmokeVerdict.json",
+          "sha256": "28b1dbe5a1ed44f614bb9ac76adf915e1b53f7196ceddea0de3ccd4727f833cb"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/Source.json",
+          "sha256": "2bdac2bea3bf78153c1d2f154a25f3e3a00cecae92b746cf3c887890e27baa1e"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/StatsBars.json",
+          "sha256": "99323a88ae810098c608e83dcb5e0fb1434d10d7b3e36a37d53a56ab2f76c5a4"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/StatsEvent.json",
+          "sha256": "4cf947a1786038ac27106f17db6d31ba0f44d33fafb7f5e718d92336754d83c9"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/StatsJob.json",
+          "sha256": "b932f012b34f58066e4be16e4bc3b0684f38e8cf459ec68ebc0a63202ba71d17"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/StatsRunRequest.json",
+          "sha256": "42333a261543a416426bc52aaa2fbf06516ffcceaf31a71a18c00d21f79c8d3e"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/StatsStatus.json",
+          "sha256": "633919383c16faafc4f1acd5d1800bbc8e85809d50402c63c176222fbbe4fab4"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/StreamEvent.json",
+          "sha256": "94543e5ad32e676743f7908f07aaeaf54aabc9f5914e0652ec5954fa8da9a233"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/StreamMessage.json",
+          "sha256": "468f4637a8f853a94390bef9736b97a1b9a7b937144c30cdceacf557179b9f69"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/StreamReset.json",
+          "sha256": "fbcb7c3dfd8ccf493c89d527757e0699d40c5de06c8d6ebd002929ee1edaa1f0"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/Symbol.json",
+          "sha256": "50d54b7f53d6047825b00e7fd1e8baa90a85eceb2872663dd1d77882f2f6e29f"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/TimeInForce.json",
+          "sha256": "44e9f7777adfbd6a96d31a23cde93be31c1585f675d54a27f9263bcecb831143"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs/schemas/TradePair.json",
+          "sha256": "5d359f55b51eac447b5a44827a66b16fe782df224420cebecffacd56a83d01f3"
+        },
+        {
+          "path": "proofs/revs/0.13.0/specs.log",
+          "sha256": "42c38fc42252b3ade5f09b259a19aaf81b2ebbe81cd3734be779a48100a4ad82"
+        },
+        {
+          "path": "proofs/revs/0.13.0/stats-proof.json",
+          "sha256": "0c9911093b610699540fe9153ac0bd9d989544ebc5a95f229f856f4661ac8356"
+        },
+        {
+          "path": "proofs/revs/0.13.0/stats.tap",
+          "sha256": "8b42efac7b69413cb251890a16f353ad5ab0530f78ff91e6789b16ffd6f4316f"
+        },
+        {
+          "path": "proofs/revs/0.13.0/tests.tap",
+          "sha256": "e42eab28cac6a65c76bc7aef4dbf03b055c9780b5be8ce74a0477bb86640f8c7"
+        },
+        {
+          "path": "proofs/revs/0.13.0/typecheck.txt",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
     }
   ]
 }

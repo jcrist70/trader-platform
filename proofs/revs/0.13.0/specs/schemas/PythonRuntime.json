@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "id": "PythonRuntime",
+  "description": "The Python the stats service runs trendstat with.",
+  "type": "object",
+  "properties": {
+    "ok": {
+      "description": "A Python with numpy, pandas, and scikit-learn was found.",
+      "type": "boolean"
+    },
+    "path": {
+      "type": "string"
+    },
+    "version": {
+      "type": "string"
+    },
+    "packages": {
+      "description": "Package name to version; \"missing\" when absent.",
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "tried": {
+      "description": "Interpreters tried, in order.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "message": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "ok",
+    "packages",
+    "tried"
+  ],
+  "additionalProperties": false
+}

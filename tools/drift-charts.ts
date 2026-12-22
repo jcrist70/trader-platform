@@ -13,37 +13,28 @@ import { fileURLToPath } from 'node:url';
 import { storeRoot } from '@tp/instance';
 import { type Candle, type DayTape, fromPrints, mdxEmbed, replayLoad, traderChart } from '../drift/charts/builders.ts';
 import { etOffset } from '../drift/speeds/harness.ts';
-import { liveAndFill } from '../drift/speeds/session.ts';
+import { readTape } from '../services/master/src/market/tape.ts';
 import { verifyVendored } from './drift-engines.ts';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
-function lines(file: string): Record<string, unknown>[] {
-  if (!existsSync(file)) return [];
-  return readFileSync(file, 'utf8')
-    .split('\n')
-    .filter(Boolean)
-    .map((l) => JSON.parse(l) as Record<string, unknown>);
-}
-
-export function loadDay(symbolDir: string, day: string, symbol: string): DayTape {
+export async function loadDay(symbolDir: string, day: string, symbol: string): Promise<DayTape> {
   const off = etOffset(day);
   const open = Date.parse(`${day}T09:30:00${off}`);
   const close = Date.parse(`${day}T16:00:00${off}`);
   const trades: DayTape['trades'] = [];
-  for (const r of liveAndFill(symbolDir, 'trades')) trades.push({ tMs: Date.parse(String(r.ts)), p: Number(r.price), s: Number(r.size), ...(Array.isArray(r.conditions) ? { c: r.conditions as string[] } : {}) });
+  for (const r of await readTape(symbolDir, 'trades')) trades.push({ tMs: Date.parse(String(r.ts)), p: Number(r.price), s: Number(r.size), ...(Array.isArray(r.conditions) ? { c: r.conditions as string[] } : {}) });
   trades.sort((a, b) => a.tMs - b.tMs);
   const quotes: DayTape['quotes'] = [];
-  for (const r of liveAndFill(symbolDir, 'quotes')) if (Number(r.bid) > 0 && Number(r.ask) >= Number(r.bid)) quotes.push({ tMs: Date.parse(String(r.ts)), bid: Number(r.bid), ask: Number(r.ask) });
+  for (const r of await readTape(symbolDir, 'quotes')) if (Number(r.bid) > 0 && Number(r.ask) >= Number(r.bid)) quotes.push({ tMs: Date.parse(String(r.ts)), bid: Number(r.bid), ask: Number(r.ask) });
   quotes.sort((a, b) => a.tMs - b.tMs);
   const bars = new Map<number, Candle>();
   const sources = new Set<string>();
-  for (const f of ['bars.jsonl', 'bars.fill.jsonl'])
-    for (const r of lines(join(symbolDir, f))) {
-      const time = Date.parse(String(r.t)) / 1000;
-      bars.set(time, { time, o: Number(r.o), h: Number(r.h), l: Number(r.l), c: Number(r.c), v: Number(r.v) });
-      sources.add(f === 'bars.jsonl' ? 'Alpaca live stream' : String(r.src ?? 'history').startsWith('mdx:') ? 'mdx-embed (MDX bundle)' : 'Alpaca history');
-    }
+  for (const r of await readTape(symbolDir, 'bars')) {
+    const time = Date.parse(String(r.t)) / 1000;
+    bars.set(time, { time, o: Number(r.o), h: Number(r.h), l: Number(r.l), c: Number(r.c), v: Number(r.v) });
+    sources.add(r.rx !== undefined ? 'Alpaca live stream' : String(r.src ?? 'history').startsWith('mdx:') ? 'mdx-embed (MDX bundle)' : 'Alpaca history');
+  }
   return { symbol, day, open, close, bars: [...bars.values()].sort((a, b) => a.time - b.time), barsSource: [...sources].join(' + ') || 'none', trades, quotes };
 }
 
@@ -184,14 +175,14 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       const dir = join(storeRoot(), 'golden', arg('--golden')!);
       const m = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8')) as { day: string; symbols: string[] };
       const symbol = arg('--symbol') ?? m.symbols[0]!;
-      tape = loadDay(join(dir, symbol), m.day, symbol);
+      tape = await loadDay(join(dir, symbol), m.day, symbol);
       source = `golden tape ${arg('--golden')}`;
     } else if (arg('--day')) {
       const feed = arg('--feed') ?? 'sip';
       const dayDir = join(storeRoot(), 'tapes', feed, arg('--day')!);
       const symbol = arg('--symbol') ?? (existsSync(dayDir) ? readdirSync(dayDir).find((n) => /^[A-Z.]+$/.test(n)) : undefined);
       if (!symbol) throw new Error(`no recording in ${dayDir}`);
-      tape = loadDay(join(dayDir, symbol), arg('--day')!, symbol);
+      tape = await loadDay(join(dayDir, symbol), arg('--day')!, symbol);
       source = `${feed.toUpperCase()} day tape in the store`;
     } else throw new Error('usage: pnpm drift charts --day YYYY-MM-DD [--feed sip] [--symbol S] | --golden <id> | --synthetic');
     if (!tape.bars.length) throw new Error(`the tape has no bars to compare with (${tape.day})`);

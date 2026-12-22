@@ -47,7 +47,7 @@ pnpm dev
 
 Open <http://127.0.0.1:47510/>. The DEV status page lists the master and the order engine. Ctrl-C stops both cleanly.
 
-The instance folders are in `%LOCALAPPDATA%\trader-platform\` (`dev`, `prod`).
+The instance folders (configuration, logs) are in `%LOCALAPPDATA%\trader-platform\` (`dev`, `prod`). Recordings and what is built from them are in `%USERPROFILE%\trader-platform-data` (`pnpm data` shows where).
 
 ## Credentials
 

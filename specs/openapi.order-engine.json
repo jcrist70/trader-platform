@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "trader-platform order-engine",
-    "version": "0.9.3",
-    "x-contracts-version": "0.7.1"
+    "version": "0.13.0",
+    "x-contracts-version": "0.8.1"
   },
   "servers": [
     {
@@ -1260,6 +1260,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "id": {
+            "description": "The trade id the feed gives (unique with the exchange). Two trades can share time, price, size and exchange (0.11.3).",
+            "type": "string"
           }
         },
         "required": [
@@ -1423,6 +1427,146 @@
         "required": [
           "type",
           "state"
+        ],
+        "additionalProperties": false
+      },
+      "HistoryJob": {
+        "id": "HistoryJob",
+        "description": "A fill of a recorded (or never recorded) day from Alpaca history, on the day’s own feed.",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "feed": {
+            "type": "string",
+            "enum": [
+              "iex",
+              "sip"
+            ]
+          },
+          "day": {
+            "type": "string"
+          },
+          "symbols": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "after-close"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "done",
+              "failed"
+            ]
+          },
+          "gaps": {
+            "description": "The parts of 09:30–16:00 ET that neither the live recording nor an earlier fill or import covered.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string"
+                },
+                "kinds": {
+                  "description": "Only these kinds are missing here (an imported MDX day has trades and bars, not quotes); absent: all.",
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "trades",
+                      "quotes",
+                      "bars"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "from",
+                "to"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "counts": {
+            "type": "object",
+            "properties": {
+              "trades": {
+                "type": "number"
+              },
+              "quotes": {
+                "type": "number"
+              },
+              "bars": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "trades",
+              "quotes",
+              "bars"
+            ],
+            "additionalProperties": false
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string"
+          },
+          "endedAt": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "feed",
+          "day",
+          "symbols",
+          "reason",
+          "state",
+          "gaps",
+          "counts",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      },
+      "HistoryEvent": {
+        "id": "HistoryEvent",
+        "description": "A history fill changed state or progressed.",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "history"
+          },
+          "job": {
+            "$ref": "#/components/schemas/HistoryJob"
+          }
+        },
+        "required": [
+          "type",
+          "job"
         ],
         "additionalProperties": false
       },
@@ -1937,6 +2081,9 @@
           },
           {
             "$ref": "#/components/schemas/ReplayStatus"
+          },
+          {
+            "$ref": "#/components/schemas/HistoryEvent"
           }
         ]
       },
@@ -1968,6 +2115,10 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "id": {
+                "description": "The trade id the feed gives (unique with the exchange). Two trades can share time, price, size and exchange (0.11.3).",
+                "type": "string"
               }
             },
             "required": [

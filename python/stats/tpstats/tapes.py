@@ -39,6 +39,7 @@ import argparse
 import hashlib
 import json
 from collections import Counter
+from datetime import datetime, timezone
 import sys
 from pathlib import Path
 
@@ -72,15 +73,61 @@ def _ts(values) -> pd.DatetimeIndex:
     return pd.DatetimeIndex(pd.to_datetime(pd.Series(values), utc=True, format="ISO8601"), name="timestamp")
 
 
+_TIME_FIELDS = ("ts", "t", "rx")
+
+
+def _iso(ns: int) -> str:
+    sec, frac = divmod(int(ns), 1_000_000_000)
+    return datetime.fromtimestamp(sec, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%S") + f".{frac:09d}Z"
+
+
+_KIND_TYPE = {"trades": "trade", "quotes": "quote", "bars": "bar"}
+
+
+def _parquet(path: Path) -> list:
+    """Rows of a compacted kind (0.13.0), as the JSON lines held them: times back to RFC 3339 text, and the
+    record type, which the file name carries instead of a column."""
+    if not path.exists():
+        return []
+    import pyarrow.parquet as pq  # only needed once a day has been compacted
+
+    kind_type = _KIND_TYPE[path.stem]
+    out = []
+    for r in pq.read_table(path).to_pylist():
+        rec = {k: v for k, v in r.items() if v is not None}
+        rec["type"] = kind_type
+        for k in _TIME_FIELDS:
+            if k in rec:
+                rec[k] = _iso(rec[k])
+        if "conditions" in rec:
+            rec["conditions"] = json.loads(rec["conditions"])
+        out.append(rec)
+    return out
+
+
+def _pending(d: Path, prefix: str) -> list:
+    """Files a compaction renamed and had not yet replaced: still data."""
+    out = []
+    for f in sorted(d.glob(prefix + "*.compacting")):
+        out += _lines(f)
+    return out
+
+
 def _both(path: Path, key=None):
-    """Records of a live tape file and of its fill beside it (trades.jsonl + trades.fill.jsonl).
+    """Every record of one kind for a symbol-day: Parquet, live JSON lines, fill JSON lines (trades.jsonl etc.).
 
     A fill record the live tape also holds (at a seam) counts once. Counted, not just matched: distinct trades
     can share time, price, size and exchange (13% of RGTI's trades on 2026-08-03), so a fill record is dropped
     only as many times as the live tape holds its key, and records within one file are all kept (0.11.3).
     """
-    live = _lines(path)
-    fill = _lines(path.with_name(path.stem + ".fill.jsonl"))
+    base = path.name[: -len(".jsonl")]
+    d = path.parent
+    live = _parquet(d / f"{base}.parquet") + _pending(d, f"{base}.jsonl.") + _lines(path)
+    fill = _pending(d, f"{base}.fill.jsonl.") + _lines(d / f"{base}.fill.jsonl")
+    # Records from Parquet that came from a fill carry src and no rx: they are fill records.
+    stored_fill = [r for r in live if "rx" not in r and "src" in r]
+    live = [r for r in live if not ("rx" not in r and "src" in r)]
+    fill = stored_fill + fill
     if key is None or not live or not fill:
         return live + fill
     held = Counter(key(r) for r in live)
@@ -94,12 +141,16 @@ def _both(path: Path, key=None):
     return out
 
 
+def _ns(s) -> int:
+    return pd.Timestamp(s).value
+
+
 def _trade_key(r):
-    return (r.get("ts"), r.get("price"), r.get("size"), r.get("exchange"))
+    return (_ns(r.get("ts")), r.get("price"), r.get("size"), r.get("exchange"))
 
 
 def _quote_key(r):
-    return (r.get("ts"), r.get("bid"), r.get("ask"), r.get("bidSize"), r.get("askSize"))
+    return (_ns(r.get("ts")), r.get("bid"), r.get("ask"), r.get("bidSize"), r.get("askSize"))
 
 
 def read_trades(path: Path) -> pd.DataFrame:
@@ -154,6 +205,14 @@ def coverage(day_dir: Path, symbol_dir: Path, day: str, max_gap_s: float = MAX_G
         if recs:
             rx = pd.Timestamp(recs[-1]["rx"])
             last_rx = rx if last_rx is None or rx > last_rx else last_rx
+    # A compacted day keeps the latest arrival time per symbol in compacted.json (0.13.0).
+    try:
+        kept = json.loads((day_dir / "compacted.json").read_text()).get("lastRx", {}).get(symbol_dir.name)
+    except (OSError, ValueError):
+        kept = None
+    if kept:
+        rx = pd.Timestamp(kept)
+        last_rx = rx if last_rx is None or rx > last_rx else last_rx
     if start is not None and last_rx is not None:
         intervals.append((start, max(start, last_rx)))
     # Spans filled from history count as covered (0.9.4).

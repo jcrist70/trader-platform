@@ -6,7 +6,7 @@
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
-import { chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from 'node:fs';
 import { homedir, platform, tmpdir } from 'node:os';
 import { join, posix, win32 } from 'node:path';
 import { Mode, ServiceName, ServiceRecord, type Mode as ModeT, type ServiceName as ServiceNameT, type ServiceRecord as ServiceRecordT } from '@tp/contracts';
@@ -84,13 +84,54 @@ export const PORT_BLOCKS: Record<ModeT, Record<ServiceNameT, number>> = {
 };
 
 /**
+ * Where the platform keeps its data, in a folder the owner can open (ADR-0018): TP_DATA, else
+ * ~/trader-platform-data (Windows: %USERPROFILE%\trader-platform-data). Configuration, logs and service records
+ * stay in the instance root; recordings and what is built from them live here.
+ */
+export function dataHome(env: NodeJS.ProcessEnv = process.env, home: string = homedir()): string {
+  if (env.TP_DATA) return env.TP_DATA;
+  return join(home, `${PLATFORM_ID}-data`);
+}
+
+/**
  * The one market-data store per machine (ADR-0011), shared by every instance and service: TP_STORE, else
- * <TP_HOME>/store, else <platform data dir>/store. The master's recorder writes it; the stats service reads it.
+ * <TP_HOME>/store, else <data home>/store. The master's recorder writes it; the stats service reads it.
  */
 export function storeRoot(env: NodeJS.ProcessEnv = process.env): string {
   if (env.TP_STORE) return env.TP_STORE;
   if (env.TP_HOME) return join(env.TP_HOME, 'store');
-  return join(platformDataDir(), 'store');
+  return stillLegacy(join(dataHome(env), 'store'), legacyDataPaths(platform(), env).store);
+}
+
+/**
+ * Until `pnpm data move` has run, data recorded before 0.12.0 stays where it was and keeps being used, so a
+ * restart never splits a day between two folders.
+ */
+function stillLegacy(fresh: string, old: string): string {
+  const has = (p: string) => {
+    try {
+      return readdirSync(p).length > 0;
+    } catch {
+      return false;
+    }
+  };
+  return !has(fresh) && has(old) ? old : fresh;
+}
+
+/**
+ * Where the stats service keeps its runs and what trendstat builds, per mode: <data home>/stats/<mode>; under
+ * TP_HOME, and in TEST, inside the instance root (`root`) so a test never touches the owner's data.
+ */
+export function statsRoot(mode: ModeT, root: string, env: NodeJS.ProcessEnv = process.env): string {
+  if (env.TP_HOME || mode === 'test') return join(root, 'stats');
+  return stillLegacy(join(dataHome(env), 'stats', mode), join(platformDataDir(platform(), env), mode, 'stats'));
+}
+
+/** Where these lived before 0.12.0 (the platform data dir), for `pnpm data move`. */
+export function legacyDataPaths(plat: NodeJS.Platform = platform(), env: NodeJS.ProcessEnv = process.env, home: string = homedir()): { store: string; stats: Record<'prod' | 'dev', string> } {
+  const base = platformDataDir(plat, env, home);
+  const p = plat === 'win32' ? win32 : posix;
+  return { store: p.join(base, 'store'), stats: { prod: p.join(base, 'prod', 'stats'), dev: p.join(base, 'dev', 'stats') } };
 }
 
 /** TP_PORT_MASTER / TP_PORT_ORDER_ENGINE / TP_PORT_STATS override the block (0 = ephemeral). */
@@ -348,7 +389,7 @@ export class AlreadyRunningError extends Error {
   }
 }
 
-function pidAlive(pid: number): boolean {
+export function pidAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
     return true;

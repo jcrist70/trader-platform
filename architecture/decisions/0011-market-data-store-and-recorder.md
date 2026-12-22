@@ -6,7 +6,7 @@
 
 ## Decision
 
-**One store per machine**, shared by every instance: `<app data>/trader-platform/store` (TP_STORE or `<TP_HOME>/store` override). Modes keep separate instances (ADR-0002), but the market is the same market, so its tape is stored once.
+**One store per machine**, shared by every instance: `~/trader-platform-data/store` from 0.12.0 (ADR-0018; before, `<app data>/trader-platform/store`), with TP_STORE or `<TP_HOME>/store` overriding. Modes keep separate instances (ADR-0002), but the market is the same market, so its tape is stored once.
 
 **One writer at a time** (P4): a lock file in the store decides it. The master that holds the key's live stream records; any other master stands by and takes over when the writer stops or dies. In steady state that is PROD; while only DEV runs, DEV records. This refines ADR-0002's "PROD writes the raw store": the writer is whichever instance owns the live stream, never two at once.
 

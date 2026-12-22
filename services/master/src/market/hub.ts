@@ -457,7 +457,7 @@ export class MarketHub {
           const feed: Feed = body.feed === 'sip' ? 'sip' : body.feed === 'iex' ? 'iex' : (replayDays(this.recorder.status().store).find((d) => d.day === body.day)?.feed ?? 'iex');
           let replay: Replay;
           try {
-            replay = new Replay(
+            replay = await Replay.open(
               this.recorder.status().store,
               { day: body.day!, feed, ...(golden ? { golden } : {}), ...(body.symbols ? { symbols: body.symbols.map((x) => String(x).toUpperCase()) } : {}), ...(body.speed != null ? { speed: Number(body.speed) } : {}), ...(body.from ? { from: body.from } : {}) },
               {

@@ -11,6 +11,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { MarketBar, MarketQuote, MarketTrade, Mode, ReplayStatus } from '@tp/contracts';
 import type { Feed } from './alpaca.ts';
+import { hasTape, readTape, type TapeKind } from './tape.ts';
 
 export const REPLAY_SPEEDS = [1, 2, 5, 10, 30] as const;
 export type ReplaySpeed = (typeof REPLAY_SPEEDS)[number];
@@ -61,7 +62,7 @@ export function replayDays(store: string): { feed: Feed; day: string; symbols: s
     for (const day of readdirSync(join(tapes, feed)).sort().reverse()) {
       const dir = join(tapes, feed, day);
       if (!statSync(dir).isDirectory()) continue;
-      const symbols = readdirSync(dir).filter((s) => statSync(join(dir, s)).isDirectory() && (existsSync(join(dir, s, 'trades.jsonl')) || existsSync(join(dir, s, 'trades.fill.jsonl')))).sort();
+      const symbols = readdirSync(dir).filter((s) => statSync(join(dir, s)).isDirectory() && hasTape(join(dir, s), 'trades')).sort();
       if (symbols.length) out.push({ feed, day, symbols });
     }
   }
@@ -89,10 +90,23 @@ export class Replay {
   readonly lastTrade = new Map<string, MarketTrade>();
   readonly lastQuote = new Map<string, MarketQuote>();
 
-  constructor(
+  /** Reads the day (or golden tape) and prepares the replay. */
+  static async open(store: string, req: ReplayRequest, sink: ReplaySink): Promise<Replay> {
+    const dir = req.golden?.dir ?? join(store, 'tapes', req.feed, req.day);
+    const loaded = new Map<string, Record<TapeKind, Record<string, unknown>[]>>();
+    if (existsSync(dir))
+      for (const s of readdirSync(dir)) {
+        if (!statSync(join(dir, s)).isDirectory() || (req.symbols?.length && !req.symbols.includes(s))) continue;
+        loaded.set(s, { trades: await readTape(join(dir, s), 'trades'), quotes: await readTape(join(dir, s), 'quotes'), bars: await readTape(join(dir, s), 'bars') });
+      }
+    return new Replay(store, req, sink, loaded);
+  }
+
+  private constructor(
     store: string,
     req: ReplayRequest,
     private readonly sink: ReplaySink,
+    loaded: Map<string, Record<TapeKind, Record<string, unknown>[]>>,
   ) {
     this.day = req.day;
     this.feed = req.feed;
@@ -102,57 +116,18 @@ export class Replay {
     const available = readdirSync(dir).filter((s) => statSync(join(dir, s)).isDirectory());
     this.symbols = (req.symbols?.length ? req.symbols.filter((s) => available.includes(s)) : available).sort();
     if (!this.symbols.length) throw new Error(`none of ${req.symbols?.join(', ')} was recorded on ${req.day}`);
-    // Spans filled from history (0.9.4): their events have no arrival time, so they play in exchange-time
-    // order; an event the live tape also holds near a seam plays once. Counted, not just matched: distinct
-    // trades can share time, price and size (0.11.3), so a fill skips only as many as the live tape holds.
-    const fills: { from: number; to: number }[] = [];
-    if (existsSync(join(dir, 'fills.jsonl')))
-      for (const line of readFileSync(join(dir, 'fills.jsonl'), 'utf8').split('\n')) {
-        try {
-          if (line) {
-            const f = JSON.parse(line) as { from: string; to: string };
-            fills.push({ from: ms(f.from) - 2000, to: ms(f.to) + 2000 });
-          }
-        } catch {
-          /* partial line */
-        }
-      }
-    const inFill = (t: number) => fills.some((f) => t >= f.from && t <= f.to);
-    const key = (e: MarketTrade | MarketQuote | MarketBar) => (e.type === 'trade' ? `t${e.ts}|${e.price}|${e.size}` : e.type === 'quote' ? `q${e.ts}|${e.bid}|${e.ask}|${e.bidSize}|${e.askSize}` : `b${e.t}`);
-    const read = (file: string, each: (rec: Record<string, unknown>) => void) => {
-      if (!existsSync(file)) return;
-      for (const line of readFileSync(file, 'utf8').split('\n')) {
-        if (!line) continue;
-        try {
-          each(JSON.parse(line) as Record<string, unknown>);
-        } catch {
-          /* a line cut short when the recorder stopped */
-        }
-      }
-    };
+    // Every record comes through readTape (0.13.0): compacted Parquet and JSON lines alike, a fill record the
+    // live tape also holds counted once. Live records play at their arrival time; filled and imported ones
+    // never arrived live, so they play at exchange time (a bar at the end of its minute).
     for (const symbol of this.symbols) {
+      const tape = loaded.get(symbol);
       for (const kind of ['trades', 'quotes', 'bars'] as const) {
-        const seen = new Map<string, number>();
-        read(join(dir, symbol, `${kind}.jsonl`), (rec) => {
-          const { rx, ...ev } = rec as { rx: string } & (MarketTrade | MarketQuote | MarketBar);
-          const t = ms(rx);
-          if (!Number.isFinite(t)) return;
+        for (const rec of tape?.[kind] ?? []) {
+          const { rx, src: _s, ...ev } = rec as { rx?: string; src?: string } & (MarketTrade | MarketQuote | MarketBar);
           const e = ev as MarketTrade | MarketQuote | MarketBar;
-          if (fills.length && inFill(ms(e.type === 'bar' ? e.t : e.ts))) seen.set(key(e), (seen.get(key(e)) ?? 0) + 1);
-          this.events.push({ rx: t, ev: e });
-        });
-        read(join(dir, symbol, `${kind}.fill.jsonl`), (rec) => {
-          const { src: _s, ...ev } = rec as { src: string } & (MarketTrade | MarketQuote | MarketBar);
-          const e = ev as MarketTrade | MarketQuote | MarketBar;
-          const n = seen.get(key(e)) ?? 0;
-          if (n > 0) {
-            seen.set(key(e), n - 1);
-            return;
-          }
-          // A bar is known at the end of its minute; a trade or quote at its exchange time.
-          const t = e.type === 'bar' ? ms(e.t) + 60_000 : ms(e.ts);
+          const t = rx !== undefined ? ms(rx) : e.type === 'bar' ? ms(e.t) + 60_000 : ms(e.ts);
           if (Number.isFinite(t)) this.events.push({ rx: t, ev: e });
-        });
+        }
       }
     }
     if (!this.events.length) throw new Error(`the tape for ${req.day} is empty`);

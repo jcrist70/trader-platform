@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "trader-platform master",
-    "version": "0.9.3",
-    "x-contracts-version": "0.7.1"
+    "version": "0.13.0",
+    "x-contracts-version": "0.8.1"
   },
   "servers": [
     {
@@ -392,6 +392,125 @@
                   "$ref": "#/components/schemas/ApiError"
                 }
               }
+            }
+          }
+        }
+      }
+    },
+    "/v1/history": {
+      "get": {
+        "summary": "History fills (newest first); with ?id= one fill; with ?feed=&day=[&symbols=] the gaps a fill would fetch now",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "feed",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "iex",
+                "sip"
+              ]
+            }
+          },
+          {
+            "name": "day",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "symbols",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{ jobs: HistoryJob[] }, HistoryJob, or the gaps",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such fill",
+            "content": {
+              "application/json": {}
+            }
+          }
+        }
+      }
+    },
+    "/v1/history/fill": {
+      "post": {
+        "summary": "Fill a day’s gaps in 09:30–16:00 ET from Alpaca history, on the day’s own feed; a day never recorded needs symbols and is fetched whole",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "feed": "sip",
+                "day": "2026-12-21",
+                "symbols": [
+                  "RGTI"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Queued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryJob"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad input",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No market-data key",
+            "content": {
+              "application/json": {}
             }
           }
         }
@@ -1046,6 +1165,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "id": {
+            "description": "The trade id the feed gives (unique with the exchange). Two trades can share time, price, size and exchange (0.11.3).",
+            "type": "string"
           }
         },
         "required": [
@@ -1209,6 +1332,146 @@
         "required": [
           "type",
           "state"
+        ],
+        "additionalProperties": false
+      },
+      "HistoryJob": {
+        "id": "HistoryJob",
+        "description": "A fill of a recorded (or never recorded) day from Alpaca history, on the day’s own feed.",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "feed": {
+            "type": "string",
+            "enum": [
+              "iex",
+              "sip"
+            ]
+          },
+          "day": {
+            "type": "string"
+          },
+          "symbols": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "after-close"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "done",
+              "failed"
+            ]
+          },
+          "gaps": {
+            "description": "The parts of 09:30–16:00 ET that neither the live recording nor an earlier fill or import covered.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string"
+                },
+                "kinds": {
+                  "description": "Only these kinds are missing here (an imported MDX day has trades and bars, not quotes); absent: all.",
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "trades",
+                      "quotes",
+                      "bars"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "from",
+                "to"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "counts": {
+            "type": "object",
+            "properties": {
+              "trades": {
+                "type": "number"
+              },
+              "quotes": {
+                "type": "number"
+              },
+              "bars": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "trades",
+              "quotes",
+              "bars"
+            ],
+            "additionalProperties": false
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string"
+          },
+          "endedAt": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "feed",
+          "day",
+          "symbols",
+          "reason",
+          "state",
+          "gaps",
+          "counts",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      },
+      "HistoryEvent": {
+        "id": "HistoryEvent",
+        "description": "A history fill changed state or progressed.",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "history"
+          },
+          "job": {
+            "$ref": "#/components/schemas/HistoryJob"
+          }
+        },
+        "required": [
+          "type",
+          "job"
         ],
         "additionalProperties": false
       },
@@ -1723,6 +1986,9 @@
           },
           {
             "$ref": "#/components/schemas/ReplayStatus"
+          },
+          {
+            "$ref": "#/components/schemas/HistoryEvent"
           }
         ]
       },
@@ -1754,6 +2020,10 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "id": {
+                "description": "The trade id the feed gives (unique with the exchange). Two trades can share time, price, size and exchange (0.11.3).",
+                "type": "string"
               }
             },
             "required": [

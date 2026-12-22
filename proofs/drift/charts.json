@@ -1,21 +1,21 @@
 {
-  "generatedAt": "2026-12-22T15:48:27.139Z",
+  "generatedAt": "2026-12-22T17:14:14.832Z",
   "tape": {
     "source": "SIP day tape in the store",
     "symbol": "RGTI",
-    "day": "2026-08-03",
-    "barsSource": "mdx-embed (MDX bundle)",
-    "bars": 390,
-    "trades": 147190,
-    "quotes": 0
+    "day": "2026-12-22",
+    "barsSource": "Alpaca live stream",
+    "bars": 265,
+    "trades": 48415,
+    "quotes": 163522
   },
   "builders": [
     {
       "name": "tape",
-      "note": "the day tape's own bars (mdx-embed (MDX bundle)); the reference",
-      "sessionMinutes": 390,
+      "note": "the day tape's own bars (Alpaca live stream); the reference",
+      "sessionMinutes": 163,
       "missing": 0,
-      "outside": 0,
+      "outside": 102,
       "differ": {
         "o": 0,
         "h": 0,
@@ -26,63 +26,92 @@
       "maxDiff": 0,
       "volumePct": 0,
       "firstLast": [
-        "09:30",
-        "15:59"
+        "07:25",
+        "12:12"
       ],
       "examples": []
     },
     {
       "name": "all prints",
       "note": "every trade, no condition filter",
-      "sessionMinutes": 390,
+      "sessionMinutes": 164,
       "missing": 0,
-      "outside": 0,
+      "outside": 123,
       "differ": {
-        "o": 27,
-        "h": 34,
-        "l": 36,
-        "c": 27,
-        "any": 112
+        "o": 57,
+        "h": 96,
+        "l": 53,
+        "c": 61,
+        "any": 140
       },
-      "maxDiff": 0.94,
-      "volumePct": 0,
+      "maxDiff": 0.166,
+      "volumePct": -0.01,
       "firstLast": [
-        "09:30",
-        "15:59"
+        "07:25",
+        "12:13"
       ],
       "examples": [
-        "09:30: 14.91/14.98/14.70/14.76 vs 14.91/14.98/14.70/14.75",
-        "09:34: 14.93/15.03/14.90/14.99 vs 14.90/15.03/14.90/14.99",
-        "09:35: 14.99/15.09/14.90/15.08 vs 14.99/15.09/14.97/15.08"
+        "09:30: 12.31/12.59/12.25/12.41 vs 12.31/12.58/12.25/12.40",
+        "09:31: 12.40/12.44/12.24/12.27 vs 12.38/12.38/12.24/12.27",
+        "09:32: 12.26/12.43/12.18/12.24 vs 12.28/12.30/12.18/12.25"
       ]
     },
     {
       "name": "mdx-embed",
       "note": "trading-tools buildBars with its bar rules (numeric condition codes)",
-      "sessionMinutes": 390,
+      "sessionMinutes": 164,
       "missing": 0,
-      "outside": 0,
+      "outside": 123,
       "differ": {
-        "o": 0,
-        "h": 0,
-        "l": 0,
-        "c": 0,
-        "any": 0
+        "o": 43,
+        "h": 70,
+        "l": 30,
+        "c": 54,
+        "any": 117
       },
-      "maxDiff": 0,
+      "maxDiff": 0.0815,
+      "volumePct": -0.01,
+      "firstLast": [
+        "07:25",
+        "12:13"
+      ],
+      "examples": [
+        "09:30: 12.31/12.59/12.25/12.41 vs 12.31/12.58/12.25/12.40",
+        "09:31: 12.40/12.40/12.24/12.27 vs 12.38/12.38/12.24/12.27",
+        "09:32: 12.26/12.30/12.18/12.24 vs 12.28/12.30/12.18/12.25"
+      ]
+    },
+    {
+      "name": "Trader v01 chart",
+      "note": "live candle from quote mids merged with polled bars (chartBars.ts)",
+      "sessionMinutes": 164,
+      "missing": 0,
+      "outside": 125,
+      "differ": {
+        "o": 78,
+        "h": 33,
+        "l": 14,
+        "c": 0,
+        "any": 88
+      },
+      "maxDiff": 0.04,
       "volumePct": 0,
       "firstLast": [
-        "09:30",
-        "15:59"
+        "07:25",
+        "12:13"
       ],
-      "examples": []
+      "examples": [
+        "09:30: 12.35/12.58/12.25/12.40 vs 12.31/12.58/12.25/12.40",
+        "09:31: 12.41/12.41/12.24/12.27 vs 12.38/12.38/12.24/12.27",
+        "09:32: 12.27/12.30/12.18/12.25 vs 12.28/12.30/12.18/12.25"
+      ]
     },
     {
       "name": "tradeTutor v01 replay",
       "note": "bars its replay loads for the day (alpacaBars.ts); asked Alpaca for 05:10–20:00 UTC",
-      "sessionMinutes": 390,
+      "sessionMinutes": 163,
       "missing": 0,
-      "outside": 0,
+      "outside": 53,
       "differ": {
         "o": 0,
         "h": 0,
@@ -93,17 +122,17 @@
       "maxDiff": 0,
       "volumePct": 0,
       "firstLast": [
-        "09:30",
-        "15:59"
+        "08:30",
+        "12:12"
       ],
       "examples": []
     },
     {
       "name": "tradeAgent v01 replay",
       "note": "bars its replay loads for the day (alpacaBars.ts); asked Alpaca for 05:10–20:00 UTC",
-      "sessionMinutes": 390,
+      "sessionMinutes": 163,
       "missing": 0,
-      "outside": 0,
+      "outside": 53,
       "differ": {
         "o": 0,
         "h": 0,
@@ -114,8 +143,8 @@
       "maxDiff": 0,
       "volumePct": 0,
       "firstLast": [
-        "09:30",
-        "15:59"
+        "08:30",
+        "12:12"
       ],
       "examples": []
     }

@@ -62,7 +62,8 @@ export function freezeGolden(store: string, feed: 'iex' | 'sip', day: string, op
   const rel: string[] = [];
   if (existsSync(join(src, 'segments.jsonl'))) rel.push('segments.jsonl');
   if (existsSync(join(src, 'fills.jsonl'))) rel.push('fills.jsonl');
-  for (const s of symbols) for (const f of readdirSync(join(src, s)).sort()) if (f.endsWith('.jsonl')) rel.push(`${s}/${f}`);
+  if (existsSync(join(src, 'compacted.json'))) rel.push('compacted.json');
+  for (const s of symbols) for (const f of readdirSync(join(src, s)).sort()) if (f.endsWith('.jsonl') || f.endsWith('.parquet') || f.endsWith('.compacting')) rel.push(`${s}/${f}`);
 
   // Copy into a temporary folder, hash the copies (not the originals, which may move on), then name it.
   const root = goldenRoot(store);

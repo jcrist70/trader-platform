@@ -2,6 +2,41 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.13.1] — 2026-12-22 — trendstat reads compacted days
+
+### Delivers
+
+- **Fixed: trendstat's tape reader saw no trades or quotes in a compacted day.** A Parquet file holds one kind, so it has no `type` column; the TypeScript reader put the type back, the Python reader did not, and every row was skipped. Found by 0.13.0's read-back test on the first machine with pyarrow (the owner's Mac).
+
+### Observe it
+
+- `pnpm rev`: the test "trendstat's reader reads a compacted day the same" passes on a machine with pyarrow.
+
+## [0.13.0] — 2026-12-22 — finished days compacted to Parquet
+
+### Delivers
+
+- **`pnpm tapes compact`** (ADR-0019) turns each finished day (never today) into `trades.parquet`, `quotes.parquet` and `bars.parquet` per symbol, ZSTD-compressed: every field of every live and filled record, times to the nanosecond. The JSON lines are renamed first, the Parquet is read back and compared with them row for row, and only then are they deleted. `compacted.json` keeps row counts, hashes and the latest arrival time. A line the store could not keep exactly stops compaction before anything moves.
+- RGTI 2026-08-03 (147,190 trades, 390 bars): **23.8 MB of JSON lines → 0.5 MB of Parquet**, in about 2 seconds.
+- **Every reader reads compacted days:** one reader (`readTape`) behind the replay, gap planning, the tape list (`compacted` after the size), golden tapes and the drift tools; trendstat's reader reads Parquet with pyarrow. Data that arrives later for a compacted day goes beside it and is folded in by the next compaction.
+- New dependencies: hyparquet and hyparquet-writer (pure JavaScript).
+
+### Observe it
+
+- `pnpm tapes compact`, then `pnpm tapes` (sizes drop, `compacted`), and `pnpm drift charts --day 2026-08-03` reads the compacted day.
+
+## [0.12.0] — 2026-12-22 — your data in ~/trader-platform-data
+
+### Delivers
+
+- **Recordings and what is built from them now live in `~/trader-platform-data`** (Windows `%USERPROFILE%\trader-platform-data`; ADR-0018): `store/` for every recording, fill, import and golden tape, `stats/<mode>/` for trendstat's built bars, reports and runs. `TP_DATA` puts the folder elsewhere. Configuration, logs and run records stay in the instance folders.
+- **`pnpm data`** shows the folder, the store and the stats outputs with their sizes, and anything still in the old place. **`pnpm data move`** moves data from before 0.12.0 out of the application-data folder; it refuses while a master or stats service is running.
+- Until the move, data from before keeps being used where it is, so restarting on this rev never splits a day between two folders.
+
+### Observe it
+
+- Stop `pnpm dev`, run `pnpm data move`, start `pnpm dev`; then `pnpm data` and `pnpm tapes` show the recordings in `~/trader-platform-data/store`.
+
 ## [0.11.3] — 2026-12-22 — chart drift; same-looking trades kept
 
 ### Delivers

@@ -8,7 +8,7 @@
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { StatsBars, StatsRunRequest, StatsStatus, type PythonRuntime } from '@tp/contracts';
-import { storeRoot } from '@tp/instance';
+import { statsRoot, storeRoot } from '@tp/instance';
 import { existsSync } from 'node:fs';
 import { HttpError, PLATFORM_VERSION, queryOf, readJson, runAsMain } from '@tp/service-kit';
 import { Jobs, refuse } from './jobs.ts';
@@ -31,7 +31,7 @@ await runAsMain({
     const look = () => (python = findPython(REPO, ctx.root));
     look();
     jobs = new Jobs(
-      join(ctx.root, 'stats'),
+      statsRoot(ctx.mode, ctx.root),
       CODE,
       storeRoot(),
       () => (python?.ok ? python.interpreter : look().ok ? python!.interpreter : undefined),

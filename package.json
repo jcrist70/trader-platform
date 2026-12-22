@@ -1,6 +1,6 @@
 {
   "name": "trader-platform",
-  "version": "0.11.3",
+  "version": "0.13.1",
   "private": true,
   "description": "Trader platform rev2: order engine and master services, shared contracts, PROD/DEV/TEST instances.",
   "type": "module",
@@ -25,6 +25,7 @@
     "profiles": "node --import tsx tools/profiles.ts",
     "desk": "node --import tsx tools/desk.ts",
     "tapes": "node --import tsx tools/tapes.ts",
+    "data": "node --import tsx tools/data.ts",
     "stats": "node --import tsx tools/stats.ts",
     "drift": "node tools/drift.mjs"
   },
@@ -37,7 +38,9 @@
     "@tp/client": "workspace:*",
     "@tp/contracts": "workspace:*",
     "@tp/instance": "workspace:*",
-    "@tp/service-kit": "workspace:*"
+    "@tp/service-kit": "workspace:*",
+    "hyparquet": "^1.35.3",
+    "hyparquet-writer": "^0.18.12"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

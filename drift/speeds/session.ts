@@ -4,54 +4,25 @@
  * Bars come from the tape's bars where it has them (Alpaca's official bars, or an MDX bundle's), else are
  * built from the trades.
  */
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import type { Session, TapeBar, TapeTrade } from './harness.ts';
 import { etOffset } from './harness.ts';
+import { readTape } from '../../services/master/src/market/tape.ts';
 
-function lines(file: string): Record<string, unknown>[] {
-  if (!existsSync(file)) return [];
-  return readFileSync(file, 'utf8')
-    .split('\n')
-    .filter(Boolean)
-    .map((l) => JSON.parse(l) as Record<string, unknown>);
-}
-
-/**
- * A live tape file and its fill, where a fill record the live tape also holds counts once. Counted, not just
- * matched: distinct trades can share time, price, size and exchange, so records within one file are all kept.
- */
-export function liveAndFill(symbolDir: string, kind: 'trades' | 'quotes'): Record<string, unknown>[] {
-  const key = (r: Record<string, unknown>) => (kind === 'trades' ? `${r.ts}|${r.price}|${r.size}|${r.exchange}` : `${r.ts}|${r.bid}|${r.ask}|${r.bidSize}|${r.askSize}`);
-  const live = lines(join(symbolDir, `${kind}.jsonl`));
-  const held = new Map<string, number>();
-  for (const r of live) held.set(key(r), (held.get(key(r)) ?? 0) + 1);
-  const out = [...live];
-  for (const r of lines(join(symbolDir, `${kind}.fill.jsonl`))) {
-    const n = held.get(key(r)) ?? 0;
-    if (n > 0) held.set(key(r), n - 1);
-    else out.push(r);
-  }
-  return out;
-}
-
-export function loadSession(symbolDir: string, day: string, symbol: string, window: { from: string; to: string }): Session {
+export async function loadSession(symbolDir: string, day: string, symbol: string, window: { from: string; to: string }): Promise<Session> {
   const off = etOffset(day);
   const from = Date.parse(`${day}T${window.from}${off}`);
   const to = Date.parse(`${day}T${window.to}${off}`);
   const trades: TapeTrade[] = [];
-  for (const r of liveAndFill(symbolDir, 'trades')) {
+  for (const r of await readTape(symbolDir, 'trades')) {
     const tMs = Date.parse(String(r.ts));
     if (tMs >= from && tMs < to) trades.push({ tMs, p: Number(r.price), s: Number(r.size) });
   }
   trades.sort((a, b) => a.tMs - b.tMs);
   const byTime = new Map<number, TapeBar>();
-  for (const f of ['bars.jsonl', 'bars.fill.jsonl']) {
-    for (const r of lines(join(symbolDir, f))) {
-      const t = Date.parse(String(r.t));
-      if (!(t >= from && t < to)) continue;
-      byTime.set(t / 1000, { time: t / 1000, open: Number(r.o), high: Number(r.h), low: Number(r.l), close: Number(r.c), volume: Number(r.v) });
-    }
+  for (const r of await readTape(symbolDir, 'bars')) {
+    const t = Date.parse(String(r.t));
+    if (!(t >= from && t < to)) continue;
+    byTime.set(t / 1000, { time: t / 1000, open: Number(r.o), high: Number(r.h), low: Number(r.l), close: Number(r.c), volume: Number(r.v) });
   }
   if (!byTime.size) {
     for (const tr of trades) {

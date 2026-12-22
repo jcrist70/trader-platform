@@ -11,17 +11,23 @@
  *   pnpm tapes fill sip 2026-12-21 [--symbols RGTI ...]
  *                                                fill those gaps from Alpaca history (0.9.4); a day never
  *                                                recorded needs --symbols and is fetched whole
+ *   pnpm tapes compact [--day 2026-08-03] [--feed sip]
+ *                                                finished days (not today) to Parquet (0.13.0), checked row for
+ *                                                row before the JSON lines are deleted
  *   pnpm tapes import-mdx [--dir <mdx folder>] [--symbols RGTI ...] [--days 2026-08-03 ...]
  *                                                import MDX bundles (0.10.0), checked against their hashes;
  *                                                default folder MDX_DATA_DIR or ~/Downloads/_DATA/mdx-data
  *   add --mode prod to ask the PROD master (default DEV). gaps and fill need the master running: it
  *   holds the market-data key and does the fetching.
  */
+import { existsSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import type { HistoryJob, Mode } from '@tp/contracts';
 import { instanceRoot, openSecretStore, readServiceRecord, resolveMode } from '@tp/instance';
 import { freezeGolden, listGolden, verifyGolden } from '../services/master/src/market/golden.ts';
 import { defaultMdxDir, importMdx } from '../services/master/src/market/mdx.ts';
 import { listTapes, storeRoot } from '../services/master/src/market/recorder.ts';
+import { compactDay, etTodayYmd } from '../services/master/src/market/tape.ts';
 
 const root = storeRoot(process.env);
 const argv = process.argv.slice(2);
@@ -63,7 +69,32 @@ async function master(): Promise<<T>(method: string, path: string, body?: unknow
 
 const et = (iso: string) => new Intl.DateTimeFormat('en-GB', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date(iso));
 
-if (cmd === 'import-mdx') {
+if (cmd === 'compact') {
+  const only = flagValues('--day')?.[0];
+  const feeds = flagValues('--feed') ?? ['iex', 'sip'];
+  const today = etTodayYmd();
+  const mb = (n: number) => `${(n / 1e6).toFixed(1)} MB`;
+  let any = false;
+  try {
+    for (const feed of feeds) {
+      const dir = join(root, 'tapes', feed);
+      if (!existsSync(dir)) continue;
+      for (const day of readdirSync(dir).sort()) {
+        if ((only && day !== only) || (!only && day >= today)) continue;
+        const res = await compactDay(join(dir, day), { today });
+        if (!res.length) continue;
+        any = true;
+        const before = res.reduce((a, r) => a + r.jsonlBytes, 0);
+        const after = res.reduce((a, r) => a + r.parquetBytes, 0);
+        console.log(`  ${day}  ${feed.toUpperCase().padEnd(3)}  ${res.map((r) => `${r.symbol} ${r.kind} ${r.rows.toLocaleString('en-US')}`).join(', ')}  ${mb(before)} of JSON lines → ${mb(after)} Parquet (checked row for row)`);
+      }
+    }
+    if (!any) console.log(only ? `nothing to compact on ${only}` : 'nothing to compact: every finished day is already compacted');
+  } catch (err) {
+    console.error((err as Error).message);
+    process.exit(1);
+  }
+} else if (cmd === 'import-mdx') {
   const dir = flagValues('--dir')?.[0] ?? defaultMdxDir(process.env);
   try {
     const res = await importMdx(root, dir, { ...(flagValues('--symbols') ? { symbols: flagValues('--symbols')!.map((s) => s.toUpperCase()) } : {}), ...(flagValues('--days') ? { days: flagValues('--days')! } : {}) });
@@ -148,12 +179,14 @@ if (cmd === 'import-mdx') {
   if (!tapes.length) console.log('  nothing recorded yet: run pnpm dev, open pnpm desk, and add symbols to the watch list during market hours');
   for (const t of tapes) {
     const f = (k: string) => {
+      const stored = t.files[`${k}.parquet`]?.lines ?? 0;
       const live = t.files[k]?.lines ?? 0;
       const filled = t.files[`${k}.fill`]?.lines ?? 0;
-      return `${live.toLocaleString('en-US')} ${k}${filled ? ` (+${filled.toLocaleString('en-US')} filled)` : ''}`;
+      return `${(stored + live).toLocaleString('en-US')} ${k}${filled ? ` (+${filled.toLocaleString('en-US')} filled)` : ''}`;
     };
     const bytes = Object.values(t.files).reduce((a, x) => a + x.bytes, 0);
-    console.log(`  ${t.day}  ${t.feed.toUpperCase().padEnd(3)}  ${t.symbol.padEnd(6)}  ${f('trades')}, ${f('quotes')}, ${f('bars')}  (${kb(bytes)})`);
+    const compacted = Object.keys(t.files).some((k) => k.endsWith('.parquet'));
+    console.log(`  ${t.day}  ${t.feed.toUpperCase().padEnd(3)}  ${t.symbol.padEnd(6)}  ${f('trades')}, ${f('quotes')}, ${f('bars')}  (${kb(bytes)}${compacted ? ', compacted' : ''})`);
   }
   const golden = listGolden(root);
   if (golden.length) {

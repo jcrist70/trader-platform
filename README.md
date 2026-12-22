@@ -38,7 +38,9 @@ pnpm dev
 | DEV | 47510 | 47520 | 47530 | `~/Library/Application Support/trader-platform/dev` | `%LOCALAPPDATA%\trader-platform\dev` |
 | TEST | random | random | random | temporary | temporary |
 
-`TP_MODE` picks the mode (default `dev`); `TP_HOME` moves the instance folders; `TP_PORT_MASTER`, `TP_PORT_ORDER_ENGINE`, and `TP_PORT_STATS` change a port.
+`TP_MODE` picks the mode (default `dev`); `TP_HOME` moves the instance folders; `TP_PORT_MASTER`, `TP_PORT_ORDER_ENGINE`, and `TP_PORT_STATS` change a port. The instance folders hold configuration, logs and run records only.
+
+**Your data is in `~/trader-platform-data`** (Windows: `C:\Users\<you>\trader-platform-data`; ADR-0018): `store/` holds every recording, fill, import and golden tape, `stats/<mode>/` what trendstat builds and its runs. `TP_DATA` puts it elsewhere. `pnpm data` shows where everything is and its size. Data recorded before 0.12.0 stays in use where it was until you stop `pnpm dev` and run `pnpm data move`.
 
 ## The desk
 
@@ -100,6 +102,10 @@ A day counts as whole when the recording covers 09:30–16:00 ET with at most tw
 
 `pnpm drift charts --day 2026-12-22` (or `--golden <id>`) compares the day tape's own 1-minute bars with the candles each tool builds from the same day (every print, mdx-embed's rules, Trader v01's chart, the tutor's and agent's replay) in `proofs/drift/charts.md`. Trader's chart needs the day's quotes.
 
+## Compacting finished days
+
+`pnpm tapes compact` turns every finished day (never today) into Parquet (`trades.parquet`, `quotes.parquet`, `bars.parquet`, ZSTD), about a fiftieth of the JSON lines' size, and deletes the JSON lines only after reading the Parquet back and comparing it row for row (ADR-0019). Data that arrives for that day later goes beside it and is folded in next time. Every reader (replay, golden tapes, trendstat, the drift tools) reads compacted and uncompacted days alike.
+
 ## Importing MDX bundles
 
 Days already fetched by trading-tools' mdx-embed are imported, not fetched again (ADR-0016):
@@ -138,7 +144,7 @@ The desk's Replay picker lists golden tapes with ★. Every reader checks the ha
 
 ## Recording
 
-While the desk watches symbols, the master records every trade, quote, and bar for them into one market-data store per machine (`<app data>/trader-platform/store`). `pnpm tapes` lists what is recorded. The desk's *REC* pill shows it working.
+While the desk watches symbols, the master records every trade, quote, and bar for them into one market-data store per machine (`~/trader-platform-data/store`). `pnpm tapes` lists what is recorded. The desk's *REC* pill shows it working.
 
 ## Replay (DEV)
 

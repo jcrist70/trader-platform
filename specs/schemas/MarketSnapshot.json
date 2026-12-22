@@ -27,6 +27,10 @@
           "items": {
             "type": "string"
           }
+        },
+        "id": {
+          "description": "The trade id the feed gives (unique with the exchange). Two trades can share time, price, size and exchange (0.11.3).",
+          "type": "string"
         }
       },
       "required": [

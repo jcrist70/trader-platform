@@ -1,0 +1,836 @@
+TAP version 13
+# Subtest: times keep their nanoseconds; anything not UTC text is refused
+ok 1 - times keep their nanoseconds; anything not UTC text is refused
+  ---
+  duration_ms: 0.710083
+  type: 'test'
+  ...
+# Subtest: a finished day compacts to Parquet, checked row for row; every reader reads it the same
+ok 2 - a finished day compacts to Parquet, checked row for row; every reader reads it the same
+  ---
+  duration_ms: 84.233417
+  type: 'test'
+  ...
+# Subtest: compaction refuses today, and a line it could not keep exactly, before anything moves
+ok 3 - compaction refuses today, and a line it could not keep exactly, before anything moves
+  ---
+  duration_ms: 1.737834
+  type: 'test'
+  ...
+# Subtest: trendstat’s reader reads a compacted day the same (where Python has pyarrow)
+not ok 4 - trendstat’s reader reads a compacted day the same (where Python has pyarrow)
+  ---
+  duration_ms: 1876.991667
+  type: 'test'
+  location: '/Users/jcrist/Downloads/CURSOR-2026-C/trader-platform/tests/compact.test.ts:1:5760'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + '0 0 09:29:00–09:30:01\n'
+    - '4 1 09:29:00–09:30:01\n'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: |-
+    4 1 09:29:00–09:30:01
+    
+  actual: |-
+    0 0 09:29:00–09:30:01
+    
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/Users/jcrist/Downloads/CURSOR-2026-C/trader-platform/tests/compact.test.ts:95:10)
+    async Test.run (node:internal/test_runner/test:1125:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:787:7)
+  ...
+# Subtest: modes are exactly prod, dev, test
+ok 5 - modes are exactly prod, dev, test
+  ---
+  duration_ms: 0.786417
+  type: 'test'
+  ...
+# Subtest: health rejects missing fields and accepts a full record
+ok 6 - health rejects missing fields and accepts a full record
+  ---
+  duration_ms: 3.83825
+  type: 'test'
+  ...
+# Subtest: a broker profile names a credential item, never holds a key
+ok 7 - a broker profile names a credential item, never holds a key
+  ---
+  duration_ms: 0.417333
+  type: 'test'
+  ...
+# Subtest: stream messages are either an event or a reset
+ok 8 - stream messages are either an event or a reset
+  ---
+  duration_ms: 0.659833
+  type: 'test'
+  ...
+# Subtest: specs are generated from the same schemas
+ok 9 - specs are generated from the same schemas
+  ---
+  duration_ms: 41.154166
+  type: 'test'
+  ...
+# Subtest: every $ref in every generated document resolves inside that document
+ok 10 - every $ref in every generated document resolves inside that document
+  ---
+  duration_ms: 63.361583
+  type: 'test'
+  ...
+# Subtest: the OpenAPI documents list every route the services serve
+ok 11 - the OpenAPI documents list every route the services serve
+  ---
+  duration_ms: 32.571083
+  type: 'test'
+  ...
+# Subtest: the data folder is in the home folder; TP_DATA moves it; tests keep their own
+ok 12 - the data folder is in the home folder; TP_DATA moves it; tests keep their own
+  ---
+  duration_ms: 0.390833
+  type: 'test'
+  ...
+# Subtest: old data stays in use until pnpm data move; the move refuses while the master runs
+ok 13 - old data stays in use until pnpm data move; the move refuses while the master runs
+  ---
+  duration_ms: 958.587083
+  type: 'test'
+  ...
+# Subtest: pnpm drift charts --synthetic: every builder against the tape; the tutor’s replay window on a winter day
+ok 14 - pnpm drift charts --synthetic: every builder against the tape; the tutor’s replay window on a winter day
+  ---
+  duration_ms: 709.900375
+  type: 'test'
+  ...
+# Subtest: pnpm drift engines: twelve scenarios on three engines, the same result every run
+ok 15 - pnpm drift engines: twelve scenarios on three engines, the same result every run
+  ---
+  duration_ms: 10696.325708
+  type: 'test'
+  ...
+# Subtest: the virtual clock fires timers in time order, lets promises settle between them, and moves Date
+ok 16 - the virtual clock fires timers in time order, lets promises settle between them, and moves Date
+  ---
+  duration_ms: 2.963916
+  type: 'test'
+  ...
+# Subtest: pnpm drift speeds --synthetic: both apps at six speeds; without a fill delay the fills match at every speed
+ok 17 - pnpm drift speeds --synthetic: both apps at six speeds; without a fill delay the fills match at every speed
+  ---
+  duration_ms: 41508.0605
+  type: 'test'
+  ...
+# Subtest: pnpm drift sources: identical, same code, drifted, counterparts; wiring and tests left out
+ok 18 - pnpm drift sources: identical, same code, drifted, counterparts; wiring and tests left out
+  ---
+  duration_ms: 369.926166
+  type: 'test'
+  ...
+# Subtest: the feed’s trade id is kept on every trade
+ok 19 - the feed’s trade id is kept on every trade
+  ---
+  duration_ms: 0.493709
+  type: 'test'
+  ...
+# Subtest: replay, drift loaders and trendstat’s reader keep same-looking trades and count a seam once
+ok 20 - replay, drift loaders and trendstat’s reader keep same-looking trades and count a seam once
+  ---
+  duration_ms: 413.647083
+  type: 'test'
+  ...
+# Subtest: a recorded day freezes under its content hash, read-only; the same data gives the same id; a change is caught
+ok 21 - a recorded day freezes under its content hash, read-only; the same data gives the same id; a change is caught
+  ---
+  duration_ms: 418.410667
+  type: 'test'
+  ...
+# Subtest: the master replays a golden tape after checking its hashes, and refuses one that changed
+ok 22 - the master replays a golden tape after checking its hashes, and refuses one that changed
+  ---
+  duration_ms: 158.864667
+  type: 'test'
+  ...
+# Subtest: trendstat bars: a few seconds of restart gaps still make a whole day; golden tapes build into their own folder
+ok 23 - trendstat bars: a few seconds of restart gaps still make a whole day; golden tapes build into their own folder
+  ---
+  duration_ms: 2183.046042
+  type: 'test'
+  ...
+# Subtest: gaps are the parts of 09:30–16:00 ET nothing covers; seams under a second are not gaps
+ok 24 - gaps are the parts of 09:30–16:00 ET nothing covers; seams under a second are not gaps
+  ---
+  duration_ms: 11.12625
+  type: 'test'
+  ...
+# Subtest: the master fills a recorded day’s gaps from history on its own feed, beside the live tape, and only once
+ok 25 - the master fills a recorded day’s gaps from history on its own feed, beside the live tape, and only once
+  ---
+  duration_ms: 871.184084
+  type: 'test'
+  ...
+# Subtest: a day never recorded is fetched whole for the symbols named; without symbols it is refused
+ok 26 - a day never recorded is fetched whole for the symbols named; without symbols it is refused
+  ---
+  duration_ms: 237.963959
+  type: 'test'
+  ...
+# Subtest: a key without SIP: old SIP history fills; the last 15 minutes are left for later, and said so
+ok 27 - a key without SIP: old SIP history fills; the last 15 minutes are left for later, and said so
+  ---
+  duration_ms: 339.904959
+  type: 'test'
+  ...
+# Subtest: after the close the recording master fills the day’s gaps by itself
+ok 28 - after the close the recording master fills the day’s gaps by itself
+  ---
+  duration_ms: 530.378833
+  type: 'test'
+  ...
+# Subtest: trendstat’s bars count filled spans as recorded and list them
+ok 29 - trendstat’s bars count filled spans as recorded and list them
+  ---
+  duration_ms: 1815.266917
+  type: 'test'
+  ...
+# Subtest: mode defaults to dev and rejects anything but prod, dev, test
+ok 30 - mode defaults to dev and rejects anything but prod, dev, test
+  ---
+  duration_ms: 0.607916
+  type: 'test'
+  ...
+# Subtest: PROD, DEV, and TEST never share a root, a port block, or a credential namespace
+ok 31 - PROD, DEV, and TEST never share a root, a port block, or a credential namespace
+  ---
+  duration_ms: 0.308417
+  type: 'test'
+  ...
+# Subtest: TEST without TP_HOME gets a fresh temporary root each time
+ok 32 - TEST without TP_HOME gets a fresh temporary root each time
+  ---
+  duration_ms: 0.169833
+  type: 'test'
+  ...
+# Subtest: tokens are generated once, stored 0600, and namespaced by mode
+ok 33 - tokens are generated once, stored 0600, and namespaced by mode
+  ---
+  duration_ms: 0.921458
+  type: 'test'
+  ...
+# Subtest: one process per service per instance; a dead owner’s lock is taken over
+ok 34 - one process per service per instance; a dead owner’s lock is taken over
+  ---
+  duration_ms: 1.219541
+  type: 'test'
+  ...
+# Subtest: each platform keeps instances in its own per-user application-data folder
+ok 35 - each platform keeps instances in its own per-user application-data folder
+  ---
+  duration_ms: 0.154417
+  type: 'test'
+  ...
+# Subtest: replaceFile swaps a file in place
+ok 36 - replaceFile swaps a file in place
+  ---
+  duration_ms: 1.255625
+  type: 'test'
+  ...
+# Subtest: buy several times, close the lot you choose at your price, the others stay; the other side is refused while lots are open
+ok 37 - buy several times, close the lot you choose at your price, the others stay; the other side is refused while lots are open
+  ---
+  duration_ms: 424.410667
+  type: 'test'
+  ...
+# Subtest: partial fills build one lot; Full only sends fill-or-kill; the default comes from config/trading.json
+ok 38 - partial fills build one lot; Full only sends fill-or-kill; the default comes from config/trading.json
+  ---
+  duration_ms: 422.724542
+  type: 'test'
+  ...
+# Subtest: a fill the stream never reported is recovered from the fill history as the exact piece, with a notice
+ok 39 - a fill the stream never reported is recovered from the fill history as the exact piece, with a notice
+  ---
+  duration_ms: 454.168792
+  type: 'test'
+  ...
+# Subtest: without the fill history, a missed fill is recovered from the order totals and marked so
+ok 40 - without the fill history, a missed fill is recovered from the order totals and marked so
+  ---
+  duration_ms: 440.30525
+  type: 'test'
+  ...
+# Subtest: another program on the account: its buy opens an external lot, its sell closes lots oldest first; both announced
+ok 41 - another program on the account: its buy opens an external lot, its sell closes lots oldest first; both announced
+  ---
+  duration_ms: 356.618458
+  type: 'test'
+  ...
+# Subtest: when the broker’s reports lag, the discrepancy is announced at once and clears by itself
+ok 42 - when the broker’s reports lag, the discrepancy is announced at once and clears by itself
+  ---
+  duration_ms: 1379.371375
+  type: 'test'
+  ...
+# Subtest: flatten closes every lot of one symbol; flatten all closes every lot and cancels working orders
+ok 43 - flatten closes every lot of one symbol; flatten all closes every lot and cancels working orders
+  ---
+  duration_ms: 411.274667
+  type: 'test'
+  ...
+# Subtest: first start: today’s earlier fills and open positions are imported as pairs and lots
+ok 44 - first start: today’s earlier fills and open positions are imported as pairs and lots
+  ---
+  duration_ms: 191.870916
+  type: 'test'
+  ...
+# Subtest: a restart keeps today’s finished orders: a cover that closed an imported short is not counted again
+ok 45 - a restart keeps today’s finished orders: a cover that closed an imported short is not counted again
+  ---
+  duration_ms: 1510.079708
+  type: 'test'
+  ...
+# Subtest: a position held from before today is shown as a disagreement, not guessed into a lot; Flatten closes it
+ok 46 - a position held from before today is shown as a disagreement, not guessed into a lot; Flatten closes it
+  ---
+  duration_ms: 384.598625
+  type: 'test'
+  ...
+# Subtest: first start imports a cover that filled in two pieces as two pieces
+ok 47 - first start imports a cover that filled in two pieces as two pieces
+  ---
+  duration_ms: 182.803834
+  type: 'test'
+  ...
+# Subtest: a flatten that fills in two pieces is one trade per lot listing both pieces
+ok 48 - a flatten that fills in two pieces is one trade per lot listing both pieces
+  ---
+  duration_ms: 284.323083
+  type: 'test'
+  ...
+# Subtest: flatten all while a fill is still unreported: the late report pairs with the flatten, no phantom lot
+ok 49 - flatten all while a fill is still unreported: the late report pairs with the flatten, no phantom lot
+  ---
+  duration_ms: 1462.748125
+  type: 'test'
+  ...
+# Subtest: buy three times against the trend, then close any lot at its own price; the others stay open
+ok 50 - buy three times against the trend, then close any lot at its own price; the others stay open
+  ---
+  duration_ms: 18.8175
+  type: 'test'
+  ...
+# Subtest: lots on a symbol are all long or all short
+ok 51 - lots on a symbol are all long or all short
+  ---
+  duration_ms: 0.1995
+  type: 'test'
+  ...
+# Subtest: one working exit per lot; a cancel releases it; shorts pair the other way round
+ok 52 - one working exit per lot; a cancel releases it; shorts pair the other way round
+  ---
+  duration_ms: 0.166291
+  type: 'test'
+  ...
+# Subtest: partial fills build one lot; a fill the stream missed is recovered at the broker average, never twice
+ok 53 - partial fills build one lot; a fill the stream missed is recovered at the broker average, never twice
+  ---
+  duration_ms: 0.139541
+  type: 'test'
+  ...
+# Subtest: another program’s fills: adding opens an external lot; reducing closes lots oldest first; beyond them it flips
+ok 54 - another program’s fills: adding opens an external lot; reducing closes lots oldest first; beyond them it flips
+  ---
+  duration_ms: 0.183625
+  type: 'test'
+  ...
+# Subtest: flatten closes every lot of the symbol
+ok 55 - flatten closes every lot of the symbol
+  ---
+  duration_ms: 0.15475
+  type: 'test'
+  ...
+# Subtest: flatten shares that find no lot wait for the late report, which then pairs instead of opening a lot
+ok 56 - flatten shares that find no lot wait for the late report, which then pairs instead of opening a lot
+  ---
+  duration_ms: 0.156042
+  type: 'test'
+  ...
+# Subtest: an exit that fills in pieces is one trade built from its pieces; unfilled shares are recorded
+ok 57 - an exit that fills in pieces is one trade built from its pieces; unfilled shares are recorded
+  ---
+  duration_ms: 0.170958
+  type: 'test'
+  ...
+# Subtest: an exit that ends short records the unfilled shares on its trade; the rest stays in the lot
+ok 58 - an exit that ends short records the unfilled shares on its trade; the rest stays in the lot
+  ---
+  duration_ms: 0.103042
+  type: 'test'
+  ...
+# Subtest: a new entry of the platform never pairs with waiting exit shares
+ok 59 - a new entry of the platform never pairs with waiting exit shares
+  ---
+  duration_ms: 0.117167
+  type: 'test'
+  ...
+# Subtest: market hub with keys
+    # Subtest: watching a symbol connects to Alpaca, authenticates, and subscribes
+    ok 1 - watching a symbol connects to Alpaca, authenticates, and subscribes
+      ---
+      duration_ms: 44.607083
+      type: 'test'
+      ...
+    # Subtest: trades, coalesced quotes, and bars reach subscribers in the platform format
+    ok 2 - trades, coalesced quotes, and bars reach subscribers in the platform format
+      ---
+      duration_ms: 244.148333
+      type: 'test'
+      ...
+    # Subtest: today’s bars and the snapshot come through the master
+    ok 3 - today’s bars and the snapshot come through the master
+      ---
+      duration_ms: 21.935916
+      type: 'test'
+      ...
+    # Subtest: bad input is refused plainly; /v1/market needs the token
+    ok 4 - bad input is refused plainly; /v1/market needs the token
+      ---
+      duration_ms: 3.816375
+      type: 'test'
+      ...
+    # Subtest: after a restart the master resubscribes to its watch list by itself
+    ok 5 - after a restart the master resubscribes to its watch list by itself
+      ---
+      duration_ms: 258.418292
+      type: 'test'
+      ...
+    # Subtest: the desk page is served without any data or token; pnpm desk opens it signed in
+    ok 6 - the desk page is served without any data or token; pnpm desk opens it signed in
+      ---
+      duration_ms: 163.23525
+      type: 'test'
+      ...
+    1..6
+ok 60 - market hub with keys
+  ---
+  duration_ms: 974.770125
+  type: 'suite'
+  ...
+# Subtest: market hub problems are reported in plain words
+    # Subtest: no key: the hub says so and connects once a key is imported
+    ok 1 - no key: the hub says so and connects once a key is imported
+      ---
+      duration_ms: 370.837667
+      type: 'test'
+      ...
+    # Subtest: another program holding the key’s one connection: refused, with what to do
+    ok 2 - another program holding the key’s one connection: refused, with what to do
+      ---
+      duration_ms: 261.844333
+      type: 'test'
+      ...
+    # Subtest: a key without SIP: the hub falls back to IEX for everything, says so, and remembers it across a restart
+    ok 3 - a key without SIP: the hub falls back to IEX for everything, says so, and remembers it across a restart
+      ---
+      duration_ms: 733.429041
+      type: 'test'
+      ...
+    # Subtest: a REST refusal of SIP data also falls back, before the stream does
+    ok 4 - a REST refusal of SIP data also falls back, before the stream does
+      ---
+      duration_ms: 153.084667
+      type: 'test'
+      ...
+    # Subtest: once the plan includes SIP, the hub switches back by itself
+    ok 5 - once the plan includes SIP, the hub switches back by itself
+      ---
+      duration_ms: 445.950583
+      type: 'test'
+      ...
+    1..5
+ok 61 - market hub problems are reported in plain words
+  ---
+  duration_ms: 1965.415208
+  type: 'suite'
+  ...
+# Subtest: nanoseconds and ticks convert exactly
+ok 62 - nanoseconds and ticks convert exactly
+  ---
+  duration_ms: 2.382666
+  type: 'test'
+  ...
+# Subtest: an MDX bundle imports once, checked against its hashes; then only quotes are missing
+ok 63 - an MDX bundle imports once, checked against its hashes; then only quotes are missing
+  ---
+  duration_ms: 284.559084
+  type: 'test'
+  ...
+# Subtest: after an MDX import, the master’s fill fetches only the quotes
+ok 64 - after an MDX import, the master’s fill fetches only the quotes
+  ---
+  duration_ms: 392.679375
+  type: 'test'
+  ...
+# Subtest: a fill cut short leaves nothing behind; the next fill fetches the gap once
+ok 65 - a fill cut short leaves nothing behind; the next fill fetches the gap once
+  ---
+  duration_ms: 450.785
+  type: 'test'
+  ...
+# Subtest: the guard refuses live accounts outside PROD
+ok 66 - the guard refuses live accounts outside PROD
+  ---
+  duration_ms: 0.630625
+  type: 'test'
+  ...
+# Subtest: PROD and DEV side by side on one machine
+    # Subtest: four processes, four ports, two roots
+    ok 1 - four processes, four ports, two roots
+      ---
+      duration_ms: 0.2125
+      type: 'test'
+      ...
+    # Subtest: tokens differ and a DEV token cannot open PROD
+    ok 2 - tokens differ and a DEV token cannot open PROD
+      ---
+      duration_ms: 18.613291
+      type: 'test'
+      ...
+    # Subtest: the same configuration is accepted by the PROD order engine and refused for live by DEV
+    ok 3 - the same configuration is accepted by the PROD order engine and refused for live by DEV
+      ---
+      duration_ms: 24.261708
+      type: 'test'
+      ...
+    # Subtest: each master sees only its own instance
+    ok 4 - each master sees only its own instance
+      ---
+      duration_ms: 26.759458
+      type: 'test'
+      ...
+    1..4
+ok 67 - PROD and DEV side by side on one machine
+  ---
+  duration_ms: 809.527833
+  type: 'suite'
+  ...
+# Subtest: today on the desk: short 100 at 12.85, covered 100 at 12.83 = +$2.00
+ok 68 - today on the desk: short 100 at 12.85, covered 100 at 12.83 = +$2.00
+  ---
+  duration_ms: 8.996375
+  type: 'test'
+  ...
+# Subtest: long round trips, partial closes, and a flip through zero
+ok 69 - long round trips, partial closes, and a flip through zero
+  ---
+  duration_ms: 0.153042
+  type: 'test'
+  ...
+# Subtest: several symbols add up; open positions count at their unrealized P/L
+ok 70 - several symbols add up; open positions count at their unrealized P/L
+  ---
+  duration_ms: 0.094125
+  type: 'test'
+  ...
+# Subtest: a position carried from yesterday enters at the previous close, or is left out with a note
+ok 71 - a position carried from yesterday enters at the previous close, or is left out with a note
+  ---
+  duration_ms: 0.130917
+  type: 'test'
+  ...
+# Subtest: package scripts use no shell-specific syntax
+ok 72 - package scripts use no shell-specific syntax
+  ---
+  duration_ms: 1.171375
+  type: 'test'
+  ...
+# Subtest: file paths come from fileURLToPath, never URL.pathname
+ok 73 - file paths come from fileURLToPath, never URL.pathname
+  ---
+  duration_ms: 0.848875
+  type: 'test'
+  ...
+# Subtest: no process is stopped only with a POSIX signal
+ok 74 - no process is stopped only with a POSIX signal
+  ---
+  duration_ms: 0.385333
+  type: 'test'
+  ...
+# Subtest: no hard-coded POSIX paths or separators in code
+ok 75 - no hard-coded POSIX paths or separators in code
+  ---
+  duration_ms: 0.551583
+  type: 'test'
+  ...
+# Subtest: renames of shared files go through replaceFile (retries while Windows holds the target)
+ok 76 - renames of shared files go through replaceFile (retries while Windows holds the target)
+  ---
+  duration_ms: 0.304917
+  type: 'test'
+  ...
+# Subtest: the repository pins LF line endings so a Windows checkout is byte-identical
+ok 77 - the repository pins LF line endings so a Windows checkout is byte-identical
+  ---
+  duration_ms: 0.146167
+  type: 'test'
+  ...
+# Subtest: secrets list shows an imported broker item even before a profile names it
+ok 78 - secrets list shows an imported broker item even before a profile names it
+  ---
+  duration_ms: 559.450083
+  type: 'test'
+  ...
+# Subtest: profiles add, list, and remove; the guard and key presence show in the list
+ok 79 - profiles add, list, and remove; the guard and key presence show in the list
+  ---
+  duration_ms: 864.1155
+  type: 'test'
+  ...
+# Subtest: the recorder tapes every trade, every raw quote, and every bar, with coverage; a second instance stands by and takes over
+ok 80 - the recorder tapes every trade, every raw quote, and every bar, with coverage; a second instance stands by and takes over
+  ---
+  duration_ms: 1224.259875
+  type: 'test'
+  ...
+# Subtest: TP_RECORD=0 turns the recorder off
+ok 81 - TP_RECORD=0 turns the recorder off
+  ---
+  duration_ms: 132.753
+  type: 'test'
+  ...
+# Subtest: ET wall times convert across daylight time, and PROD never replays
+ok 82 - ET wall times convert across daylight time, and PROD never replays
+  ---
+  duration_ms: 11.841791
+  type: 'test'
+  ...
+# Subtest: a recorded day plays back in arrival order from the chosen time, with pause, speed, end, and stop
+ok 83 - a recorded day plays back in arrival order from the chosen time, with pause, speed, end, and stop
+  ---
+  duration_ms: 2010.707291
+  type: 'test'
+  ...
+# Subtest: the standard instances use trader-platform.<mode>; any other folder gets its own namespace
+ok 84 - the standard instances use trader-platform.<mode>; any other folder gets its own namespace
+  ---
+  duration_ms: 0.745041
+  type: 'test'
+  ...
+# Subtest: PROD and DEV use the OS store, TEST a file; TP_SECRET_STORE overrides
+ok 85 - PROD and DEV use the OS store, TEST a file; TP_SECRET_STORE overrides
+  ---
+  duration_ms: 1.260208
+  type: 'test'
+  ...
+# Subtest: when the OS store cannot be loaded, PROD and DEV refuse with a plain message instead of writing a file
+ok 86 - when the OS store cannot be loaded, PROD and DEV refuse with a plain message instead of writing a file # SKIP the OS store module is installed here
+  ---
+  duration_ms: 0.045875
+  type: 'test'
+  ...
+# Subtest: item names are token.<service>, broker.<id>, or data.<provider>
+ok 87 - item names are token.<service>, broker.<id>, or data.<provider>
+  ---
+  duration_ms: 0.123542
+  type: 'test'
+  ...
+# Subtest: the order engine holds the trading keys, the master the market-data keys, each its own token
+ok 88 - the order engine holds the trading keys, the master the market-data keys, each its own token
+  ---
+  duration_ms: 0.198667
+  type: 'test'
+  ...
+# Subtest: entries from the old file store move into the OS store and the file is removed
+ok 89 - entries from the old file store move into the OS store and the file is removed
+  ---
+  duration_ms: 0.862583
+  type: 'test'
+  ...
+# Subtest: pnpm secrets imports a v01 .env into the right items and never prints a value
+ok 90 - pnpm secrets imports a v01 .env into the right items and never prints a value
+  ---
+  duration_ms: 685.365417
+  type: 'test'
+  ...
+# Subtest: round trip through the real OS credential store (macOS Keychain)
+ok 91 - round trip through the real OS credential store (macOS Keychain)
+  ---
+  duration_ms: 66.727667
+  type: 'test'
+  ...
+# Subtest: two services in one TEST instance
+    # Subtest: they are separate processes with separate ports and boots
+    ok 1 - they are separate processes with separate ports and boots
+      ---
+      duration_ms: 0.372541
+      type: 'test'
+      ...
+    # Subtest: /health is open and valid
+    ok 2 - /health is open and valid
+      ---
+      duration_ms: 20.6405
+      type: 'test'
+      ...
+    # Subtest: everything under /v1 needs the service’s own token
+    ok 3 - everything under /v1 needs the service’s own token
+      ---
+      duration_ms: 10.222584
+      type: 'test'
+      ...
+    # Subtest: the master sees both services; the status page (a web URL) shows them
+    ok 4 - the master sees both services; the status page (a web URL) shows them
+      ---
+      duration_ms: 20.862084
+      type: 'test'
+      ...
+    # Subtest: each service publishes its own OpenAPI document
+    ok 5 - each service publishes its own OpenAPI document
+      ---
+      duration_ms: 39.010875
+      type: 'test'
+      ...
+    # Subtest: WSS health stream: callbacks receive events in sequence
+    ok 6 - WSS health stream: callbacks receive events in sequence
+      ---
+      duration_ms: 150.679375
+      type: 'test'
+      ...
+    # Subtest: a client that reconnects with from=<seq> gets exactly the events it missed
+    ok 7 - a client that reconnects with from=<seq> gets exactly the events it missed
+      ---
+      duration_ms: 407.309291
+      type: 'test'
+      ...
+    # Subtest: wrong token or unknown channel is refused on WSS
+    ok 8 - wrong token or unknown channel is refused on WSS
+      ---
+      duration_ms: 3.025458
+      type: 'test'
+      ...
+    # Subtest: a second master in the same instance refuses to start
+    ok 9 - a second master in the same instance refuses to start
+      ---
+      duration_ms: 109.690583
+      type: 'test'
+      ...
+    # Subtest: a port already in use gives a plain message naming the setting to change, and leaves no lock behind
+    ok 10 - a port already in use gives a plain message naming the setting to change, and leaves no lock behind
+      ---
+      duration_ms: 120.1825
+      type: 'test'
+      ...
+    1..10
+ok 92 - two services in one TEST instance
+  ---
+  duration_ms: 1200.516458
+  type: 'suite'
+  ...
+# Subtest: restart safety (P2)
+    # Subtest: after a crash the service restarts on its stale lock and subscribers get a reset, then events from the new boot
+    ok 1 - after a crash the service restarts on its stale lock and subscribers get a reset, then events from the new boot
+      ---
+      duration_ms: 342.596875
+      type: 'test'
+      ...
+    # Subtest: a subscriber keeps going across a restart without the caller doing anything
+    ok 2 - a subscriber keeps going across a restart without the caller doing anything
+      ---
+      duration_ms: 402.970583
+      type: 'test'
+      ...
+    1..2
+ok 93 - restart safety (P2)
+  ---
+  duration_ms: 745.690875
+  type: 'suite'
+  ...
+# Subtest: the stats service can read only its own token: no market-data or trading keys
+ok 94 - the stats service can read only its own token: no market-data or trading keys
+  ---
+  duration_ms: 0.579833
+  type: 'test'
+  ...
+# Subtest: trendstat modules that fetch data themselves are refused; its verdicts are read in its own words
+ok 95 - trendstat modules that fetch data themselves are refused; its verdicts are read in its own words
+  ---
+  duration_ms: 0.487292
+  type: 'test'
+  ...
+# Subtest: the stats service runs trendstat’s synthetic proof: planted signal found, shuffled null rejected
+ok 96 - the stats service runs trendstat’s synthetic proof: planted signal found, shuffled null rejected # SKIP runs as the rev's stats step (TP_STATS_PROOF=1)
+  ---
+  duration_ms: 0.0465
+  type: 'test'
+  ...
+# Subtest: the stats service builds trendstat’s bars from the platform’s recordings, and trendstat reads them
+ok 97 - the stats service builds trendstat’s bars from the platform’s recordings, and trendstat reads them
+  ---
+  duration_ms: 2461.930291
+  type: 'test'
+  ...
+# Subtest: paper trading
+    # Subtest: the order engine connects to the paper account and reports it
+    ok 1 - the order engine connects to the paper account and reports it
+      ---
+      duration_ms: 118.513667
+      type: 'test'
+      ...
+    # Subtest: a market buy is sent, filled, and shows as a position; every step is journaled with its time
+    ok 2 - a market buy is sent, filled, and shows as a position; every step is journaled with its time
+      ---
+      duration_ms: 469.108667
+      type: 'test'
+      ...
+    # Subtest: a resting limit order can be canceled
+    ok 3 - a resting limit order can be canceled
+      ---
+      duration_ms: 47.828875
+      type: 'test'
+      ...
+    # Subtest: the rules and risk gate refuse before anything reaches the broker
+    ok 4 - the rules and risk gate refuse before anything reaches the broker
+      ---
+      duration_ms: 7.118625
+      type: 'test'
+      ...
+    # Subtest: a broker refusal comes back in the broker’s words and is journaled
+    ok 5 - a broker refusal comes back in the broker’s words and is journaled
+      ---
+      duration_ms: 2.233375
+      type: 'test'
+      ...
+    # Subtest: flatten closes a long, cover closes a short, flatten all closes everything and cancels open orders
+    ok 6 - flatten closes a long, cover closes a short, flatten all closes everything and cancels open orders
+      ---
+      duration_ms: 291.276834
+      type: 'test'
+      ...
+    # Subtest: browsers: only this instance’s master page may call the order engine
+    ok 7 - browsers: only this instance’s master page may call the order engine
+      ---
+      duration_ms: 2.503916
+      type: 'test'
+      ...
+    1..7
+ok 98 - paper trading
+  ---
+  duration_ms: 1245.883833
+  type: 'suite'
+  ...
+# Subtest: without a usable profile the order engine says what to run
+ok 99 - without a usable profile the order engine says what to run
+  ---
+  duration_ms: 349.321875
+  type: 'test'
+  ...
+1..99
+# tests 127
+# suites 6
+# pass 124
+# fail 1
+# cancelled 0
+# skipped 2
+# todo 0
+# duration_ms 41756.501167

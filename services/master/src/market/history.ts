@@ -20,6 +20,7 @@ import { join } from 'node:path';
 import type { HistoryJob } from '@tp/contracts';
 import { AlpacaRestError, type DataKeys, type Feed, isNoSip, normBar, normQuote, normTrade } from './alpaca.ts';
 import { etToEpoch } from './replay.ts';
+import { readCompacted } from './tape.ts';
 
 export interface Span {
   from: number;
@@ -91,6 +92,8 @@ export function liveSpans(dayDir: string): Span[] {
           if (l?.rx) last = Math.max(last, ms(String(l.rx)));
         }
       }
+    // A compacted day keeps the latest arrival time per symbol in compacted.json (0.13.0).
+    for (const rx of Object.values(readCompacted(dayDir)?.lastRx ?? {})) last = Math.max(last, ms(rx));
     out.push({ from: start, to: last });
   }
   return out;

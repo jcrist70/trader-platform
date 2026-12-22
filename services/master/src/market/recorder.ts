@@ -14,6 +14,7 @@ import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync
 import { join } from 'node:path';
 import type { MarketBar, MarketQuote, MarketTrade, Mode } from '@tp/contracts';
 import { storeRoot } from '@tp/instance';
+import { readCompacted } from './tape.ts';
 import type { Feed } from './alpaca.ts';
 
 export { storeRoot };
@@ -221,7 +222,14 @@ export function listTapes(root: string): { feed: string; day: string; symbol: st
         const symDir = join(dayDir, symbol);
         if (!statSync(symDir).isDirectory()) continue;
         const files: Record<string, { lines: number; bytes: number }> = {};
+        const compacted = readCompacted(dayDir)?.files[symbol] ?? {};
         for (const f of readdirSync(symDir).sort()) {
+          if (f.endsWith('.parquet')) {
+            // A compacted kind (0.13.0): its rows are counted in compacted.json; the name stays the kind.
+            const kind = f.replace('.parquet', '') as 'trades' | 'quotes' | 'bars';
+            files[`${kind}.parquet`] = { lines: compacted[kind]?.rows ?? 0, bytes: statSync(join(symDir, f)).size };
+            continue;
+          }
           const text = readFileSync(join(symDir, f));
           let lines = 0;
           for (const byte of text) if (byte === 10) lines++;

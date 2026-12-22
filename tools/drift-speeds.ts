@@ -140,14 +140,14 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       if (!existsSync(dir)) throw new Error(`no golden tape ${arg('--golden')} in ${join(storeRoot(), 'golden')}`);
       const m = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8')) as { day: string; symbols: string[] };
       const symbol = arg('--symbol') ?? m.symbols[0]!;
-      session = loadSession(join(dir, symbol), m.day, symbol, { from, to });
+      session = await loadSession(join(dir, symbol), m.day, symbol, { from, to });
       source = `golden tape ${arg('--golden')}`;
     } else if (arg('--day')) {
       const feed = arg('--feed') ?? 'sip';
       const dayDir = join(storeRoot(), 'tapes', feed, arg('--day')!);
       const symbol = arg('--symbol') ?? (existsSync(dayDir) ? readdirSync(dayDir).find((n) => /^[A-Z.]+$/.test(n)) : undefined);
       if (!symbol) throw new Error(`no recording in ${dayDir}`);
-      session = loadSession(join(dayDir, symbol), arg('--day')!, symbol, { from, to });
+      session = await loadSession(join(dayDir, symbol), arg('--day')!, symbol, { from, to });
       source = `${feed.toUpperCase()} day tape in the store`;
     } else throw new Error('usage: pnpm drift speeds --golden <id> | --day YYYY-MM-DD [--feed sip] [--symbol S] | --synthetic');
     const r = await speedDrift(session, source, process.argv.includes('--synthetic') ? '09:30:00' : from, process.argv.includes('--synthetic') ? '11:30:00' : to);
