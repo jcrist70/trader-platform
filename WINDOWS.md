@@ -9,6 +9,7 @@ The platform runs the same on Windows as on macOS (ADR-0009). This is the first-
 | Node.js 22.4 or later | Install the LTS from <https://nodejs.org> (the installer adds it to PATH) | `node --version` |
 | pnpm 10 | `npm install -g pnpm@10` | `pnpm --version` |
 | git (optional) | <https://git-scm.com> | `git --version` |
+| Python 3.10 or later, for the stats service | Install from <https://www.python.org> (tick *Add python.exe to PATH*), then `py -3 -m pip install -r python\stats\requirements.txt` | `py -3 --version` |
 
 If PowerShell says *"running scripts is disabled on this system"* when you type `pnpm`, run this once and open a new PowerShell window:
 

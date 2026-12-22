@@ -88,6 +88,18 @@ importers:
         specifier: workspace:*
         version: link:../../packages/service-kit
 
+  services/stats:
+    dependencies:
+      '@tp/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@tp/instance':
+        specifier: workspace:*
+        version: link:../../packages/instance
+      '@tp/service-kit':
+        specifier: workspace:*
+        version: link:../../packages/service-kit
+
 packages:
 
   '@esbuild/aix-ppc64@0.28.2':

@@ -39,14 +39,14 @@ const storeName = backend === 'os' ? osStoreName() : 'file in the instance folde
 const env = { TP_HEARTBEAT_MS: '200', TP_SECRET_STORE: backend };
 // Dummy keys for the import check; the leak check makes sure neither appears in any artifact.
 const DUMMY = { keyId: `PKSMOKE${randomUUID().slice(0, 8).toUpperCase()}`, secret: `smoke-secret-${randomUUID()}` };
-const ITEMS = ['token.master', 'token.order-engine', 'broker.paper-1', 'data.alpaca'];
+const ITEMS = ['token.master', 'token.order-engine', 'token.stats', 'broker.paper-1', 'data.alpaca'];
 
 try {
   const svc: Record<string, Spawned> = {};
   for (const mode of ['prod', 'dev'] as Mode[]) {
     mkdirSync(join(home, mode, 'config'), { recursive: true });
     writeFileSync(join(home, mode, 'config', 'profiles.json'), JSON.stringify(profiles, null, 2));
-    for (const s of ['master', 'order-engine'] as ServiceName[]) {
+    for (const s of ['master', 'order-engine', 'stats'] as ServiceName[]) {
       const sp = await spawnService(s, mode, home, env);
       running.push(sp);
       svc[`${mode}.${s}`] = sp;
@@ -84,10 +84,15 @@ try {
     if (service === 'master') {
       const view = await c.get<{ services: { service: string; running: boolean }[] }>('/v1/services');
       save(`${mode}.master.services.json`, view);
-      check(`${mode} master sees both of its services running`, view.services.every((x) => x.running), view.services);
+      check(`${mode} master sees all three of its services running`, view.services.length === 3 && view.services.every((x) => x.running), view.services);
       const html = await (await fetch(`${s.base}/`)).text();
       save(`${mode}.status.html`, html);
-      check(`${mode} status page names both services`, html.includes('master') && html.includes('order-engine'));
+      check(`${mode} status page names all three services`, html.includes('master') && html.includes('order-engine') && html.includes('stats'));
+    } else if (service === 'stats') {
+      const st = await c.get<{ python: { ok: boolean; path?: string; version?: string; message?: string }; source: { commit: string } }>('/v1/stats');
+      save(`${mode}.stats.status.json`, st);
+      // Whether a Python is installed is the machine's business; the service must start and say which.
+      check(`${mode} stats service reports trendstat ${st.source.commit} and its Python (${st.python.ok ? `${st.python.version} at ${st.python.path}` : st.python.message})`, st.source.commit.length > 0);
     } else {
       const status = await c.get<{ profiles: { id: string; accepted: boolean; reason?: string }[] }>('/v1/status');
       save(`${mode}.order-engine.status.json`, status);
@@ -106,7 +111,7 @@ try {
 
   // Isolation between PROD and DEV.
   const ports = Object.fromEntries(Object.entries(svc).map(([k, s]) => [k, s.port]));
-  check('four services on four ports', new Set(Object.values(ports)).size === 4, ports);
+  check('six services on six ports', new Set(Object.values(ports)).size === 6, ports);
   const devTok = tokenFor(svc['dev.master']!.root, 'dev', 'master', backend);
   const crossStatus = (await fetch(`${svc['prod.master']!.base}/v1/instance`, { headers: { authorization: `Bearer ${devTok}` } })).status;
   const noTokStatus = (await fetch(`${svc['prod.master']!.base}/v1/instance`)).status;
@@ -143,7 +148,7 @@ try {
   const prodUntouched = await createClient({ baseUrl: svc['prod.master']!.base, token: '' }).health();
   check('PROD kept running while DEV restarted', prodUntouched.bootId === svc['prod.master']!.bootId, prodUntouched.bootId);
   // Proofs are committed, so nothing written here may contain a credential.
-  const tokens = (['prod', 'dev'] as Mode[]).flatMap((m) => (['master', 'order-engine'] as ServiceName[]).map((sv) => tokenFor(join(home, m), m, sv, backend)));
+  const tokens = (['prod', 'dev'] as Mode[]).flatMap((m) => (['master', 'order-engine', 'stats'] as ServiceName[]).map((sv) => tokenFor(join(home, m), m, sv, backend)));
   const secrets = [...tokens, DUMMY.keyId, DUMMY.secret];
   const leaked = readdirSync(out).filter((f) => secrets.some((t) => readFileSync(join(out, f), 'utf8').includes(t)));
   check('no artifact contains a token or a key', leaked.length === 0, leaked);

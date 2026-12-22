@@ -32,6 +32,7 @@ export function spawnService(service: ServiceName, mode: Mode, home: string, ext
       TP_HOME: home,
       TP_PORT_MASTER: '0',
       TP_PORT_ORDER_ENGINE: '0',
+      TP_PORT_STATS: '0',
       TP_HEARTBEAT_MS: '50',
       TP_STOP_ON_STDIN_CLOSE: '1',
       TP_SECRET_STORE: 'file', // tests are not about the store; tests/secrets.test.ts and the smoke run cover the OS store

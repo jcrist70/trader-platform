@@ -45,7 +45,7 @@ describe('two services in one TEST instance', () => {
   test('the master sees both services; the status page (a web URL) shows them', async () => {
     const c = createClient({ baseUrl: master.base, token: tokenFor(master.root, 'test', 'master') });
     const view = ServicesView.parse(await c.get('/v1/services'));
-    assert.deepEqual(view.services.map((s) => [s.service, s.running]), [['master', true], ['order-engine', true]]);
+    assert.deepEqual(view.services.map((s) => [s.service, s.running]), [['master', true], ['order-engine', true], ['stats', false]], 'the stats service is listed, and not started by this test');
     const html = await (await fetch(`${master.base}/`)).text();
     assert.match(html, /order-engine/);
     assert.match(html, /TEST/);

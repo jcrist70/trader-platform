@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const mode = process.env.TP_MODE ?? 'dev';
-const services = ['master', 'order-engine'];
+const services = ['master', 'order-engine', 'stats'];
 const children = services.map((svc) => {
   const child = spawn(process.execPath, ['--import', 'tsx', '--watch', `services/${svc}/src/main.ts`], {
     cwd: ROOT,

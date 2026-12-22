@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "id": "MarketState",
+  "type": "string",
+  "enum": [
+    "idle",
+    "no-keys",
+    "connecting",
+    "live",
+    "refused",
+    "error"
+  ]
+}

@@ -7,7 +7,7 @@
 import { z } from 'zod/v4';
 
 /** Version of the contract set. Bumped when any schema changes shape. */
-export const CONTRACTS_VERSION = '0.6.0';
+export const CONTRACTS_VERSION = '0.7.0';
 
 // ---------------------------------------------------------------- identity
 
@@ -17,7 +17,7 @@ export const Mode = z.enum(['prod', 'dev', 'test']).meta({
 });
 export type Mode = z.infer<typeof Mode>;
 
-export const ServiceName = z.enum(['master', 'order-engine']).meta({
+export const ServiceName = z.enum(['master', 'order-engine', 'stats']).meta({
   id: 'ServiceName',
   description: 'The two services (ADR-0001). The order engine alone touches money.',
 });
@@ -452,6 +452,72 @@ export const ApiError = z
 export type ApiError = z.infer<typeof ApiError>;
 
 /** Every named schema, for spec generation. */
+// ------------------------------------------------------------------ stats service (0.9.0, ADR-0008)
+
+export const PythonRuntime = z
+  .object({
+    ok: z.boolean().describe('A Python with numpy, pandas, and scikit-learn was found.'),
+    path: z.string().optional(),
+    version: z.string().optional(),
+    packages: z.record(z.string(), z.string()).describe('Package name to version; "missing" when absent.'),
+    tried: z.array(z.string()).describe('Interpreters tried, in order.'),
+    message: z.string().optional(),
+  })
+  .meta({ id: 'PythonRuntime', description: 'The Python the stats service runs trendstat with.' });
+export type PythonRuntime = z.infer<typeof PythonRuntime>;
+
+export const StatsJobKind = z.enum(['smoke', 'module']);
+
+export const SmokeVerdict = z
+  .object({
+    passed: z.boolean(),
+    signal: z.object({ excessBps: z.number().optional(), foldsPositive: z.string().optional(), auc: z.number().optional(), verdict: z.string().optional(), passed: z.boolean() }),
+    null: z.object({ excessBps: z.number().optional(), foldsPositive: z.string().optional(), auc: z.number().optional(), verdict: z.string().optional(), passed: z.boolean() }),
+  })
+  .meta({ id: 'SmokeVerdict', description: "trendstat's synthetic proof: it must find the planted signal and call the shuffled null 'NOT AN EDGE', in its own words." });
+export type SmokeVerdict = z.infer<typeof SmokeVerdict>;
+
+export const StatsJob = z
+  .object({
+    id: z.string(),
+    kind: StatsJobKind,
+    module: z.string().optional().describe('For kind module: the trendstat module run, e.g. qflow.train.'),
+    args: z.array(z.string()).optional(),
+    state: z.enum(['queued', 'running', 'done', 'failed']),
+    step: z.string().optional().describe('The step running now (smoke: data, build, train, null).'),
+    createdAt: z.string(),
+    startedAt: z.string().optional(),
+    endedAt: z.string().optional(),
+    exitCode: z.number().optional(),
+    error: z.string().optional(),
+    smoke: SmokeVerdict.optional(),
+    tail: z.array(z.string()).describe('The last lines of output.'),
+  })
+  .meta({ id: 'StatsJob', description: 'A trendstat run in the stats service. One runs at a time; others queue.' });
+export type StatsJob = z.infer<typeof StatsJob>;
+
+export const StatsStatus = z
+  .object({
+    python: PythonRuntime,
+    source: z.object({ repo: z.string(), commit: z.string() }).describe('The trendstat commit this service carries.'),
+    dataDir: z.string().describe('QFLOW_DATA for runs: the instance’s stats data folder.'),
+    jobs: z.object({ running: z.number(), queued: z.number(), total: z.number() }),
+  })
+  .meta({ id: 'StatsStatus' });
+export type StatsStatus = z.infer<typeof StatsStatus>;
+
+export const StatsRunRequest = z
+  .strictObject({
+    kind: StatsJobKind,
+    module: z.string().regex(/^qflow\.[a-z0-9_]+$/).optional(),
+    args: z.array(z.string().max(200)).max(40).optional(),
+  })
+  .meta({ id: 'StatsRunRequest', description: 'smoke: the synthetic proof. module: any trendstat module except those that fetch data (pull, diagnose); its data comes from the platform store.' });
+export type StatsRunRequest = z.infer<typeof StatsRunRequest>;
+
+export const StatsEvent = z.object({ type: z.literal('job'), job: StatsJob }).meta({ id: 'StatsEvent', description: 'A job changed state or printed output.' });
+export type StatsEvent = z.infer<typeof StatsEvent>;
+
 export const SCHEMAS = {
   Mode,
   ServiceName,
@@ -474,6 +540,12 @@ export const SCHEMAS = {
   MarketQuote,
   MarketBar,
   ReplayStatus,
+  PythonRuntime,
+  SmokeVerdict,
+  StatsJob,
+  StatsStatus,
+  StatsRunRequest,
+  StatsEvent,
   MarketState,
   MarketStatus,
   MarketEvent,

@@ -2,19 +2,22 @@
   "id": "comp.stats",
   "kind": "component",
   "title": "Stats service (trendstat)",
-  "status": "will",
-  "milestone": "R1",
+  "status": "is",
+  "milestone": "R0",
   "home": "python/stats",
   "summary": "trendstat's full harness as a service any app can call: order-flow bars with quote-rule classification, data-quality gate, causal HMM, bar-close features, CUSUM events and triple-barrier labels, purged walk-forward validation, training, ablations and null tests. Reads market data from the platform store; trendstat's pull becomes an importer into it (ADR-0008).",
   "dependsOn": [
-    "svc.master",
-    "comp.record",
-    "comp.data"
+    "svc.stats"
   ],
   "adr": [
     "0003",
     "0008",
     "0011"
   ],
-  "evidence": []
+  "evidence": [
+    "python/stats/SOURCE.md",
+    "services/stats/src/jobs.ts",
+    "tests/stats.test.ts"
+  ],
+  "rev": "0.9.0"
 }

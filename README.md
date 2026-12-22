@@ -8,11 +8,12 @@ What each stage delivers and where it stands: [ROADMAP.md](ROADMAP.md).
 
 ```
 apps (later)  ──REST · WSS · web URLs · callbacks──▶  order engine   orders, fills, positions, rules, trading keys, journal
-                                                  └▶  master         gateway, config, health, callbacks;
-                                                                     market hub · data · record · jobs · stats (later revs)
+                                                  ├▶  master         gateway, config, health, market hub, recorder, replay
+                                                  └▶  stats          trendstat's whole harness, run as jobs (Python)
 ```
 
 - The **order engine** is the only process that touches money. The master reads it and never controls it (ADR-0001).
+- The **stats service** carries trendstat (ADR-0008) for every app to use. It holds no keys; its data comes from the platform's store.
 - **PROD, DEV, and TEST** are separate instances of the same code, with their own folders, ports, and credentials; DEV can never reach a live account (ADR-0002).
 - Every boundary is a schema in `packages/contracts`, published as OpenAPI, AsyncAPI, and JSON Schema in `specs/` (ADR-0004).
 - Any process can be restarted at any time; clients resume their streams on their own.
@@ -21,7 +22,7 @@ apps (later)  ──REST · WSS · web URLs · callbacks──▶  order engine 
 
 ## First run
 
-Requires Node 22.4 or later and pnpm 10, on macOS or Windows (ADR-0009). On Windows, follow [WINDOWS.md](WINDOWS.md).
+Requires Node 22.4 or later and pnpm 10, on macOS or Windows (ADR-0009). On Windows, follow [WINDOWS.md](WINDOWS.md). The stats service also needs Python 3.10 or later with numpy, pandas, and scikit-learn (`pip install -r python/stats/requirements.txt`); without it, everything else runs and the stats service says what is missing.
 
 ```sh
 pnpm install
@@ -29,15 +30,15 @@ pnpm rev
 pnpm dev
 ```
 
-`pnpm rev` runs the typecheck, tests, specs, and a PROD + DEV smoke run, and writes `proofs/revs/<version>/`. `pnpm dev` runs the master and order engine in DEV, restarting each on file changes. Then open <http://127.0.0.1:47510/> for the DEV status page.
+`pnpm rev` runs the typecheck, tests, specs, and a PROD + DEV smoke run, and writes `proofs/revs/<version>/`. `pnpm dev` runs the master, order engine, and stats service in DEV, restarting each on file changes. Then open <http://127.0.0.1:47510/> for the DEV status page.
 
-| Mode | Master | Order engine | Instance folder (macOS) | Instance folder (Windows) |
-|---|---|---|---|---|
-| PROD | 47410 | 47420 | `~/Library/Application Support/trader-platform/prod` | `%LOCALAPPDATA%\trader-platform\prod` |
-| DEV | 47510 | 47520 | `~/Library/Application Support/trader-platform/dev` | `%LOCALAPPDATA%\trader-platform\dev` |
-| TEST | random | random | temporary | temporary |
+| Mode | Master | Order engine | Stats | Instance folder (macOS) | Instance folder (Windows) |
+|---|---|---|---|---|---|
+| PROD | 47410 | 47420 | 47430 | `~/Library/Application Support/trader-platform/prod` | `%LOCALAPPDATA%\trader-platform\prod` |
+| DEV | 47510 | 47520 | 47530 | `~/Library/Application Support/trader-platform/dev` | `%LOCALAPPDATA%\trader-platform\dev` |
+| TEST | random | random | random | temporary | temporary |
 
-`TP_MODE` picks the mode (default `dev`); `TP_HOME` moves the instance folders; `TP_PORT_MASTER` and `TP_PORT_ORDER_ENGINE` change a port.
+`TP_MODE` picks the mode (default `dev`); `TP_HOME` moves the instance folders; `TP_PORT_MASTER`, `TP_PORT_ORDER_ENGINE`, and `TP_PORT_STATS` change a port.
 
 ## The desk
 
@@ -67,6 +68,14 @@ Each buy (or each short sale) opens its own **lot**. Every execution is kept as 
 ```
 
 **Staying in step with the broker.** The order engine checks its lots against Alpaca's orders and positions continuously: every 2 seconds in the first 15 minutes of the session, while orders are working, or while anything disagrees, and every 5 seconds otherwise; it also checks after every fill and whenever the update stream reconnects. A fill the stream missed is recovered from the order's own totals; a fill made by another program on the account (Trader v01, Alpaca's site) is taken into lots and announced; while the broker and the lots disagree, a red banner says by how much, and it clears by itself when the broker's late reports arrive. Corrections come only from Alpaca's own order reports. Shares the broker holds that no order today explains (held from before) are not guessed into a lot: the banner names them, and Flatten on that symbol closes them. Prices always come from the broker's reports; none is made up. Lots are kept in `<instance>/state/lots.json`.
+
+## Stats (trendstat)
+
+The stats service runs trendstat's code from `python/stats` (carried from trendstat commit `f4425f0`, see `python/stats/SOURCE.md`) as jobs, one at a time, with the Python it finds: `TP_PYTHON`, then `python/.venv`, then `~/.venv`, then `python3`/`python` (`py -3` on Windows). `GET /v1/stats` says which it found and what is missing.
+
+- `POST /v1/stats/jobs {"kind":"smoke"}` runs trendstat's own synthetic proof in a folder of its own: it must find the planted signal (*survives walk-forward*) and call the shuffled null *NOT AN EDGE*. About two minutes.
+- `POST /v1/stats/jobs {"kind":"module","module":"qflow.train","args":["--shuffle"]}` runs any trendstat module on the instance's stats data. `qflow.pull` and `qflow.diagnose` are refused: inside the platform the data comes from the store, and the stats service holds no keys.
+- Progress and output stream on the `stats` channel.
 
 ## Recording
 
@@ -117,9 +126,9 @@ Each service's token is the `token.<service>` item in its instance's credential 
 
 | Script | Does |
 |---|---|
-| `pnpm dev` | Both services in DEV with watch and restart |
-| `pnpm start:master`, `pnpm start:order-engine` | One service in PROD |
-| `pnpm dev:master`, `pnpm dev:order-engine` | One service in DEV with watch |
+| `pnpm dev` | All three services in DEV with watch and restart |
+| `pnpm start:master`, `pnpm start:order-engine`, `pnpm start:stats` | One service in PROD |
+| `pnpm dev:master`, `pnpm dev:order-engine`, `pnpm dev:stats` | One service in DEV with watch |
 | `pnpm test` | The test suite |
 | `pnpm typecheck` | TypeScript, no emit |
 | `pnpm specs` | Regenerate `specs/` |
@@ -137,8 +146,10 @@ packages/contracts     zod schemas → types, OpenAPI, AsyncAPI, JSON Schema
 packages/instance      modes, folders, ports, credential store, locks, run records
 packages/service-kit   the one service shell: REST, WSS with resume, auth, lock, log, shutdown
 packages/client        typed client: REST, stream callbacks with resume, view URLs
-services/order-engine  the money path (rev 0.1.0: shell, profiles, live-account guard)
-services/master        gateway and shared components (rev 0.1.0: shell, discovery, status page)
+services/order-engine  the money path: rules and risk gate, Alpaca, lots and pairs, reconciliation, journal
+services/master        gateway, status page, market hub, recorder, replay, quick-dev desk
+services/stats         the stats service: finds Python, runs trendstat jobs
+python/stats           trendstat's harness (qflow), carried from trendstat; see SOURCE.md
 architecture/          ADRs, element registry, generated REGISTRY.md
 specs/                 generated API documents
 proofs/                one folder per rev, and the manifest

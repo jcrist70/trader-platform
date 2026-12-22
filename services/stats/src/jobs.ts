@@ -1,0 +1,224 @@
+/**
+ * trendstat runs (0.9.0, ADR-0008). One at a time, others queue: trendstat's training uses every core.
+ * Each run gets a clean environment with no keys (the stats service holds none), QFLOW_DATA and
+ * QFLOW_REPORTS pointing into the instance, and the trendstat code as its working directory.
+ *
+ * Kinds:
+ *  - smoke: trendstat's own synthetic proof in a folder of its own: write bars with a planted signal,
+ *    build, train (it must say "survives walk-forward"), train on shuffled labels (it must say
+ *    "NOT AN EDGE").
+ *  - module: any qflow module with arguments, except those that fetch data themselves (pull,
+ *    diagnose): inside the platform, data comes from the store.
+ */
+import { type ChildProcess, spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { SmokeVerdict, StatsJob, StatsRunRequest } from '@tp/contracts';
+import type { Interpreter } from './python.ts';
+
+export const DENIED_MODULES = new Set(['qflow.pull', 'qflow.diagnose']);
+const TAIL = 40;
+
+export function refuse(req: StatsRunRequest): string | undefined {
+  if (req.kind === 'module') {
+    if (!req.module) return 'module is required, e.g. "qflow.train"';
+    if (DENIED_MODULES.has(req.module)) return `${req.module} fetches market data itself; inside the platform the data comes from the store (ADR-0008)`;
+    if (req.module === 'qflow.intrabar' && req.args?.[0] === 'pull') return 'qflow.intrabar pull fetches market data itself; inside the platform the data comes from the store (ADR-0008)';
+  }
+  return undefined;
+}
+
+type Step = { name: string; args: string[] };
+
+/** Read trendstat's walk-forward summary in its own words. */
+export function readTrain(out: string): SmokeVerdict['signal'] & { raw?: string } {
+  const ev = /EXCESS EV:\s*([+-]?\d+(?:\.\d+)?) bps.*?folds positive (\d+\/\d+).*?mean AUC (\d+(?:\.\d+)?)/.exec(out);
+  const verdict = /->\s*(NOT AN EDGE|survives walk-forward|marginal)[^\n]*/.exec(out);
+  return {
+    ...(ev ? { excessBps: Number(ev[1]), foldsPositive: ev[2]!, auc: Number(ev[3]) } : {}),
+    ...(verdict ? { verdict: verdict[0].replace(/^->\s*/, '').trim() } : {}),
+    passed: false,
+  };
+}
+
+export class Jobs {
+  private readonly jobs: StatsJob[] = [];
+  private child: ChildProcess | undefined;
+  private stopping = false;
+  private lastPublish = 0;
+  private publishTimer: NodeJS.Timeout | undefined;
+
+  constructor(
+    private readonly dir: string,
+    private readonly code: string,
+    private readonly python: () => Interpreter | undefined,
+    private readonly publish: (job: StatsJob) => void,
+    private readonly log: (event: string, fields: Record<string, unknown>) => void,
+  ) {
+    mkdirSync(join(dir, 'jobs'), { recursive: true });
+    mkdirSync(join(dir, 'data'), { recursive: true });
+    mkdirSync(join(dir, 'reports'), { recursive: true });
+    // Earlier runs, newest last; a run that was going when the service stopped did not finish.
+    const ids = readdirSync(join(dir, 'jobs')).sort().slice(-50);
+    for (const id of ids) {
+      try {
+        const j = JSON.parse(readFileSync(join(dir, 'jobs', id, 'job.json'), 'utf8')) as StatsJob;
+        if (j.state === 'running' || j.state === 'queued') Object.assign(j, { state: 'failed', error: 'the stats service stopped before this run finished', endedAt: new Date().toISOString() });
+        this.jobs.push(j);
+      } catch {
+        /* a folder without a readable job */
+      }
+    }
+  }
+
+  get dataDir(): string {
+    return join(this.dir, 'data');
+  }
+
+  list(): StatsJob[] {
+    return [...this.jobs].reverse();
+  }
+
+  get(id: string): StatsJob | undefined {
+    return this.jobs.find((j) => j.id === id);
+  }
+
+  counts() {
+    return { running: this.jobs.filter((j) => j.state === 'running').length, queued: this.jobs.filter((j) => j.state === 'queued').length, total: this.jobs.length };
+  }
+
+  add(req: StatsRunRequest): StatsJob {
+    const id = `${new Date().toISOString().replace(/[-:.TZ]/g, '').slice(0, 14)}-${randomUUID().slice(0, 8)}`;
+    const job: StatsJob = {
+      id,
+      kind: req.kind,
+      ...(req.kind === 'module' ? { module: req.module!, args: req.args ?? [] } : {}),
+      state: 'queued',
+      createdAt: new Date().toISOString(),
+      tail: [],
+    };
+    this.jobs.push(job);
+    mkdirSync(join(this.dir, 'jobs', id), { recursive: true });
+    this.save(job);
+    this.publish(job);
+    this.next();
+    return job;
+  }
+
+  stop(): void {
+    this.stopping = true;
+    this.child?.kill();
+  }
+
+  private save(job: StatsJob): void {
+    writeFileSync(join(this.dir, 'jobs', job.id, 'job.json'), JSON.stringify(job, null, 2) + '\n');
+  }
+
+  private changed(job: StatsJob, force = false): void {
+    this.save(job);
+    // Output can be fast: publish at most twice a second, always on a state or step change.
+    const now = Date.now();
+    clearTimeout(this.publishTimer);
+    if (force || now - this.lastPublish > 500) {
+      this.lastPublish = now;
+      this.publish(job);
+    } else this.publishTimer = setTimeout(() => this.changed(job, true), 500);
+  }
+
+  private next(): void {
+    if (this.child || this.stopping) return;
+    const job = this.jobs.find((j) => j.state === 'queued');
+    if (!job) return;
+    void this.run(job);
+  }
+
+  private env(data: string, reports: string): NodeJS.ProcessEnv {
+    // Only what Python needs to run; no keys, nothing else from the service's environment.
+    const keep = ['PATH', 'HOME', 'USERPROFILE', 'SYSTEMROOT', 'TEMP', 'TMP', 'TMPDIR', 'LANG', 'LC_ALL'];
+    const env: NodeJS.ProcessEnv = {};
+    for (const k of keep) if (process.env[k]) env[k] = process.env[k];
+    return { ...env, QFLOW_DATA: data, QFLOW_REPORTS: reports, PYTHONDONTWRITEBYTECODE: '1', PYTHONUNBUFFERED: '1', MPLBACKEND: 'Agg' };
+  }
+
+  private async run(job: StatsJob): Promise<void> {
+    const py = this.python();
+    if (!py) {
+      Object.assign(job, { state: 'failed', error: 'No usable Python: see GET /v1/stats', endedAt: new Date().toISOString() });
+      this.changed(job, true);
+      return this.next();
+    }
+    const own = join(this.dir, 'jobs', job.id);
+    const smoke = job.kind === 'smoke';
+    const data = smoke ? join(own, 'data') : this.dataDir;
+    const reports = smoke ? join(own, 'reports') : join(this.dir, 'reports');
+    mkdirSync(data, { recursive: true });
+    mkdirSync(reports, { recursive: true });
+    const steps: Step[] = smoke
+      ? [
+          { name: 'data', args: ['smoke.py'] },
+          { name: 'build', args: ['-m', 'qflow.build'] },
+          { name: 'train', args: ['-m', 'qflow.train'] },
+          { name: 'null', args: ['-m', 'qflow.train', '--shuffle'] },
+        ]
+      : [{ name: job.module!, args: ['-m', job.module!, ...(job.args ?? [])] }];
+    Object.assign(job, { state: 'running', startedAt: new Date().toISOString() });
+    this.log('stats_job_start', { id: job.id, kind: job.kind, module: job.module });
+    const outputs: Record<string, string> = {};
+    for (const step of steps) {
+      job.step = step.name;
+      this.changed(job, true);
+      const { code, out } = await this.exec(py, step.args, own, data, reports, job);
+      outputs[step.name] = out;
+      if (code !== 0 || this.stopping) {
+        Object.assign(job, { state: 'failed', exitCode: code ?? -1, error: this.stopping ? 'the stats service stopped' : `${step.name} exited with ${code}`, endedAt: new Date().toISOString() });
+        this.changed(job, true);
+        this.log('stats_job_end', { id: job.id, state: job.state, error: job.error });
+        return this.next();
+      }
+    }
+    if (smoke) {
+      const signal = readTrain(outputs.train ?? '');
+      const nul = readTrain(outputs.null ?? '');
+      signal.passed = (signal.verdict ?? '').startsWith('survives walk-forward');
+      nul.passed = (nul.verdict ?? '').startsWith('NOT AN EDGE');
+      job.smoke = { passed: signal.passed && nul.passed, signal, null: nul };
+    }
+    delete job.step;
+    Object.assign(job, { state: smoke && !job.smoke!.passed ? 'failed' : 'done', exitCode: 0, endedAt: new Date().toISOString(), ...(smoke && !job.smoke!.passed ? { error: 'trendstat did not find the planted signal, or did not reject the shuffled null' } : {}) });
+    this.changed(job, true);
+    this.log('stats_job_end', { id: job.id, state: job.state, smoke: job.smoke });
+    this.next();
+  }
+
+  private exec(py: Interpreter, args: string[], own: string, data: string, reports: string, job: StatsJob): Promise<{ code: number | null; out: string }> {
+    return new Promise((resolve) => {
+      let out = '';
+      let partial = '';
+      const child = spawn(py.command, [...py.prefix, ...args], { cwd: this.code, env: this.env(data, reports), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+      this.child = child;
+      const onData = (d: Buffer) => {
+        const text = d.toString();
+        out += text;
+        appendFileSync(join(own, 'output.log'), text);
+        const lines = (partial + text).split(/\r?\n/);
+        partial = lines.pop() ?? '';
+        if (lines.length) {
+          job.tail = [...job.tail, ...lines].slice(-TAIL);
+          this.changed(job);
+        }
+      };
+      child.stdout!.on('data', onData);
+      child.stderr!.on('data', onData);
+      child.on('error', (err) => {
+        out += `\n${err.message}`;
+      });
+      child.on('close', (code) => {
+        this.child = undefined;
+        if (partial) job.tail = [...job.tail, partial].slice(-TAIL);
+        resolve({ code, out });
+      });
+    });
+  }
+}
+

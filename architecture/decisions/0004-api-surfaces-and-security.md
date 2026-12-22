@@ -26,7 +26,7 @@ Every surface is defined once in `packages/contracts` (zod) and published from i
 - Browsers: a service accepts cross-origin requests and WebSocket connections only from origins it names. The order engine names its own instance's master, so the desk page served by the master can trade directly while the master never relays an order (from 0.5.0).
 - Each service has its own 256-bit token in its instance's credential namespace; one service's token does not open the other, and DEV tokens do not open PROD.
 - Tokens are stored behind a `SecretStore` interface: a 0600 file in revs 0.1.0–0.2.0, the OS credential store from 0.3.0.
-- Credentials (from 0.3.0): the OS credential store, per-instance namespaces, and per-service scopes (ADR-0010). Next in A0: TLS on loopback with a per-instance local CA.
+- Credentials (from 0.3.0): the OS credential store, per-instance namespaces, and per-service scopes (ADR-0010). TLS on loopback with a per-instance local CA moves to R2 with the apps (decided 2026-12-22): a browser does not trust a local CA without changing the system trust store, which would break the quick-dev desk in a browser; the apps can pin the CA themselves.
 - Later: per-client tokens with scopes; only the app's Live workspace and tradeAgent's broker mode get `orders:write`.
 
 ## Consequences

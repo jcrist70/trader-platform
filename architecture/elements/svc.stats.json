@@ -1,0 +1,27 @@
+{
+  "id": "svc.stats",
+  "kind": "service",
+  "title": "Stats service",
+  "status": "is",
+  "milestone": "R0",
+  "rev": "0.9.0",
+  "home": "services/stats",
+  "summary": "Runs trendstat's harness (python/stats) as jobs for every app: finds the machine's Python, one job at a time, progress on the stats channel. Same service kit as the master and order engine (modes, ports 47430/47530, run records, token, clean stop). Holds no keys; trendstat's data comes from the platform store; modules that fetch data are refused.",
+  "dependsOn": [
+    "pkg.contracts",
+    "pkg.instance",
+    "pkg.service-kit"
+  ],
+  "adr": [
+    "0004",
+    "0008",
+    "0010"
+  ],
+  "evidence": [
+    "services/stats/src/main.ts",
+    "services/stats/src/python.ts",
+    "services/stats/src/jobs.ts",
+    "tests/stats.test.ts",
+    "tools/smoke.ts"
+  ]
+}

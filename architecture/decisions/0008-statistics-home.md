@@ -14,6 +14,13 @@ The owner: "yes in the monorepo -- ... we must have the full blown trendstat cap
 
 trendstat moves in module by module, each recording the trendstat commit it came from, with trendstat's synthetic smoke test (a planted signal it must find, and a shuffled null it must reject) as the first proof. atlas-qflow can later depend on the published service contract.
 
+## As built (0.9.0)
+
+- `services/stats` is the service (Node, the same service kit as the master and the order engine: modes, ports 47430/47530, run records, token, REST, WSS `stats` channel, clean stop). It runs trendstat's Python code from `python/stats` as jobs, one at a time, with the Python it finds on the machine; it does not embed Python.
+- Jobs run with a clean environment: no keys, `QFLOW_DATA`/`QFLOW_REPORTS` in the instance folder. `qflow.pull` and `qflow.diagnose` are refused. The credential scope of `stats` is its own token only.
+- First proof: trendstat's synthetic smoke run through the service, judged by trendstat's own verdicts (`survives walk-forward` on the planted signal, `NOT AN EDGE` on shuffled labels).
+- Next (0.9.1): a reader from the platform's tapes to trendstat's bar format.
+
 ## Consequences
 
 - ADR-0003 is amended: trendstat's capability is in the monorepo, not just its productized studies.

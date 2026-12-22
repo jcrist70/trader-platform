@@ -67,9 +67,11 @@ describe('PROD and DEV side by side on one machine', () => {
     for (const mode of ['prod', 'dev'] as const) {
       const s = svc[`${mode}.master`]!;
       const r = await fetch(`${s.base}/v1/services`, { headers: { authorization: `Bearer ${tokenFor(s.root, mode, 'master')}` } });
-      const v = (await r.json()) as { mode: string; services: { health?: { mode: string } }[] };
+      const v = (await r.json()) as { mode: string; services: { running: boolean; health?: { mode: string } }[] };
       assert.equal(v.mode, mode);
-      assert.ok(v.services.every((x) => x.health?.mode === mode));
+      const up = v.services.filter((x) => x.running);
+      assert.equal(up.length, 2, 'this test starts the master and the order engine');
+      assert.ok(up.every((x) => x.health?.mode === mode));
     }
   });
 });

@@ -1,0 +1,11 @@
+# core
+pandas>=2.0
+numpy>=1.24
+scikit-learn>=1.3
+pyarrow>=14.0          # parquet; io.py falls back to pickle.gz if absent
+
+# data source
+alpaca-py>=0.20        # requires Algo Trader Plus for SIP historical
+
+# optional but recommended
+pandas_market_calendars>=4.3   # real holiday calendar for pull.py

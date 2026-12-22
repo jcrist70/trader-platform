@@ -87,12 +87,19 @@ export function openApi(service: ServiceName, version: string): JsonObject {
           '/v1/positions/close': { post: { summary: 'Same as /v1/lots/flatten (kept for older callers)', requestBody: body(undefined, { symbol: 'RGTI' }), responses: { 201: json('{ order: Order }'), 404: json('No such position'), ...err } } },
           '/v1/positions/close-all': { post: { summary: 'Same as /v1/lots/flatten-all (kept for older callers)', requestBody: body(undefined, {}), responses: { 201: json('{ results }'), ...err } } },
         };
+  const stats: JsonObject = {
+    '/v1/stats': { get: { summary: 'The Python running trendstat, the trendstat commit carried, the data folder, and job counts', parameters: [{ name: 'refresh', in: 'query', schema: { type: 'string', enum: ['1'] } }], responses: { 200: okJson('StatsStatus', 'Stats status'), 401: unauthorized } } },
+    '/v1/stats/jobs': {
+      get: { summary: 'All runs, newest first; with ?id= one run', parameters: [{ name: 'id', in: 'query', schema: { type: 'string' } }], responses: { 200: json('{ jobs: StatsJob[] } or StatsJob'), 401: unauthorized, 404: json('No such run') } },
+      post: { summary: "Run trendstat: kind smoke (its synthetic proof) or kind module (a qflow module with arguments; pull and diagnose are refused, data comes from the store)", requestBody: body('StatsRunRequest', { kind: 'module', module: 'qflow.train', args: ['--shuffle'] }), responses: { 201: okJson('StatsJob', 'Queued'), 400: json('Bad input'), 401: unauthorized, 403: json('A module that fetches data itself'), 409: json('No usable Python') } },
+    },
+  };
   return {
     openapi: '3.1.0',
     info: { title: `trader-platform ${service}`, version, 'x-contracts-version': CONTRACTS_VERSION },
-    servers: [{ url: 'http://127.0.0.1:{port}', variables: { port: { default: service === 'master' ? '47510' : '47520', description: 'DEV block; PROD uses 47410/47420' } } }],
+    servers: [{ url: 'http://127.0.0.1:{port}', variables: { port: { default: service === 'master' ? '47510' : service === 'stats' ? '47530' : '47520', description: 'DEV block; PROD uses 47410/47420/47430' } } }],
     security: [{ bearer: [] }],
-    paths: { ...common, ...own },
+    paths: { ...common, ...(service === 'stats' ? stats : own) },
     components: components(),
   };
 }
@@ -108,7 +115,15 @@ export function asyncApi(service: ServiceName, version: string): JsonObject {
         description: 'Heartbeat every TP_HEARTBEAT_MS (default 1000 ms). Payload: Heartbeat.',
         messages: { event: { payload: ref('StreamEvent') }, reset: { payload: ref('StreamReset') } },
       },
-      ...(service === 'master'
+      ...(service === 'stats'
+        ? {
+            stats: {
+              address: 'stats',
+              description: 'trendstat runs: state changes and their latest output. Payload: StatsEvent.',
+              messages: { event: { payload: ref('StreamEvent') }, reset: { payload: ref('StreamReset') }, data: { payload: ref('StatsEvent') } },
+            },
+          }
+        : service === 'master'
         ? {
             market: {
               address: 'market',
@@ -126,7 +141,9 @@ export function asyncApi(service: ServiceName, version: string): JsonObject {
     },
     operations: {
       receiveHealth: { action: 'receive', channel: { $ref: '#/channels/health' } },
-      ...(service === 'master'
+      ...(service === 'stats'
+        ? { receiveStats: { action: 'receive', channel: { $ref: '#/channels/stats' } } }
+        : service === 'master'
         ? { receiveMarket: { action: 'receive', channel: { $ref: '#/channels/market' } } }
         : { receiveOrders: { action: 'receive', channel: { $ref: '#/channels/orders' } } }),
     },

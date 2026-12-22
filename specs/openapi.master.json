@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "trader-platform master",
-    "version": "0.7.2",
-    "x-contracts-version": "0.5.1"
+    "version": "0.9.0",
+    "x-contracts-version": "0.7.0"
   },
   "servers": [
     {
@@ -11,7 +11,7 @@
       "variables": {
         "port": {
           "default": "47510",
-          "description": "DEV block; PROD uses 47410/47420"
+          "description": "DEV block; PROD uses 47410/47420/47430"
         }
       }
     }
@@ -396,6 +396,167 @@
           }
         }
       }
+    },
+    "/v1/replay": {
+      "get": {
+        "summary": "Replay state, whether this mode may replay, and the recorded days it can play",
+        "responses": {
+          "200": {
+            "description": "{ allowed, status: ReplayStatus, days }",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/replay/start": {
+      "post": {
+        "summary": "Play a recorded day through the market channel (DEV and TEST only)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "day": "2026-12-21",
+                "feed": "iex",
+                "from": "09:30",
+                "speed": 5
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Replay started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad input",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "PROD never replays",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "409": {
+            "description": "Not possible in this state (no key, no profile)",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "422": {
+            "description": "Refused by the rules and risk gate or the broker",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "502": {
+            "description": "Alpaca error",
+            "content": {
+              "application/json": {}
+            }
+          }
+        }
+      }
+    },
+    "/v1/replay/control": {
+      "post": {
+        "summary": "Pause, resume, change speed (1, 2, 5, 10, 30), or stop the replay",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "action": "speed",
+                "speed": 10
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Replay state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad input",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No replay is running",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "422": {
+            "description": "Refused by the rules and risk gate or the broker",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "502": {
+            "description": "Alpaca error",
+            "content": {
+              "application/json": {}
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -416,7 +577,8 @@
         "type": "string",
         "enum": [
           "master",
-          "order-engine"
+          "order-engine",
+          "stats"
         ]
       },
       "Source": {
@@ -988,6 +1150,350 @@
         ],
         "additionalProperties": false
       },
+      "ReplayStatus": {
+        "id": "ReplayStatus",
+        "description": "A recorded session being played back through the market channel (DEV and TEST only). While it plays, trades, quotes, and bars on the channel are the replay, not the live market.",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "replay"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "off",
+              "playing",
+              "paused",
+              "ended"
+            ]
+          },
+          "day": {
+            "description": "The New York trading date being replayed.",
+            "type": "string"
+          },
+          "feed": {
+            "type": "string",
+            "enum": [
+              "sip",
+              "iex"
+            ]
+          },
+          "symbols": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "speed": {
+            "description": "Replay speed: 1, 2, 5, 10, or 30 times real time.",
+            "type": "number"
+          },
+          "clock": {
+            "description": "The replayed session time (RFC 3339).",
+            "type": "string"
+          },
+          "start": {
+            "description": "First recorded event of the day.",
+            "type": "string"
+          },
+          "end": {
+            "description": "Last recorded event of the day.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "state"
+        ],
+        "additionalProperties": false
+      },
+      "PythonRuntime": {
+        "id": "PythonRuntime",
+        "description": "The Python the stats service runs trendstat with.",
+        "type": "object",
+        "properties": {
+          "ok": {
+            "description": "A Python with numpy, pandas, and scikit-learn was found.",
+            "type": "boolean"
+          },
+          "path": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "packages": {
+            "description": "Package name to version; \"missing\" when absent.",
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "tried": {
+            "description": "Interpreters tried, in order.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok",
+          "packages",
+          "tried"
+        ],
+        "additionalProperties": false
+      },
+      "SmokeVerdict": {
+        "id": "SmokeVerdict",
+        "description": "trendstat's synthetic proof: it must find the planted signal and call the shuffled null 'NOT AN EDGE', in its own words.",
+        "type": "object",
+        "properties": {
+          "passed": {
+            "type": "boolean"
+          },
+          "signal": {
+            "type": "object",
+            "properties": {
+              "excessBps": {
+                "type": "number"
+              },
+              "foldsPositive": {
+                "type": "string"
+              },
+              "auc": {
+                "type": "number"
+              },
+              "verdict": {
+                "type": "string"
+              },
+              "passed": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "passed"
+            ],
+            "additionalProperties": false
+          },
+          "null": {
+            "type": "object",
+            "properties": {
+              "excessBps": {
+                "type": "number"
+              },
+              "foldsPositive": {
+                "type": "string"
+              },
+              "auc": {
+                "type": "number"
+              },
+              "verdict": {
+                "type": "string"
+              },
+              "passed": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "passed"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "passed",
+          "signal",
+          "null"
+        ],
+        "additionalProperties": false
+      },
+      "StatsJob": {
+        "id": "StatsJob",
+        "description": "A trendstat run in the stats service. One runs at a time; others queue.",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "smoke",
+              "module"
+            ]
+          },
+          "module": {
+            "description": "For kind module: the trendstat module run, e.g. qflow.train.",
+            "type": "string"
+          },
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "done",
+              "failed"
+            ]
+          },
+          "step": {
+            "description": "The step running now (smoke: data, build, train, null).",
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string"
+          },
+          "endedAt": {
+            "type": "string"
+          },
+          "exitCode": {
+            "type": "number"
+          },
+          "error": {
+            "type": "string"
+          },
+          "smoke": {
+            "$ref": "#/components/schemas/SmokeVerdict"
+          },
+          "tail": {
+            "description": "The last lines of output.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "state",
+          "createdAt",
+          "tail"
+        ],
+        "additionalProperties": false
+      },
+      "StatsStatus": {
+        "id": "StatsStatus",
+        "type": "object",
+        "properties": {
+          "python": {
+            "$ref": "#/components/schemas/PythonRuntime"
+          },
+          "source": {
+            "description": "The trendstat commit this service carries.",
+            "type": "object",
+            "properties": {
+              "repo": {
+                "type": "string"
+              },
+              "commit": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "repo",
+              "commit"
+            ],
+            "additionalProperties": false
+          },
+          "dataDir": {
+            "description": "QFLOW_DATA for runs: the instance’s stats data folder.",
+            "type": "string"
+          },
+          "jobs": {
+            "type": "object",
+            "properties": {
+              "running": {
+                "type": "number"
+              },
+              "queued": {
+                "type": "number"
+              },
+              "total": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "running",
+              "queued",
+              "total"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "python",
+          "source",
+          "dataDir",
+          "jobs"
+        ],
+        "additionalProperties": false
+      },
+      "StatsRunRequest": {
+        "id": "StatsRunRequest",
+        "description": "smoke: the synthetic proof. module: any trendstat module except those that fetch data (pull, diagnose); its data comes from the platform store.",
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "smoke",
+              "module"
+            ]
+          },
+          "module": {
+            "type": "string",
+            "pattern": "^qflow\\.[a-z0-9_]+$"
+          },
+          "args": {
+            "maxItems": 40,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      "StatsEvent": {
+        "id": "StatsEvent",
+        "description": "A job changed state or printed output.",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "job"
+          },
+          "job": {
+            "$ref": "#/components/schemas/StatsJob"
+          }
+        },
+        "required": [
+          "type",
+          "job"
+        ],
+        "additionalProperties": false
+      },
       "MarketState": {
         "id": "MarketState",
         "type": "string",
@@ -1090,6 +1596,9 @@
           },
           {
             "$ref": "#/components/schemas/MarketStatus"
+          },
+          {
+            "$ref": "#/components/schemas/ReplayStatus"
           }
         ]
       },

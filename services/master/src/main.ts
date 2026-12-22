@@ -11,7 +11,7 @@ import { MarketHub } from './market/hub.ts';
 import { PLATFORM_VERSION, runAsMain, type ServiceContext } from '@tp/service-kit';
 
 const VERSION = PLATFORM_VERSION;
-const SERVICES: ServiceName[] = ['master', 'order-engine'];
+const SERVICES: ServiceName[] = ['master', 'order-engine', 'stats'];
 
 async function servicesView(ctx: ServiceContext): Promise<ServicesViewT> {
   const services = await Promise.all(

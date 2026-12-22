@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "id": "StatsStatus",
+  "type": "object",
+  "properties": {
+    "python": {
+      "$ref": "#/$defs/PythonRuntime"
+    },
+    "source": {
+      "description": "The trendstat commit this service carries.",
+      "type": "object",
+      "properties": {
+        "repo": {
+          "type": "string"
+        },
+        "commit": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "commit"
+      ],
+      "additionalProperties": false
+    },
+    "dataDir": {
+      "description": "QFLOW_DATA for runs: the instance’s stats data folder.",
+      "type": "string"
+    },
+    "jobs": {
+      "type": "object",
+      "properties": {
+        "running": {
+          "type": "number"
+        },
+        "queued": {
+          "type": "number"
+        },
+        "total": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "running",
+        "queued",
+        "total"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "python",
+    "source",
+    "dataDir",
+    "jobs"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "PythonRuntime": {
+      "id": "PythonRuntime",
+      "description": "The Python the stats service runs trendstat with.",
+      "type": "object",
+      "properties": {
+        "ok": {
+          "description": "A Python with numpy, pandas, and scikit-learn was found.",
+          "type": "boolean"
+        },
+        "path": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "packages": {
+          "description": "Package name to version; \"missing\" when absent.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "tried": {
+          "description": "Interpreters tried, in order.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ok",
+        "packages",
+        "tried"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

@@ -78,9 +78,9 @@ export function ensureLayout(root: string): void {
 
 /** Fixed port blocks per mode so PROD and DEV never collide. TEST uses ephemeral ports (0). */
 export const PORT_BLOCKS: Record<ModeT, Record<ServiceNameT, number>> = {
-  prod: { master: 47410, 'order-engine': 47420 },
-  dev: { master: 47510, 'order-engine': 47520 },
-  test: { master: 0, 'order-engine': 0 },
+  prod: { master: 47410, 'order-engine': 47420, stats: 47430 },
+  dev: { master: 47510, 'order-engine': 47520, stats: 47530 },
+  test: { master: 0, 'order-engine': 0, stats: 0 },
 };
 
 /** TP_PORT_MASTER / TP_PORT_ORDER_ENGINE override the block (0 = ephemeral). */
@@ -288,10 +288,12 @@ function migrateFileStore(root: string, mode: ModeT, to: OsSecretStore): void {
 export const SECRET_SCOPES: Record<ServiceNameT, readonly string[]> = {
   master: ['token.master', 'data.'],
   'order-engine': ['token.order-engine', 'broker.'],
+  // The stats service holds no market-data or trading keys: its data comes from the platform store.
+  stats: ['token.stats'],
 };
 
 /** Valid item names: `token.<service>`, `broker.<profile id>`, `data.<provider>`. */
-export const SECRET_NAME = /^(token\.(master|order-engine)|broker\.[a-z0-9][a-z0-9-]*|data\.[a-z0-9][a-z0-9-]*)$/;
+export const SECRET_NAME = /^(token\.(master|order-engine|stats)|broker\.[a-z0-9][a-z0-9-]*|data\.[a-z0-9][a-z0-9-]*)$/;
 
 export function inScope(service: ServiceNameT, name: string): boolean {
   return SECRET_SCOPES[service].some((p) => (p.endsWith('.') ? name.startsWith(p) : name === p));
