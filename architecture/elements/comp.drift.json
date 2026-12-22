@@ -4,9 +4,9 @@
   "title": "Drift matrices",
   "status": "is",
   "milestone": "R0",
-  "rev": "0.11.1",
+  "rev": "0.11.3",
   "home": "tools/drift.mjs",
-  "summary": "Measures where Trader v01, tradeTutor v01 and tradeAgent v01 have drifted apart: shared code compared line by line (0.11.0); the same order scenarios through each app's own engine, vendored unchanged and hash-checked (0.11.1); replay speeds and bar builders on a golden tape follow. Never changes the v01 repos.",
+  "summary": "Measures where Trader v01, tradeTutor v01 and tradeAgent v01 have drifted apart: shared code compared line by line (0.11.0); the same order scenarios through each app's own engine, vendored unchanged and hash-checked (0.11.1); the tutor's and agent's replay at six speeds on a virtual clock (0.11.2); each tool's 1-minute candles against the tape's bars (0.11.3). Never changes the v01 repos.",
   "dependsOn": [
     "comp.golden"
   ],
@@ -22,6 +22,15 @@
     "drift/engines/harness.ts",
     "drift/engines/scenarios.ts",
     "drift/v01/README.md",
-    "tests/drift-engines.test.ts"
+    "tests/drift-engines.test.ts",
+    "tools/drift-speeds.ts",
+    "drift/speeds/clock.ts",
+    "drift/speeds/harness.ts",
+    "drift/speeds/session.ts",
+    "tests/drift-speeds.test.ts",
+    "tools/drift-charts.ts",
+    "drift/charts/builders.ts",
+    "tests/drift-charts.test.ts",
+    "tests/duplicates.test.ts"
   ]
 }

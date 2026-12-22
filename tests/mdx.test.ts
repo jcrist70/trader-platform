@@ -51,7 +51,7 @@ test('an MDX bundle imports once, checked against its hashes; then only quotes a
   assert.deepEqual(res.map((r) => [r.bundle, r.state, r.feed, r.trades, r.bars]), [[`RGTI_${DAY}`, 'imported', 'sip', 120, 2]]);
   const dir = join(store, 'tapes', 'sip', DAY);
   const t0 = JSON.parse(readFileSync(join(dir, 'RGTI', 'trades.fill.jsonl'), 'utf8').split('\n')[0]!) as Record<string, unknown>;
-  assert.deepEqual(t0, { type: 'trade', symbol: 'RGTI', price: 14.91, size: 100, ts: '2026-08-03T13:30:00.046000123Z', exchange: 'V', conditions: ['@', 'I'], src: `mdx:RGTI_${DAY}` });
+  assert.deepEqual(t0, { type: 'trade', symbol: 'RGTI', price: 14.91, size: 100, ts: '2026-08-03T13:30:00.046000123Z', exchange: 'V', conditions: ['@', 'I'], id: '0', src: `mdx:RGTI_${DAY}` });
   const b0 = JSON.parse(readFileSync(join(dir, 'RGTI', 'bars.fill.jsonl'), 'utf8').split('\n')[0]!) as Record<string, unknown>;
   assert.deepEqual([b0.t, b0.o, b0.h, b0.vw], ['2026-08-03T13:30:00Z', 14.91, 14.95, 14.9325]);
   assert.equal((await importMdx(store, mdx))[0]!.state, 'already imported');

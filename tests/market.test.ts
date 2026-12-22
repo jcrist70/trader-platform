@@ -70,7 +70,7 @@ describe('market hub with keys', () => {
     await waitFor(() => (got.some((e) => e.type === 'bar') && got.filter((e) => e.type === 'quote').at(-1)?.bid === 10.89 ? true : undefined));
     sub.close();
     const trade = got.find((e) => e.type === 'trade');
-    assert.deepEqual(trade, { type: 'trade', symbol: 'RGTI', price: 10.61, size: 300, ts: '2026-12-21T14:32:00.000123456Z', exchange: 'V', conditions: ['@'] });
+    assert.deepEqual(trade, { type: 'trade', symbol: 'RGTI', price: 10.61, size: 300, ts: '2026-12-21T14:32:00.000123456Z', exchange: 'V', conditions: ['@'], id: '7' });
     const nQuotes = got.filter((e) => e.type === 'quote').length;
     assert.ok(nQuotes < 10, `40 quotes in one burst arrive coalesced (${nQuotes})`);
     const bar = got.find((e) => e.type === 'bar');

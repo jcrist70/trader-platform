@@ -7,7 +7,7 @@
 import { z } from 'zod/v4';
 
 /** Version of the contract set. Bumped when any schema changes shape. */
-export const CONTRACTS_VERSION = '0.8.0';
+export const CONTRACTS_VERSION = '0.8.1';
 
 // ---------------------------------------------------------------- identity
 
@@ -143,6 +143,7 @@ export const MarketTrade = z
     ts: z.string().describe('Exchange timestamp (RFC 3339, nanoseconds kept as given).'),
     exchange: z.string().optional(),
     conditions: z.array(z.string()).optional(),
+    id: z.string().optional().describe('The trade id the feed gives (unique with the exchange). Two trades can share time, price, size and exchange (0.11.3).'),
   })
   .meta({ id: 'MarketTrade' });
 

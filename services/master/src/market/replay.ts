@@ -103,7 +103,8 @@ export class Replay {
     this.symbols = (req.symbols?.length ? req.symbols.filter((s) => available.includes(s)) : available).sort();
     if (!this.symbols.length) throw new Error(`none of ${req.symbols?.join(', ')} was recorded on ${req.day}`);
     // Spans filled from history (0.9.4): their events have no arrival time, so they play in exchange-time
-    // order; an event the live tape also holds near a seam plays once.
+    // order; an event the live tape also holds near a seam plays once. Counted, not just matched: distinct
+    // trades can share time, price and size (0.11.3), so a fill skips only as many as the live tape holds.
     const fills: { from: number; to: number }[] = [];
     if (existsSync(join(dir, 'fills.jsonl')))
       for (const line of readFileSync(join(dir, 'fills.jsonl'), 'utf8').split('\n')) {
@@ -131,19 +132,23 @@ export class Replay {
     };
     for (const symbol of this.symbols) {
       for (const kind of ['trades', 'quotes', 'bars'] as const) {
-        const seen = new Set<string>();
+        const seen = new Map<string, number>();
         read(join(dir, symbol, `${kind}.jsonl`), (rec) => {
           const { rx, ...ev } = rec as { rx: string } & (MarketTrade | MarketQuote | MarketBar);
           const t = ms(rx);
           if (!Number.isFinite(t)) return;
           const e = ev as MarketTrade | MarketQuote | MarketBar;
-          if (fills.length && inFill(ms(e.type === 'bar' ? e.t : e.ts))) seen.add(key(e));
+          if (fills.length && inFill(ms(e.type === 'bar' ? e.t : e.ts))) seen.set(key(e), (seen.get(key(e)) ?? 0) + 1);
           this.events.push({ rx: t, ev: e });
         });
         read(join(dir, symbol, `${kind}.fill.jsonl`), (rec) => {
           const { src: _s, ...ev } = rec as { src: string } & (MarketTrade | MarketQuote | MarketBar);
           const e = ev as MarketTrade | MarketQuote | MarketBar;
-          if (seen.has(key(e))) return;
+          const n = seen.get(key(e)) ?? 0;
+          if (n > 0) {
+            seen.set(key(e), n - 1);
+            return;
+          }
           // A bar is known at the end of its minute; a trade or quote at its exchange time.
           const t = e.type === 'bar' ? ms(e.t) + 60_000 : ms(e.ts);
           if (Number.isFinite(t)) this.events.push({ rx: t, ev: e });

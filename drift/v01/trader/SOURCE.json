@@ -5,7 +5,8 @@
   "uncommittedInRepo": 2,
   "entries": [
     "src/main/engine/orderEngine.ts",
-    "src/main/engine/bracketOrderEngine.ts"
+    "src/main/engine/bracketOrderEngine.ts",
+    "src/renderer/ui/chartBars.ts"
   ],
   "files": {
     "src/main/broker/rest.ts": {
@@ -74,6 +75,10 @@
     },
     "src/main/terminalVerbosity.ts": {
       "sha256": "0075d8ae93b8f49e51eb1879dfbc651d81e3b2b5d08c8c57ce2c6d1f866508c8",
+      "state": "committed"
+    },
+    "src/renderer/ui/chartBars.ts": {
+      "sha256": "66f12f0f8a09385117707e57aa60e2594b33c1e191addaf3ca4639891200fa2b",
       "state": "committed"
     },
     "src/shared/accountProfile.ts": {

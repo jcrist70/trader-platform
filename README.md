@@ -96,6 +96,10 @@ A day counts as whole when the recording covers 09:30–16:00 ET with at most tw
 
 `pnpm drift engines` runs the same order scenarios through each app's own engine (vendored unchanged in `drift/v01/`) and writes where they behave differently to `proofs/drift/engines.md`. `pnpm rev` always includes it.
 
+`pnpm drift speeds --day 2026-08-03` (or `--golden <id>`) replays that session through the tutor's and the agent's practice stack at 1×, 2×, 5×, 10×, 30× and 100× on a virtual clock (a whole session takes seconds) and writes whether the fills and the record are the same at every speed to `proofs/drift/speeds.md`. `pnpm rev` runs it on a seeded made-up session.
+
+`pnpm drift charts --day 2026-12-22` (or `--golden <id>`) compares the day tape's own 1-minute bars with the candles each tool builds from the same day (every print, mdx-embed's rules, Trader v01's chart, the tutor's and agent's replay) in `proofs/drift/charts.md`. Trader's chart needs the day's quotes.
+
 ## Importing MDX bundles
 
 Days already fetched by trading-tools' mdx-embed are imported, not fetched again (ADR-0016):

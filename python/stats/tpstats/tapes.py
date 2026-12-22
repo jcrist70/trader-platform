@@ -38,6 +38,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+from collections import Counter
 import sys
 from pathlib import Path
 
@@ -71,13 +72,38 @@ def _ts(values) -> pd.DatetimeIndex:
     return pd.DatetimeIndex(pd.to_datetime(pd.Series(values), utc=True, format="ISO8601"), name="timestamp")
 
 
-def _both(path: Path):
-    """Records of a live tape file and of its history fill beside it (trades.jsonl + trades.fill.jsonl)."""
-    return _lines(path) + _lines(path.with_name(path.stem + ".fill.jsonl"))
+def _both(path: Path, key=None):
+    """Records of a live tape file and of its fill beside it (trades.jsonl + trades.fill.jsonl).
+
+    A fill record the live tape also holds (at a seam) counts once. Counted, not just matched: distinct trades
+    can share time, price, size and exchange (13% of RGTI's trades on 2026-08-03), so a fill record is dropped
+    only as many times as the live tape holds its key, and records within one file are all kept (0.11.3).
+    """
+    live = _lines(path)
+    fill = _lines(path.with_name(path.stem + ".fill.jsonl"))
+    if key is None or not live or not fill:
+        return live + fill
+    held = Counter(key(r) for r in live)
+    out = list(live)
+    for r in fill:
+        k = key(r)
+        if held[k] > 0:
+            held[k] -= 1
+            continue
+        out.append(r)
+    return out
+
+
+def _trade_key(r):
+    return (r.get("ts"), r.get("price"), r.get("size"), r.get("exchange"))
+
+
+def _quote_key(r):
+    return (r.get("ts"), r.get("bid"), r.get("ask"), r.get("bidSize"), r.get("askSize"))
 
 
 def read_trades(path: Path) -> pd.DataFrame:
-    rows = [r for r in _both(path) if r.get("type") == "trade"]
+    rows = [r for r in _both(path, _trade_key) if r.get("type") == "trade"]
     if not rows:
         return pd.DataFrame()
     df = pd.DataFrame(
@@ -89,13 +115,11 @@ def read_trades(path: Path) -> pd.DataFrame:
         },
         index=_ts([r["ts"] for r in rows]),
     )
-    # The same trade from the live tape and from a fill, at a seam, counts once.
-    dup = pd.DataFrame({"t": df.index, "p": df["price"].to_numpy(), "s": df["size"].to_numpy(), "x": df["exchange"].astype(str).to_numpy()}).duplicated().to_numpy()
-    return df[~dup].sort_index()
+    return df.sort_index(kind="stable")
 
 
 def read_quotes(path: Path) -> pd.DataFrame:
-    rows = [r for r in _both(path) if r.get("type") == "quote"]
+    rows = [r for r in _both(path, _quote_key) if r.get("type") == "quote"]
     if not rows:
         return pd.DataFrame()
     q = pd.DataFrame(
@@ -107,8 +131,7 @@ def read_quotes(path: Path) -> pd.DataFrame:
         },
         index=_ts([r["ts"] for r in rows]),
     )
-    dup = q.reset_index().duplicated().to_numpy()
-    return q[~dup].sort_index()
+    return q.sort_index(kind="stable")
 
 
 def coverage(day_dir: Path, symbol_dir: Path, day: str, max_gap_s: float = MAX_GAP_S) -> dict:

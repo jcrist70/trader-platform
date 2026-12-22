@@ -267,54 +267,67 @@ export class History {
     const dayDir = join(this.store, 'tapes', job.feed, job.day);
     const now = (this.opts.now ?? Date.now)();
     // Without SIP on the plan, Alpaca refuses SIP data younger than 15 minutes: leave that part for later.
-    const limit = job.feed === 'sip' && !this.opts.sipPlan() ? now - 15 * 60_000 - 60_000 : now;
+    // The master may not know the plan yet (it learns it when the stream refuses SIP); a refusal here teaches
+    // the same thing, and the gap is fetched again up to the limit (0.11.3).
+    let limit = job.feed === 'sip' && !this.opts.sipPlan() ? now - 15 * 60_000 - 60_000 : now;
     try {
       for (const g of job.gaps) {
-        const kinds = (g.kinds ?? KINDS) as Kind[];
-        const from = Date.parse(g.from);
-        const to = Math.min(Date.parse(g.to), limit);
-        if (to <= from) {
-          job.note = 'part of a gap is younger than 15 minutes; SIP without the subscription allows it later';
-          continue;
-        }
-        // Rows go to *.fill.jsonl.part first and join the fill file only when the whole gap is fetched, just
-        // before its span is recorded: a fill cut short (a restart) leaves only parts, removed when it runs again.
-        const parts: [string, string][] = [];
-        for (const symbol of job.symbols) {
-          const dir = join(dayDir, symbol);
-          mkdirSync(dir, { recursive: true });
-          clearParts(dir);
-          const append = (file: string, rows: string[]) => {
-            if (!rows.length) return;
-            const part = join(dir, `${file}.part`);
-            if (!parts.some(([p]) => p === part)) parts.push([part, join(dir, file)]);
-            appendFileSync(part, rows.join('\n') + '\n');
-          };
-          if (kinds.includes('trades')) await this.fetchAll('trades', symbol, job.feed, from, to, keys, (rows) => {
-            append('trades.fill.jsonl', rows.map((r) => JSON.stringify({ ...normTrade({ ...r, T: 't', S: symbol }), src: 'history' })));
-            job.counts.trades += rows.length;
-          });
-          if (kinds.includes('quotes')) await this.fetchAll('quotes', symbol, job.feed, from, to, keys, (rows) => {
-            append('quotes.fill.jsonl', rows.map((r) => JSON.stringify({ ...normQuote({ ...r, T: 'q', S: symbol }), src: 'history' })));
-            job.counts.quotes += rows.length;
-          });
-          // Bars whose minute starts in the gap.
-          if (kinds.includes('bars')) await this.fetchAll('bars', symbol, job.feed, from, to, keys, (rows) => {
-            const inGap = rows.filter((r) => {
-              const t = ms(String(r.t));
-              return t >= from && t < to;
+        const gap = async () => {
+          const kinds = (g.kinds ?? KINDS) as Kind[];
+          const from = Date.parse(g.from);
+          const to = Math.min(Date.parse(g.to), limit);
+          if (to <= from) {
+            job.note = 'part of a gap is younger than 15 minutes; SIP without the subscription allows it later';
+            return;
+          }
+          // Rows go to *.fill.jsonl.part first and join the fill file only when the whole gap is fetched, just
+          // before its span is recorded: a fill cut short (a restart) leaves only parts, removed when it runs again.
+          const parts: [string, string][] = [];
+          for (const symbol of job.symbols) {
+            const dir = join(dayDir, symbol);
+            mkdirSync(dir, { recursive: true });
+            clearParts(dir);
+            const append = (file: string, rows: string[]) => {
+              if (!rows.length) return;
+              const part = join(dir, `${file}.part`);
+              if (!parts.some(([p]) => p === part)) parts.push([part, join(dir, file)]);
+              appendFileSync(part, rows.join('\n') + '\n');
+            };
+            if (kinds.includes('trades')) await this.fetchAll('trades', symbol, job.feed, from, to, keys, (rows) => {
+              append('trades.fill.jsonl', rows.map((r) => JSON.stringify({ ...normTrade({ ...r, T: 't', S: symbol }), src: 'history' })));
+              job.counts.trades += rows.length;
             });
-            append('bars.fill.jsonl', inGap.map((r) => JSON.stringify({ ...normBar({ ...r, T: 'b', S: symbol } as Raw & { T: string }), src: 'history' })));
-            job.counts.bars += inGap.length;
-          });
-          this.publish(job);
+            if (kinds.includes('quotes')) await this.fetchAll('quotes', symbol, job.feed, from, to, keys, (rows) => {
+              append('quotes.fill.jsonl', rows.map((r) => JSON.stringify({ ...normQuote({ ...r, T: 'q', S: symbol }), src: 'history' })));
+              job.counts.quotes += rows.length;
+            });
+            // Bars whose minute starts in the gap.
+            if (kinds.includes('bars')) await this.fetchAll('bars', symbol, job.feed, from, to, keys, (rows) => {
+              const inGap = rows.filter((r) => {
+                const t = ms(String(r.t));
+                return t >= from && t < to;
+              });
+              append('bars.fill.jsonl', inGap.map((r) => JSON.stringify({ ...normBar({ ...r, T: 'b', S: symbol } as Raw & { T: string }), src: 'history' })));
+              job.counts.bars += inGap.length;
+            });
+            this.publish(job);
+          }
+          for (const [part, file] of parts) {
+            await pipeline(createReadStream(part), createWriteStream(file, { flags: 'a' }));
+            unlinkSync(part);
+          }
+          mkdirSync(dayDir, { recursive: true });
+          appendFileSync(join(dayDir, 'fills.jsonl'), JSON.stringify({ from: new Date(from).toISOString(), to: new Date(to).toISOString(), feed: job.feed, symbols: job.symbols, kinds, source: 'history', filledAt: new Date().toISOString(), reason: job.reason, job: job.id }) + '\n');
+        };
+        const counts = { ...job.counts };
+        try {
+          await gap();
+        } catch (err) {
+          if (!(job.feed === 'sip' && limit === now && isNoSip(err))) throw err;
+          limit = now - 15 * 60_000 - 60_000;
+          job.counts = counts;
+          await gap();
         }
-        for (const [part, file] of parts) {
-          await pipeline(createReadStream(part), createWriteStream(file, { flags: 'a' }));
-          unlinkSync(part);
-        }
-        mkdirSync(dayDir, { recursive: true });
-        appendFileSync(join(dayDir, 'fills.jsonl'), JSON.stringify({ from: new Date(from).toISOString(), to: new Date(to).toISOString(), feed: job.feed, symbols: job.symbols, kinds, source: 'history', filledAt: new Date().toISOString(), reason: job.reason, job: job.id }) + '\n');
       }
       Object.assign(job, { state: 'done', endedAt: new Date().toISOString() });
       this.opts.log('history_fill', { id: job.id, feed: job.feed, day: job.day, symbols: job.symbols, gaps: job.gaps.length, counts: job.counts });

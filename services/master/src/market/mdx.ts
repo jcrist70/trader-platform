@@ -103,7 +103,7 @@ export async function importMdxBundle(store: string, bundleDir: string): Promise
   };
   let trades = 0;
   for await (const r of lines(join(bundleDir, 'trades.jsonl'))) {
-    const t: MarketTrade & { src: string; id?: string } = {
+    const t: MarketTrade & { src: string } = {
       type: 'trade',
       symbol: m.symbol,
       price: ticksToPrice(Number(r.p), m.tick_size),
@@ -111,6 +111,7 @@ export async function importMdxBundle(store: string, bundleDir: string): Promise
       ts: nsToIso(r.t as string),
       ...(r.x ? { exchange: String(r.x) } : {}),
       ...(Array.isArray(r.c) ? { conditions: (r.c as unknown[]).map(String) } : {}),
+      ...(r.i != null ? { id: String(r.i) } : {}),
       src,
     };
     buf.push(JSON.stringify(t));

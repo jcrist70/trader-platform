@@ -2,6 +2,32 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.11.3] — 2026-12-22 — chart drift; same-looking trades kept
+
+### Delivers
+
+- **`pnpm drift charts`** (ADR-0017): one recorded day's 1-minute candles from each tool, compared minute by minute with the day tape's own bars: every print unfiltered, mdx-embed's bar rules, Trader v01's chart (its quote-mid live candle merged with polled bars, from its own `chartBars.ts`), and the bars the tutor's and agent's replay load (their own `fetchAlpacaSessionBars`, served the tape). `proofs/drift/charts.md` gives, per builder, the minutes it draws, the session minutes it misses, minutes outside the session, and the minutes whose open, high, low or close differ.
+- Findings so far: **the tutor's and agent's replay assume New York is always UTC−4**, so from November to March they load 08:30–14:59 instead of 09:30–15:59 (an hour of pre-market in, the last hour out). mdx-embed's bar rules use numeric condition codes, which Alpaca's letter codes do not match, so odd-lot (`I`) and average-price (`W`) prints set its highs and lows; its bars equal unfiltered prints except for codes `4` and `7`. On RGTI 2026-08-03 unfiltered prints differ from the bundle's bars in 112 of 390 minutes, by up to $0.94.
+- **Fixed: the platform's readers dropped distinct trades that share time, price, size and exchange** (19,501 of RGTI's 147,190 trades on 2026-08-03): the replay, trendstat's tape reader and the drift loaders now drop a fill record only as many times as the live tape holds it, and keep every record within one file. Trades keep the feed's trade id (`id`; contracts 0.8.1), live, from history and from MDX bundles.
+- **Fixed: a fill on a key without SIP could fail during market hours** when it ran before the master had learned the plan (the stream's refusal teaches it): Alpaca refused the last 15 minutes and the job failed. The fill now takes that refusal as the plan, fetches the gap again up to 15 minutes ago, and notes the rest for later. Earlier revs ran this test before the open, where it is skipped.
+- `pnpm rev`'s drift step also runs the chart matrix on a seeded made-up December day.
+
+### Observe it
+
+- `pnpm drift charts --day 2026-12-22` after today's close (Trader's chart needs the day's quotes, which live days have); `pnpm drift charts --day 2026-08-03` after the August days are imported.
+
+## [0.11.2] — 2026-12-22 — speed drift in the tutor's and agent's replay
+
+### Delivers
+
+- **`pnpm drift speeds`** (ADR-0017): a recorded session (golden tape, a day in the store, or `--synthetic`) replayed through tradeTutor v01's and tradeAgent v01's own practice stack, unchanged, at 1×, 2×, 5×, 10×, 30× and 100×, with fill delay 0 and 2 s and the same clicks at the same session times. A virtual clock stands in for the timers and `Date`, so a whole session at 1× takes seconds and everything that depends on this machine's time behaves as it does in real time. `proofs/drift/speeds.md` says, per app and fill delay, whether the chart, the fills and the record are the same at every speed, the first difference at each speed, and the speed each setting really runs at.
+- Result on RGTI 2026-08-03 (whole session, 38 clicks): with no fill delay, both apps show the same chart and make the same fills at every speed. With a 2 s fill delay, fills land at different session times at every speed; at 100× the first long is cancelled by the tolerance instead of filled. The tutor's records differ at every speed (its ledger stamps this machine's clock); the agent's do not. 100× really runs at about 76×, 30× at about 28×.
+- `pnpm rev`'s drift step also runs the speed matrix on a seeded made-up session.
+
+### Observe it
+
+- `pnpm drift speeds --day 2026-08-03`, then open `proofs/drift/speeds.md`.
+
 ## [0.11.1] — 2026-12-22 — engine drift between the v01 apps
 
 ### Delivers

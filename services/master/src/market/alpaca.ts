@@ -30,6 +30,7 @@ export function normTrade(m: Raw): MarketTrade {
     ts: str(m.t),
     ...(m.x ? { exchange: str(m.x) } : {}),
     ...(Array.isArray(m.c) ? { conditions: (m.c as unknown[]).map(str) } : {}),
+    ...(m.i != null ? { id: String(m.i) } : {}),
   };
 }
 export function normQuote(m: Raw): MarketQuote {

@@ -1,0 +1,7364 @@
+{
+  "generatedAt": "2026-12-22T13:55:13.182Z",
+  "session": {
+    "source": "SIP day tape in the store",
+    "symbol": "RGTI",
+    "day": "2026-08-03",
+    "from": "09:30:00",
+    "to": "16:00:00",
+    "bars": 390,
+    "trades": 127689
+  },
+  "clicks": [
+    {
+      "at": "09:35:00",
+      "do": "long",
+      "qty": 100,
+      "tol": 0.01
+    },
+    {
+      "at": "09:43:00",
+      "do": "flatten"
+    },
+    {
+      "at": "09:55:00",
+      "do": "short",
+      "qty": 100,
+      "tol": 0.01
+    },
+    {
+      "at": "10:03:00",
+      "do": "flatten"
+    },
+    {
+      "at": "10:15:00",
+      "do": "long",
+      "qty": 100,
+      "tol": 0.01
+    },
+    {
+      "at": "10:23:00",
+      "do": "flatten"
+    },
+    {
+      "at": "10:35:00",
+      "do": "short",
+      "qty": 100,
+      "tol": 0.01
+    },
+    {
+      "at": "10:43:00",
+      "do": "flatten"
+    },
+    {
+      "at": "10:55:00",
+      "do": "long",
+      "qty": 100,
+      "tol": 0.01
+    },
+    {
+      "at": "11:03:00",
+      "do": "flatten"
+    },
+    {
+      "at": "11:15:00",
+      "do": "short",
+      "qty": 100,
+      "tol": 0.01
+    },
+    {
+      "at": "11:23:00",
+      "do": "flatten"
+    },
+    {
+      "at": "11:35:00",
+      "do": "long",
+      "qty": 100,
+      "tol": 0.01
+    },
+    {
+      "at": "11:43:00",
+      "do": "flatten"
+    },
+    {
+      "at": "11:55:00",
+      "do": "short",
+      "qty": 100,
+      "tol": 0.01
+    },
+    {
+      "at": "12:03:00",
+      "do": "flatten"
+    },
+    {
+      "at": "12:15:00",
+      "do": "long",
+      "qty": 100,
+      "tol": 0.01
+    },
+    {
+      "at": "12:23:00",
+      "do": "flatten"
+    },
+    {
+      "at": "12:35:00",
+      "do": "short",
+      "qty": 100,
+      "tol": 0.01
+    },
+    {
+      "at": "12:43:00",
+      "do": "flatten"
+    },
+    {
+      "at": "12:55:00",
+      "do": "long",
+      "qty": 100,
+      "tol": 0.01
+    },
+    {
+      "at": "13:03:00",
+      "do": "flatten"
+    },
+    {
+      "at": "13:15:00",
+      "do": "short",
+      "qty": 100,
+      "tol": 0.01
+    },
+    {
+      "at": "13:23:00",
+      "do": "flatten"
+    },
+    {
+      "at": "13:35:00",
+      "do": "long",
+      "qty": 100,
+      "tol": 0.01
+    },
+    {
+      "at": "13:43:00",
+      "do": "flatten"
+    },
+    {
+      "at": "13:55:00",
+      "do": "short",
+      "qty": 100,
+      "tol": 0.01
+    },
+    {
+      "at": "14:03:00",
+      "do": "flatten"
+    },
+    {
+      "at": "14:15:00",
+      "do": "long",
+      "qty": 100,
+      "tol": 0.01
+    },
+    {
+      "at": "14:23:00",
+      "do": "flatten"
+    },
+    {
+      "at": "14:35:00",
+      "do": "short",
+      "qty": 100,
+      "tol": 0.01
+    },
+    {
+      "at": "14:43:00",
+      "do": "flatten"
+    },
+    {
+      "at": "14:55:00",
+      "do": "long",
+      "qty": 100,
+      "tol": 0.01
+    },
+    {
+      "at": "15:03:00",
+      "do": "flatten"
+    },
+    {
+      "at": "15:15:00",
+      "do": "short",
+      "qty": 100,
+      "tol": 0.01
+    },
+    {
+      "at": "15:23:00",
+      "do": "flatten"
+    },
+    {
+      "at": "15:35:00",
+      "do": "long",
+      "qty": 100,
+      "tol": 0.01
+    },
+    {
+      "at": "15:43:00",
+      "do": "flatten"
+    }
+  ],
+  "runs": [
+    {
+      "app": "tutor",
+      "speed": 1,
+      "fillDelaySec": 0,
+      "wallMs": 23441865,
+      "ticks": 23790,
+      "bars": 390,
+      "tapeHash": "77e418458ac3630c",
+      "events": [
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 15,
+          "session": "09:35:00.000",
+          "stamped": "machine +300.58 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 15.09,
+          "session": "09:43:00.000",
+          "stamped": "machine +781.13 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 15.46,
+          "session": "09:55:00.000",
+          "stamped": "machine +1501.96 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 15.54,
+          "session": "10:03:00.000",
+          "stamped": "machine +1982.52 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 15.66,
+          "session": "10:15:00.000",
+          "stamped": "machine +2703.27 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 15.75,
+          "session": "10:23:00.000",
+          "stamped": "machine +3183.81 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 15.93,
+          "session": "10:35:00.000",
+          "stamped": "machine +3904.66 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.02,
+          "session": "10:43:00.000",
+          "stamped": "machine +4385.32 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "10:55:00.000",
+          "stamped": "machine +5106.11 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.25,
+          "session": "11:03:00.000",
+          "stamped": "machine +5586.60 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.12,
+          "session": "11:15:00.000",
+          "stamped": "machine +6307.54 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "11:23:00.000",
+          "stamped": "machine +6788.20 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:35:00.000",
+          "stamped": "machine +7509.14 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:43:00.000",
+          "stamped": "machine +7989.97 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.18,
+          "session": "11:55:00.000",
+          "stamped": "machine +8711.29 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:03:00.000",
+          "stamped": "machine +9192.17 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:15:00.000",
+          "stamped": "machine +9913.29 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:23:00.000",
+          "stamped": "machine +10394.30 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:35:00.000",
+          "stamped": "machine +11115.71 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:43:00.000",
+          "stamped": "machine +11596.71 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "12:55:00.000",
+          "stamped": "machine +12318.04 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.1,
+          "session": "13:03:00.000",
+          "stamped": "machine +12799.02 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.14,
+          "session": "13:15:00.000",
+          "stamped": "machine +13520.34 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "13:23:00.000",
+          "stamped": "machine +14001.31 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.18,
+          "session": "13:35:00.000",
+          "stamped": "machine +14722.64 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.18,
+          "session": "13:43:00.000",
+          "stamped": "machine +15203.56 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "13:55:00.000",
+          "stamped": "machine +15925.11 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:03:00.000",
+          "stamped": "machine +16406.21 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:15:00.000",
+          "stamped": "machine +17127.61 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.19,
+          "session": "14:23:00.000",
+          "stamped": "machine +17608.59 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "14:35:00.000",
+          "stamped": "machine +18329.98 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.08,
+          "session": "14:43:00.000",
+          "stamped": "machine +18810.83 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.11,
+          "session": "14:55:00.000",
+          "stamped": "machine +19532.48 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.17,
+          "session": "15:03:00.000",
+          "stamped": "machine +20013.52 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.03,
+          "session": "15:15:00.000",
+          "stamped": "machine +20735.08 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "15:23:00.000",
+          "stamped": "machine +21216.10 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.16,
+          "session": "15:35:00.000",
+          "stamped": "machine +21937.74 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.14,
+          "session": "15:43:00.000",
+          "stamped": "machine +22418.82 s"
+        }
+      ],
+      "decisionHash": "152befda4737352b",
+      "recordHash": "832ae0238c2ba019"
+    },
+    {
+      "app": "tutor",
+      "speed": 2,
+      "fillDelaySec": 0,
+      "wallMs": 11737701,
+      "ticks": 23790,
+      "bars": 390,
+      "tapeHash": "77e418458ac3630c",
+      "events": [
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 15,
+          "session": "09:35:00.000",
+          "stamped": "machine +150.57 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 15.09,
+          "session": "09:43:00.000",
+          "stamped": "machine +391.02 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 15.46,
+          "session": "09:55:00.000",
+          "stamped": "machine +751.70 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 15.54,
+          "session": "10:03:00.000",
+          "stamped": "machine +992.15 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 15.66,
+          "session": "10:15:00.000",
+          "stamped": "machine +1352.80 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 15.75,
+          "session": "10:23:00.000",
+          "stamped": "machine +1593.22 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 15.93,
+          "session": "10:35:00.000",
+          "stamped": "machine +1953.93 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.02,
+          "session": "10:43:00.000",
+          "stamped": "machine +2194.48 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "10:55:00.000",
+          "stamped": "machine +2555.11 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.25,
+          "session": "11:03:00.000",
+          "stamped": "machine +2795.47 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.12,
+          "session": "11:15:00.000",
+          "stamped": "machine +3156.23 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "11:23:00.000",
+          "stamped": "machine +3396.78 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:35:00.000",
+          "stamped": "machine +3757.61 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:43:00.000",
+          "stamped": "machine +3998.35 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.18,
+          "session": "11:55:00.000",
+          "stamped": "machine +4359.55 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:03:00.000",
+          "stamped": "machine +4600.35 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:15:00.000",
+          "stamped": "machine +4961.34 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:23:00.000",
+          "stamped": "machine +5202.30 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:35:00.000",
+          "stamped": "machine +5563.57 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:43:00.000",
+          "stamped": "machine +5804.51 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "12:55:00.000",
+          "stamped": "machine +6165.70 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.1,
+          "session": "13:03:00.000",
+          "stamped": "machine +6406.60 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.14,
+          "session": "13:15:00.000",
+          "stamped": "machine +6767.79 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "13:23:00.000",
+          "stamped": "machine +7008.67 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.18,
+          "session": "13:35:00.000",
+          "stamped": "machine +7369.82 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.18,
+          "session": "13:43:00.000",
+          "stamped": "machine +7610.65 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "13:55:00.000",
+          "stamped": "machine +7972.06 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:03:00.000",
+          "stamped": "machine +8213.07 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:15:00.000",
+          "stamped": "machine +8574.32 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.19,
+          "session": "14:23:00.000",
+          "stamped": "machine +8815.27 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "14:35:00.000",
+          "stamped": "machine +9176.51 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.08,
+          "session": "14:43:00.000",
+          "stamped": "machine +9417.26 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.11,
+          "session": "14:55:00.000",
+          "stamped": "machine +9778.82 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.17,
+          "session": "15:03:00.000",
+          "stamped": "machine +10019.82 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.03,
+          "session": "15:15:00.000",
+          "stamped": "machine +10381.32 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "15:23:00.000",
+          "stamped": "machine +10622.26 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.16,
+          "session": "15:35:00.000",
+          "stamped": "machine +10983.80 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.14,
+          "session": "15:43:00.000",
+          "stamped": "machine +11224.81 s"
+        }
+      ],
+      "decisionHash": "152befda4737352b",
+      "recordHash": "1e7ee3aa1c6172dc"
+    },
+    {
+      "app": "tutor",
+      "speed": 5,
+      "fillDelaySec": 0,
+      "wallMs": 4718442,
+      "ticks": 23790,
+      "bars": 390,
+      "tapeHash": "77e418458ac3630c",
+      "events": [
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 15,
+          "session": "09:35:00.000",
+          "stamped": "machine +60.61 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 15.09,
+          "session": "09:43:00.000",
+          "stamped": "machine +157.11 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 15.46,
+          "session": "09:55:00.000",
+          "stamped": "machine +301.85 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 15.54,
+          "session": "10:03:00.000",
+          "stamped": "machine +398.33 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 15.66,
+          "session": "10:15:00.000",
+          "stamped": "machine +543.05 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 15.75,
+          "session": "10:23:00.000",
+          "stamped": "machine +639.46 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 15.93,
+          "session": "10:35:00.000",
+          "stamped": "machine +784.23 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.02,
+          "session": "10:43:00.000",
+          "stamped": "machine +880.78 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "10:55:00.000",
+          "stamped": "machine +1025.38 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.25,
+          "session": "11:03:00.000",
+          "stamped": "machine +1121.72 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.12,
+          "session": "11:15:00.000",
+          "stamped": "machine +1266.48 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "11:23:00.000",
+          "stamped": "machine +1363.08 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:35:00.000",
+          "stamped": "machine +1507.90 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:43:00.000",
+          "stamped": "machine +1604.64 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.18,
+          "session": "11:55:00.000",
+          "stamped": "machine +1749.86 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:03:00.000",
+          "stamped": "machine +1846.66 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:15:00.000",
+          "stamped": "machine +1991.66 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:23:00.000",
+          "stamped": "machine +2088.64 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:35:00.000",
+          "stamped": "machine +2233.89 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:43:00.000",
+          "stamped": "machine +2330.89 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "12:55:00.000",
+          "stamped": "machine +2476.13 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.1,
+          "session": "13:03:00.000",
+          "stamped": "machine +2573.05 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.14,
+          "session": "13:15:00.000",
+          "stamped": "machine +2718.31 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "13:23:00.000",
+          "stamped": "machine +2815.18 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.18,
+          "session": "13:35:00.000",
+          "stamped": "machine +2960.33 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.18,
+          "session": "13:43:00.000",
+          "stamped": "machine +3057.16 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "13:55:00.000",
+          "stamped": "machine +3202.57 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:03:00.000",
+          "stamped": "machine +3299.56 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:15:00.000",
+          "stamped": "machine +3444.86 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.19,
+          "session": "14:23:00.000",
+          "stamped": "machine +3541.81 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "14:35:00.000",
+          "stamped": "machine +3687.05 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.08,
+          "session": "14:43:00.000",
+          "stamped": "machine +3783.76 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.11,
+          "session": "14:55:00.000",
+          "stamped": "machine +3929.34 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.17,
+          "session": "15:03:00.000",
+          "stamped": "machine +4026.36 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.03,
+          "session": "15:15:00.000",
+          "stamped": "machine +4171.95 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "15:23:00.000",
+          "stamped": "machine +4268.93 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.16,
+          "session": "15:35:00.000",
+          "stamped": "machine +4414.47 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.14,
+          "session": "15:43:00.000",
+          "stamped": "machine +4511.49 s"
+        }
+      ],
+      "decisionHash": "152befda4737352b",
+      "recordHash": "a6434bbf93ed19ee"
+    },
+    {
+      "app": "tutor",
+      "speed": 10,
+      "fillDelaySec": 0,
+      "wallMs": 2381651,
+      "ticks": 23790,
+      "bars": 390,
+      "tapeHash": "77e418458ac3630c",
+      "events": [
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 15,
+          "session": "09:35:00.000",
+          "stamped": "machine +30.68 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 15.09,
+          "session": "09:43:00.000",
+          "stamped": "machine +79.29 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 15.46,
+          "session": "09:55:00.000",
+          "stamped": "machine +152.18 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 15.54,
+          "session": "10:03:00.000",
+          "stamped": "machine +200.73 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 15.66,
+          "session": "10:15:00.000",
+          "stamped": "machine +273.64 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 15.75,
+          "session": "10:23:00.000",
+          "stamped": "machine +322.11 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 15.93,
+          "session": "10:35:00.000",
+          "stamped": "machine +394.95 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.02,
+          "session": "10:43:00.000",
+          "stamped": "machine +443.55 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "10:55:00.000",
+          "stamped": "machine +516.26 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.25,
+          "session": "11:03:00.000",
+          "stamped": "machine +564.64 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.12,
+          "session": "11:15:00.000",
+          "stamped": "machine +637.53 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "11:23:00.000",
+          "stamped": "machine +686.20 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:35:00.000",
+          "stamped": "machine +759.18 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:43:00.000",
+          "stamped": "machine +807.98 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.18,
+          "session": "11:55:00.000",
+          "stamped": "machine +881.31 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:03:00.000",
+          "stamped": "machine +930.17 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:15:00.000",
+          "stamped": "machine +1003.24 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:23:00.000",
+          "stamped": "machine +1052.29 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:35:00.000",
+          "stamped": "machine +1125.60 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:43:00.000",
+          "stamped": "machine +1174.68 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "12:55:00.000",
+          "stamped": "machine +1248.07 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.1,
+          "session": "13:03:00.000",
+          "stamped": "machine +1297.04 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.14,
+          "session": "13:15:00.000",
+          "stamped": "machine +1370.41 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "13:23:00.000",
+          "stamped": "machine +1419.33 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.18,
+          "session": "13:35:00.000",
+          "stamped": "machine +1492.57 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.18,
+          "session": "13:43:00.000",
+          "stamped": "machine +1541.45 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "13:55:00.000",
+          "stamped": "machine +1614.93 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:03:00.000",
+          "stamped": "machine +1663.95 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:15:00.000",
+          "stamped": "machine +1737.38 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.19,
+          "session": "14:23:00.000",
+          "stamped": "machine +1786.37 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "14:35:00.000",
+          "stamped": "machine +1859.67 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.08,
+          "session": "14:43:00.000",
+          "stamped": "machine +1908.42 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.11,
+          "session": "14:55:00.000",
+          "stamped": "machine +1982.08 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.17,
+          "session": "15:03:00.000",
+          "stamped": "machine +2031.16 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.03,
+          "session": "15:15:00.000",
+          "stamped": "machine +2104.85 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "15:23:00.000",
+          "stamped": "machine +2153.89 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.16,
+          "session": "15:35:00.000",
+          "stamped": "machine +2227.51 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.14,
+          "session": "15:43:00.000",
+          "stamped": "machine +2276.57 s"
+        }
+      ],
+      "decisionHash": "152befda4737352b",
+      "recordHash": "2c72e7e2066965af"
+    },
+    {
+      "app": "tutor",
+      "speed": 30,
+      "fillDelaySec": 0,
+      "wallMs": 830790,
+      "ticks": 23790,
+      "bars": 390,
+      "tapeHash": "77e418458ac3630c",
+      "events": [
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 15,
+          "session": "09:35:00.000",
+          "stamped": "machine +10.84 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 15.09,
+          "session": "09:43:00.000",
+          "stamped": "machine +27.70 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 15.46,
+          "session": "09:55:00.000",
+          "stamped": "machine +53.00 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 15.54,
+          "session": "10:03:00.000",
+          "stamped": "machine +69.88 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 15.66,
+          "session": "10:15:00.000",
+          "stamped": "machine +95.13 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 15.75,
+          "session": "10:23:00.000",
+          "stamped": "machine +111.82 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 15.93,
+          "session": "10:35:00.000",
+          "stamped": "machine +136.97 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.02,
+          "session": "10:43:00.000",
+          "stamped": "machine +153.77 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "10:55:00.000",
+          "stamped": "machine +178.81 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.25,
+          "session": "11:03:00.000",
+          "stamped": "machine +195.42 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.12,
+          "session": "11:15:00.000",
+          "stamped": "machine +220.60 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "11:23:00.000",
+          "stamped": "machine +237.47 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:35:00.000",
+          "stamped": "machine +262.85 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:43:00.000",
+          "stamped": "machine +279.87 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.18,
+          "session": "11:55:00.000",
+          "stamped": "machine +305.46 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:03:00.000",
+          "stamped": "machine +322.48 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:15:00.000",
+          "stamped": "machine +347.76 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:23:00.000",
+          "stamped": "machine +365.01 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:35:00.000",
+          "stamped": "machine +390.55 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:43:00.000",
+          "stamped": "machine +407.79 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "12:55:00.000",
+          "stamped": "machine +433.44 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.1,
+          "session": "13:03:00.000",
+          "stamped": "machine +450.54 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.14,
+          "session": "13:15:00.000",
+          "stamped": "machine +476.19 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "13:23:00.000",
+          "stamped": "machine +493.27 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.18,
+          "session": "13:35:00.000",
+          "stamped": "machine +518.75 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.18,
+          "session": "13:43:00.000",
+          "stamped": "machine +535.81 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "13:55:00.000",
+          "stamped": "machine +561.48 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:03:00.000",
+          "stamped": "machine +578.65 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:15:00.000",
+          "stamped": "machine +604.41 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.19,
+          "session": "14:23:00.000",
+          "stamped": "machine +621.55 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "14:35:00.000",
+          "stamped": "machine +647.12 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.08,
+          "session": "14:43:00.000",
+          "stamped": "machine +664.03 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.11,
+          "session": "14:55:00.000",
+          "stamped": "machine +689.87 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.17,
+          "session": "15:03:00.000",
+          "stamped": "machine +707.14 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.03,
+          "session": "15:15:00.000",
+          "stamped": "machine +733.11 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "15:23:00.000",
+          "stamped": "machine +750.30 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.16,
+          "session": "15:35:00.000",
+          "stamped": "machine +776.12 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.14,
+          "session": "15:43:00.000",
+          "stamped": "machine +793.36 s"
+        }
+      ],
+      "decisionHash": "152befda4737352b",
+      "recordHash": "3eafcad5140f384b"
+    },
+    {
+      "app": "tutor",
+      "speed": 100,
+      "fillDelaySec": 0,
+      "wallMs": 307521,
+      "ticks": 23790,
+      "bars": 390,
+      "tapeHash": "77e418458ac3630c",
+      "events": [
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 15,
+          "session": "09:35:00.000",
+          "stamped": "machine +4.15 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 15.09,
+          "session": "09:43:00.000",
+          "stamped": "machine +10.42 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 15.46,
+          "session": "09:55:00.000",
+          "stamped": "machine +19.77 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 15.54,
+          "session": "10:03:00.000",
+          "stamped": "machine +25.96 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 15.66,
+          "session": "10:15:00.000",
+          "stamped": "machine +35.14 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 15.75,
+          "session": "10:23:00.000",
+          "stamped": "machine +41.14 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 15.93,
+          "session": "10:35:00.000",
+          "stamped": "machine +50.29 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.02,
+          "session": "10:43:00.000",
+          "stamped": "machine +56.44 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "10:55:00.000",
+          "stamped": "machine +65.56 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.25,
+          "session": "11:03:00.000",
+          "stamped": "machine +71.52 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.12,
+          "session": "11:15:00.000",
+          "stamped": "machine +80.73 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "11:23:00.000",
+          "stamped": "machine +86.92 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:35:00.000",
+          "stamped": "machine +96.33 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:43:00.000",
+          "stamped": "machine +102.66 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.18,
+          "session": "11:55:00.000",
+          "stamped": "machine +112.19 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:03:00.000",
+          "stamped": "machine +118.42 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:15:00.000",
+          "stamped": "machine +127.53 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:23:00.000",
+          "stamped": "machine +133.92 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:35:00.000",
+          "stamped": "machine +143.31 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:43:00.000",
+          "stamped": "machine +149.74 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "12:55:00.000",
+          "stamped": "machine +159.26 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.1,
+          "session": "13:03:00.000",
+          "stamped": "machine +165.57 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.14,
+          "session": "13:15:00.000",
+          "stamped": "machine +175.05 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "13:23:00.000",
+          "stamped": "machine +181.35 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.18,
+          "session": "13:35:00.000",
+          "stamped": "machine +190.72 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.18,
+          "session": "13:43:00.000",
+          "stamped": "machine +197.01 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "13:55:00.000",
+          "stamped": "machine +206.53 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:03:00.000",
+          "stamped": "machine +212.91 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:15:00.000",
+          "stamped": "machine +222.50 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.19,
+          "session": "14:23:00.000",
+          "stamped": "machine +228.81 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "14:35:00.000",
+          "stamped": "machine +238.33 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.08,
+          "session": "14:43:00.000",
+          "stamped": "machine +244.52 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.11,
+          "session": "14:55:00.000",
+          "stamped": "machine +254.21 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.17,
+          "session": "15:03:00.000",
+          "stamped": "machine +260.70 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.03,
+          "session": "15:15:00.000",
+          "stamped": "machine +270.48 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "15:23:00.000",
+          "stamped": "machine +276.93 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.16,
+          "session": "15:35:00.000",
+          "stamped": "machine +286.56 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.14,
+          "session": "15:43:00.000",
+          "stamped": "machine +293.02 s"
+        }
+      ],
+      "decisionHash": "152befda4737352b",
+      "recordHash": "7f3234a489965d60"
+    },
+    {
+      "app": "tutor",
+      "speed": 1,
+      "fillDelaySec": 2,
+      "wallMs": 23441865,
+      "ticks": 23790,
+      "bars": 390,
+      "tapeHash": "77e418458ac3630c",
+      "events": [
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 15,
+          "session": "09:35:03.633",
+          "stamped": "machine +304.25 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 15.09,
+          "session": "09:43:02.067",
+          "stamped": "machine +783.25 s"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "09:55:00.022"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "10:03:00.000"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "10:15:00.394"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "10:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 15.93,
+          "session": "10:35:03.033",
+          "stamped": "machine +3907.75 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.02,
+          "session": "10:43:04.186",
+          "stamped": "machine +4389.55 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "10:55:03.188",
+          "stamped": "machine +5109.35 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.25,
+          "session": "11:03:03.741",
+          "stamped": "machine +5590.40 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.12,
+          "session": "11:15:02.344",
+          "stamped": "machine +6309.95 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "11:23:02.586",
+          "stamped": "machine +6790.85 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:35:02.314",
+          "stamped": "machine +7511.50 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:43:02.932",
+          "stamped": "machine +7992.95 s"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "11:55:01.998"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "12:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:15:03.039",
+          "stamped": "machine +9916.40 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:23:02.932",
+          "stamped": "machine +10397.30 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:35:04.131",
+          "stamped": "machine +11119.95 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:43:02.696",
+          "stamped": "machine +11599.45 s"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "12:55:00.024"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "13:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.14,
+          "session": "13:15:02.681",
+          "stamped": "machine +13523.05 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "13:23:05.021",
+          "stamped": "machine +14006.35 s"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "13:35:01.614"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "13:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "13:55:03.183",
+          "stamped": "machine +15928.35 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:03:02.381",
+          "stamped": "machine +16408.65 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:15:02.029",
+          "stamped": "machine +17129.70 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.19,
+          "session": "14:23:03.311",
+          "stamped": "machine +17611.95 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "14:35:04.677",
+          "stamped": "machine +18334.70 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.08,
+          "session": "14:43:05.016",
+          "stamped": "machine +18815.90 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.11,
+          "session": "14:55:04.168",
+          "stamped": "machine +19536.70 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.17,
+          "session": "15:03:02.587",
+          "stamped": "machine +20016.15 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.03,
+          "session": "15:15:03.960",
+          "stamped": "machine +20739.10 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "15:23:04.068",
+          "stamped": "machine +21220.20 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.16,
+          "session": "15:35:02.725",
+          "stamped": "machine +21940.50 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.14,
+          "session": "15:43:07.002",
+          "stamped": "machine +22425.85 s"
+        }
+      ],
+      "decisionHash": "5581e10e428587bb",
+      "recordHash": "cbcca17d98fa20c1"
+    },
+    {
+      "app": "tutor",
+      "speed": 2,
+      "fillDelaySec": 2,
+      "wallMs": 11737701,
+      "ticks": 23790,
+      "bars": 390,
+      "tapeHash": "77e418458ac3630c",
+      "events": [
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 15,
+          "session": "09:35:03.633",
+          "stamped": "machine +152.40 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 15.09,
+          "session": "09:43:02.067",
+          "stamped": "machine +392.10 s"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "09:55:00.022"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "10:03:00.000"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "10:15:00.394"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "10:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 15.93,
+          "session": "10:35:03.033",
+          "stamped": "machine +1955.50 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.02,
+          "session": "10:43:04.186",
+          "stamped": "machine +2196.60 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "10:55:03.188",
+          "stamped": "machine +2556.75 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.25,
+          "session": "11:03:03.741",
+          "stamped": "machine +2797.40 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.12,
+          "session": "11:15:02.344",
+          "stamped": "machine +3157.45 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "11:23:02.586",
+          "stamped": "machine +3398.10 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:35:02.314",
+          "stamped": "machine +3758.80 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:43:02.932",
+          "stamped": "machine +3999.85 s"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "11:55:01.998"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "12:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:15:03.039",
+          "stamped": "machine +4962.90 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:23:02.932",
+          "stamped": "machine +5203.80 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:35:04.131",
+          "stamped": "machine +5565.75 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:43:02.696",
+          "stamped": "machine +5805.90 s"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "12:55:00.024"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "13:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.14,
+          "session": "13:15:02.681",
+          "stamped": "machine +6769.15 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "13:23:05.021",
+          "stamped": "machine +7011.20 s"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "13:35:01.614"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "13:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "13:55:03.183",
+          "stamped": "machine +7973.75 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:03:02.381",
+          "stamped": "machine +8214.30 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:15:02.025",
+          "stamped": "machine +8575.35 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.19,
+          "session": "14:23:03.311",
+          "stamped": "machine +8816.95 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "14:35:04.677",
+          "stamped": "machine +9178.90 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.08,
+          "session": "14:43:05.016",
+          "stamped": "machine +9419.80 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.11,
+          "session": "14:55:04.168",
+          "stamped": "machine +9780.95 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.17,
+          "session": "15:03:02.587",
+          "stamped": "machine +10021.15 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.03,
+          "session": "15:15:03.960",
+          "stamped": "machine +10383.35 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "15:23:04.068",
+          "stamped": "machine +10624.35 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.16,
+          "session": "15:35:02.725",
+          "stamped": "machine +10985.20 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.14,
+          "session": "15:43:07.002",
+          "stamped": "machine +11228.35 s"
+        }
+      ],
+      "decisionHash": "e38ea65d676bb3fc",
+      "recordHash": "541dcca5376fcac7"
+    },
+    {
+      "app": "tutor",
+      "speed": 5,
+      "fillDelaySec": 2,
+      "wallMs": 4718442,
+      "ticks": 23790,
+      "bars": 390,
+      "tapeHash": "77e418458ac3630c",
+      "events": [
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 15,
+          "session": "09:35:03.633",
+          "stamped": "machine +61.35 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 15.09,
+          "session": "09:43:02.067",
+          "stamped": "machine +157.55 s"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "09:55:00.022"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "10:03:00.000"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "10:15:00.394"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "10:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 15.93,
+          "session": "10:35:03.030",
+          "stamped": "machine +784.85 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.02,
+          "session": "10:43:04.186",
+          "stamped": "machine +881.65 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "10:55:03.188",
+          "stamped": "machine +1026.05 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.25,
+          "session": "11:03:03.854",
+          "stamped": "machine +1122.50 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.12,
+          "session": "11:15:02.344",
+          "stamped": "machine +1267.00 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "11:23:02.715",
+          "stamped": "machine +1363.65 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:35:02.314",
+          "stamped": "machine +1508.40 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:43:02.932",
+          "stamped": "machine +1605.25 s"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "11:55:01.998"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "12:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:15:03.039",
+          "stamped": "machine +1992.30 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:23:02.926",
+          "stamped": "machine +2089.25 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:35:04.131",
+          "stamped": "machine +2234.80 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:43:02.696",
+          "stamped": "machine +2331.45 s"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "12:55:00.024"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "13:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.14,
+          "session": "13:15:02.681",
+          "stamped": "machine +2718.85 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "13:23:05.021",
+          "stamped": "machine +2816.20 s"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "13:35:01.614"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "13:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "13:55:03.183",
+          "stamped": "machine +3203.30 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:03:02.381",
+          "stamped": "machine +3300.05 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:15:02.029",
+          "stamped": "machine +3445.30 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.19,
+          "session": "14:23:03.311",
+          "stamped": "machine +3542.50 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "14:35:04.677",
+          "stamped": "machine +3688.00 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.08,
+          "session": "14:43:05.016",
+          "stamped": "machine +3784.80 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.11,
+          "session": "14:55:04.168",
+          "stamped": "machine +3930.20 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.17,
+          "session": "15:03:02.587",
+          "stamped": "machine +4026.90 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.03,
+          "session": "15:15:03.960",
+          "stamped": "machine +4172.75 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "15:23:04.067",
+          "stamped": "machine +4269.75 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.16,
+          "session": "15:35:02.725",
+          "stamped": "machine +4415.05 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.14,
+          "session": "15:43:07.002",
+          "stamped": "machine +4512.90 s"
+        }
+      ],
+      "decisionHash": "a2c0d9f7893f6b37",
+      "recordHash": "16ea5323723bb743"
+    },
+    {
+      "app": "tutor",
+      "speed": 10,
+      "fillDelaySec": 2,
+      "wallMs": 2381651,
+      "ticks": 23790,
+      "bars": 390,
+      "tapeHash": "77e418458ac3630c",
+      "events": [
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 15,
+          "session": "09:35:03.633",
+          "stamped": "machine +31.05 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 15.09,
+          "session": "09:43:02.229",
+          "stamped": "machine +79.55 s"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "09:55:00.022"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "10:03:00.000"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "10:15:00.394"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "10:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 15.93,
+          "session": "10:35:03.033",
+          "stamped": "machine +395.30 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.02,
+          "session": "10:43:04.186",
+          "stamped": "machine +444.00 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "10:55:03.188",
+          "stamped": "machine +516.60 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.25,
+          "session": "11:03:03.854",
+          "stamped": "machine +565.05 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.12,
+          "session": "11:15:02.639",
+          "stamped": "machine +637.80 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "11:23:02.715",
+          "stamped": "machine +686.50 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:35:02.314",
+          "stamped": "machine +759.45 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:43:02.932",
+          "stamped": "machine +808.30 s"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "11:55:01.998"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "12:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:15:03.039",
+          "stamped": "machine +1003.55 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:23:02.926",
+          "stamped": "machine +1052.60 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:35:04.131",
+          "stamped": "machine +1126.10 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:43:02.696",
+          "stamped": "machine +1175.00 s"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "12:55:00.024"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "13:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.14,
+          "session": "13:15:02.681",
+          "stamped": "machine +1370.70 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "13:23:05.021",
+          "stamped": "machine +1419.85 s"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "13:35:01.614"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "13:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "13:55:03.183",
+          "stamped": "machine +1615.35 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:03:02.381",
+          "stamped": "machine +1664.20 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:15:02.029",
+          "stamped": "machine +1737.60 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.19,
+          "session": "14:23:03.311",
+          "stamped": "machine +1786.70 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "14:35:04.677",
+          "stamped": "machine +1860.15 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.08,
+          "session": "14:43:05.016",
+          "stamped": "machine +1908.95 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.11,
+          "session": "14:55:04.168",
+          "stamped": "machine +1982.55 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.17,
+          "session": "15:03:02.587",
+          "stamped": "machine +2031.45 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.03,
+          "session": "15:15:03.960",
+          "stamped": "machine +2105.25 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "15:23:04.067",
+          "stamped": "machine +2154.30 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.16,
+          "session": "15:35:02.725",
+          "stamped": "machine +2227.80 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.14,
+          "session": "15:43:07.002",
+          "stamped": "machine +2277.30 s"
+        }
+      ],
+      "decisionHash": "28aff4282e94b2cd",
+      "recordHash": "e0db1daa31a4c38f"
+    },
+    {
+      "app": "tutor",
+      "speed": 30,
+      "fillDelaySec": 2,
+      "wallMs": 830790,
+      "ticks": 23790,
+      "bars": 390,
+      "tapeHash": "77e418458ac3630c",
+      "events": [
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 15,
+          "session": "09:35:04.462",
+          "stamped": "machine +11.00 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 15.09,
+          "session": "09:43:02.049",
+          "stamped": "machine +27.80 s"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "09:55:00.022"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "10:03:00.000"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "10:15:00.394"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "10:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 15.93,
+          "session": "10:35:03.033",
+          "stamped": "machine +137.10 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.02,
+          "session": "10:43:04.186",
+          "stamped": "machine +153.95 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "10:55:03.188",
+          "stamped": "machine +178.95 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.25,
+          "session": "11:03:03.854",
+          "stamped": "machine +195.55 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.12,
+          "session": "11:15:02.639",
+          "stamped": "machine +220.70 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "11:23:02.715",
+          "stamped": "machine +237.60 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:35:02.961",
+          "stamped": "machine +262.95 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:43:02.932",
+          "stamped": "machine +280.00 s"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "11:55:01.998"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "12:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:15:04.076",
+          "stamped": "machine +347.90 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:23:03.347",
+          "stamped": "machine +365.15 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:35:04.849",
+          "stamped": "machine +390.80 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:43:02.696",
+          "stamped": "machine +407.90 s"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "12:55:00.024"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "13:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.14,
+          "session": "13:15:03.089",
+          "stamped": "machine +476.30 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "13:23:05.021",
+          "stamped": "machine +493.45 s"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "13:35:01.614"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "13:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "13:55:03.183",
+          "stamped": "machine +561.65 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:03:02.381",
+          "stamped": "machine +578.75 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:15:02.029",
+          "stamped": "machine +604.50 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.19,
+          "session": "14:23:04.335",
+          "stamped": "machine +621.70 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "14:35:04.677",
+          "stamped": "machine +647.30 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.08,
+          "session": "14:43:06.283",
+          "stamped": "machine +664.25 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.11,
+          "session": "14:55:04.168",
+          "stamped": "machine +690.05 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.17,
+          "session": "15:03:03.022",
+          "stamped": "machine +707.25 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.03,
+          "session": "15:15:03.960",
+          "stamped": "machine +733.30 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "15:23:04.068",
+          "stamped": "machine +750.45 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.16,
+          "session": "15:35:02.725",
+          "stamped": "machine +776.25 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.14,
+          "session": "15:43:07.002",
+          "stamped": "machine +793.60 s"
+        }
+      ],
+      "decisionHash": "a2b9d9b690047bb5",
+      "recordHash": "e923b3dc6e168a83"
+    },
+    {
+      "app": "tutor",
+      "speed": 100,
+      "fillDelaySec": 2,
+      "wallMs": 307521,
+      "ticks": 23790,
+      "bars": 390,
+      "tapeHash": "77e418458ac3630c",
+      "events": [
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "09:35:05.052"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "09:43:00.000"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "09:55:00.022"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "10:03:00.000"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "10:15:00.394"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "10:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 15.93,
+          "session": "10:35:03.704",
+          "stamped": "machine +50.35 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.02,
+          "session": "10:43:05.933",
+          "stamped": "machine +56.55 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "10:55:04.008",
+          "stamped": "machine +65.65 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.25,
+          "session": "11:03:04.964",
+          "stamped": "machine +71.60 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.12,
+          "session": "11:15:05.830",
+          "stamped": "machine +80.80 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "11:23:04.091",
+          "stamped": "machine +87.00 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:35:03.906",
+          "stamped": "machine +96.40 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:43:02.932",
+          "stamped": "machine +102.70 s"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "11:55:01.998"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "12:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:15:04.155",
+          "stamped": "machine +127.60 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:23:03.347",
+          "stamped": "machine +134.00 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:35:04.849",
+          "stamped": "machine +143.45 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:43:02.696",
+          "stamped": "machine +149.80 s"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "12:55:00.024"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "13:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.14,
+          "session": "13:15:03.089",
+          "stamped": "machine +175.10 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "13:23:07.474",
+          "stamped": "machine +181.45 s"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "13:35:01.614"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "13:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "13:55:05.421",
+          "stamped": "machine +206.65 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:03:02.381",
+          "stamped": "machine +212.95 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:15:02.652",
+          "stamped": "machine +222.55 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.19,
+          "session": "14:23:03.311",
+          "stamped": "machine +228.85 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "14:35:04.677",
+          "stamped": "machine +238.40 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.08,
+          "session": "14:43:05.691",
+          "stamped": "machine +244.60 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.11,
+          "session": "14:55:07.035",
+          "stamped": "machine +254.30 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.17,
+          "session": "15:03:03.022",
+          "stamped": "machine +260.75 s"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.03,
+          "session": "15:15:03.960",
+          "stamped": "machine +270.55 s"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "15:23:04.505",
+          "stamped": "machine +277.00 s"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.16,
+          "session": "15:35:05.021",
+          "stamped": "machine +286.65 s"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.14,
+          "session": "15:43:08.842",
+          "stamped": "machine +293.15 s"
+        }
+      ],
+      "decisionHash": "ff009d66a96a7213",
+      "recordHash": "0829096b120d97f2"
+    },
+    {
+      "app": "agent",
+      "speed": 1,
+      "fillDelaySec": 0,
+      "wallMs": 23441865,
+      "ticks": 23790,
+      "bars": 390,
+      "tapeHash": "77e418458ac3630c",
+      "events": [
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 15,
+          "session": "09:35:00.000",
+          "stamped": "session 09:35:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 15.09,
+          "session": "09:43:00.000",
+          "stamped": "session 09:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 15.46,
+          "session": "09:55:00.000",
+          "stamped": "session 09:55:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 15.54,
+          "session": "10:03:00.000",
+          "stamped": "session 10:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 15.66,
+          "session": "10:15:00.000",
+          "stamped": "session 10:15:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 15.75,
+          "session": "10:23:00.000",
+          "stamped": "session 10:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 15.93,
+          "session": "10:35:00.000",
+          "stamped": "session 10:35:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.02,
+          "session": "10:43:00.000",
+          "stamped": "session 10:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "10:55:00.000",
+          "stamped": "session 10:55:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.25,
+          "session": "11:03:00.000",
+          "stamped": "session 11:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.12,
+          "session": "11:15:00.000",
+          "stamped": "session 11:15:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "11:23:00.000",
+          "stamped": "session 11:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:35:00.000",
+          "stamped": "session 11:35:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:43:00.000",
+          "stamped": "session 11:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.18,
+          "session": "11:55:00.000",
+          "stamped": "session 11:55:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:03:00.000",
+          "stamped": "session 12:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:15:00.000",
+          "stamped": "session 12:15:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:23:00.000",
+          "stamped": "session 12:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:35:00.000",
+          "stamped": "session 12:35:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:43:00.000",
+          "stamped": "session 12:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "12:55:00.000",
+          "stamped": "session 12:55:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.1,
+          "session": "13:03:00.000",
+          "stamped": "session 13:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.14,
+          "session": "13:15:00.000",
+          "stamped": "session 13:15:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "13:23:00.000",
+          "stamped": "session 13:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.18,
+          "session": "13:35:00.000",
+          "stamped": "session 13:35:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.18,
+          "session": "13:43:00.000",
+          "stamped": "session 13:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "13:55:00.000",
+          "stamped": "session 13:55:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:03:00.000",
+          "stamped": "session 14:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:15:00.000",
+          "stamped": "session 14:15:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.19,
+          "session": "14:23:00.000",
+          "stamped": "session 14:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "14:35:00.000",
+          "stamped": "session 14:35:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.08,
+          "session": "14:43:00.000",
+          "stamped": "session 14:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.11,
+          "session": "14:55:00.000",
+          "stamped": "session 14:55:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.17,
+          "session": "15:03:00.000",
+          "stamped": "session 15:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.03,
+          "session": "15:15:00.000",
+          "stamped": "session 15:15:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "15:23:00.000",
+          "stamped": "session 15:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.16,
+          "session": "15:35:00.000",
+          "stamped": "session 15:35:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.14,
+          "session": "15:43:00.000",
+          "stamped": "session 15:43:00.000"
+        }
+      ],
+      "decisionHash": "152befda4737352b",
+      "recordHash": "f49f68cdc530eeef"
+    },
+    {
+      "app": "agent",
+      "speed": 2,
+      "fillDelaySec": 0,
+      "wallMs": 11737701,
+      "ticks": 23790,
+      "bars": 390,
+      "tapeHash": "77e418458ac3630c",
+      "events": [
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 15,
+          "session": "09:35:00.000",
+          "stamped": "session 09:35:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 15.09,
+          "session": "09:43:00.000",
+          "stamped": "session 09:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 15.46,
+          "session": "09:55:00.000",
+          "stamped": "session 09:55:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 15.54,
+          "session": "10:03:00.000",
+          "stamped": "session 10:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 15.66,
+          "session": "10:15:00.000",
+          "stamped": "session 10:15:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 15.75,
+          "session": "10:23:00.000",
+          "stamped": "session 10:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 15.93,
+          "session": "10:35:00.000",
+          "stamped": "session 10:35:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.02,
+          "session": "10:43:00.000",
+          "stamped": "session 10:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "10:55:00.000",
+          "stamped": "session 10:55:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.25,
+          "session": "11:03:00.000",
+          "stamped": "session 11:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.12,
+          "session": "11:15:00.000",
+          "stamped": "session 11:15:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "11:23:00.000",
+          "stamped": "session 11:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:35:00.000",
+          "stamped": "session 11:35:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:43:00.000",
+          "stamped": "session 11:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.18,
+          "session": "11:55:00.000",
+          "stamped": "session 11:55:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:03:00.000",
+          "stamped": "session 12:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:15:00.000",
+          "stamped": "session 12:15:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:23:00.000",
+          "stamped": "session 12:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:35:00.000",
+          "stamped": "session 12:35:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:43:00.000",
+          "stamped": "session 12:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "12:55:00.000",
+          "stamped": "session 12:55:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.1,
+          "session": "13:03:00.000",
+          "stamped": "session 13:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.14,
+          "session": "13:15:00.000",
+          "stamped": "session 13:15:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "13:23:00.000",
+          "stamped": "session 13:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.18,
+          "session": "13:35:00.000",
+          "stamped": "session 13:35:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.18,
+          "session": "13:43:00.000",
+          "stamped": "session 13:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "13:55:00.000",
+          "stamped": "session 13:55:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:03:00.000",
+          "stamped": "session 14:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:15:00.000",
+          "stamped": "session 14:15:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.19,
+          "session": "14:23:00.000",
+          "stamped": "session 14:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "14:35:00.000",
+          "stamped": "session 14:35:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.08,
+          "session": "14:43:00.000",
+          "stamped": "session 14:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.11,
+          "session": "14:55:00.000",
+          "stamped": "session 14:55:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.17,
+          "session": "15:03:00.000",
+          "stamped": "session 15:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.03,
+          "session": "15:15:00.000",
+          "stamped": "session 15:15:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "15:23:00.000",
+          "stamped": "session 15:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.16,
+          "session": "15:35:00.000",
+          "stamped": "session 15:35:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.14,
+          "session": "15:43:00.000",
+          "stamped": "session 15:43:00.000"
+        }
+      ],
+      "decisionHash": "152befda4737352b",
+      "recordHash": "f49f68cdc530eeef"
+    },
+    {
+      "app": "agent",
+      "speed": 5,
+      "fillDelaySec": 0,
+      "wallMs": 4718442,
+      "ticks": 23790,
+      "bars": 390,
+      "tapeHash": "77e418458ac3630c",
+      "events": [
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 15,
+          "session": "09:35:00.000",
+          "stamped": "session 09:35:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 15.09,
+          "session": "09:43:00.000",
+          "stamped": "session 09:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 15.46,
+          "session": "09:55:00.000",
+          "stamped": "session 09:55:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 15.54,
+          "session": "10:03:00.000",
+          "stamped": "session 10:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 15.66,
+          "session": "10:15:00.000",
+          "stamped": "session 10:15:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 15.75,
+          "session": "10:23:00.000",
+          "stamped": "session 10:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 15.93,
+          "session": "10:35:00.000",
+          "stamped": "session 10:35:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.02,
+          "session": "10:43:00.000",
+          "stamped": "session 10:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "10:55:00.000",
+          "stamped": "session 10:55:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.25,
+          "session": "11:03:00.000",
+          "stamped": "session 11:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.12,
+          "session": "11:15:00.000",
+          "stamped": "session 11:15:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "11:23:00.000",
+          "stamped": "session 11:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:35:00.000",
+          "stamped": "session 11:35:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:43:00.000",
+          "stamped": "session 11:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.18,
+          "session": "11:55:00.000",
+          "stamped": "session 11:55:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:03:00.000",
+          "stamped": "session 12:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:15:00.000",
+          "stamped": "session 12:15:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:23:00.000",
+          "stamped": "session 12:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:35:00.000",
+          "stamped": "session 12:35:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:43:00.000",
+          "stamped": "session 12:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "12:55:00.000",
+          "stamped": "session 12:55:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.1,
+          "session": "13:03:00.000",
+          "stamped": "session 13:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.14,
+          "session": "13:15:00.000",
+          "stamped": "session 13:15:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "13:23:00.000",
+          "stamped": "session 13:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.18,
+          "session": "13:35:00.000",
+          "stamped": "session 13:35:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.18,
+          "session": "13:43:00.000",
+          "stamped": "session 13:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "13:55:00.000",
+          "stamped": "session 13:55:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:03:00.000",
+          "stamped": "session 14:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:15:00.000",
+          "stamped": "session 14:15:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.19,
+          "session": "14:23:00.000",
+          "stamped": "session 14:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "14:35:00.000",
+          "stamped": "session 14:35:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.08,
+          "session": "14:43:00.000",
+          "stamped": "session 14:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.11,
+          "session": "14:55:00.000",
+          "stamped": "session 14:55:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.17,
+          "session": "15:03:00.000",
+          "stamped": "session 15:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.03,
+          "session": "15:15:00.000",
+          "stamped": "session 15:15:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "15:23:00.000",
+          "stamped": "session 15:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.16,
+          "session": "15:35:00.000",
+          "stamped": "session 15:35:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.14,
+          "session": "15:43:00.000",
+          "stamped": "session 15:43:00.000"
+        }
+      ],
+      "decisionHash": "152befda4737352b",
+      "recordHash": "f49f68cdc530eeef"
+    },
+    {
+      "app": "agent",
+      "speed": 10,
+      "fillDelaySec": 0,
+      "wallMs": 2381651,
+      "ticks": 23790,
+      "bars": 390,
+      "tapeHash": "77e418458ac3630c",
+      "events": [
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 15,
+          "session": "09:35:00.000",
+          "stamped": "session 09:35:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 15.09,
+          "session": "09:43:00.000",
+          "stamped": "session 09:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 15.46,
+          "session": "09:55:00.000",
+          "stamped": "session 09:55:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 15.54,
+          "session": "10:03:00.000",
+          "stamped": "session 10:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 15.66,
+          "session": "10:15:00.000",
+          "stamped": "session 10:15:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 15.75,
+          "session": "10:23:00.000",
+          "stamped": "session 10:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 15.93,
+          "session": "10:35:00.000",
+          "stamped": "session 10:35:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.02,
+          "session": "10:43:00.000",
+          "stamped": "session 10:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "10:55:00.000",
+          "stamped": "session 10:55:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.25,
+          "session": "11:03:00.000",
+          "stamped": "session 11:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.12,
+          "session": "11:15:00.000",
+          "stamped": "session 11:15:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "11:23:00.000",
+          "stamped": "session 11:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:35:00.000",
+          "stamped": "session 11:35:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:43:00.000",
+          "stamped": "session 11:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.18,
+          "session": "11:55:00.000",
+          "stamped": "session 11:55:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:03:00.000",
+          "stamped": "session 12:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:15:00.000",
+          "stamped": "session 12:15:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:23:00.000",
+          "stamped": "session 12:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:35:00.000",
+          "stamped": "session 12:35:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:43:00.000",
+          "stamped": "session 12:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "12:55:00.000",
+          "stamped": "session 12:55:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.1,
+          "session": "13:03:00.000",
+          "stamped": "session 13:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.14,
+          "session": "13:15:00.000",
+          "stamped": "session 13:15:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "13:23:00.000",
+          "stamped": "session 13:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.18,
+          "session": "13:35:00.000",
+          "stamped": "session 13:35:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.18,
+          "session": "13:43:00.000",
+          "stamped": "session 13:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "13:55:00.000",
+          "stamped": "session 13:55:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:03:00.000",
+          "stamped": "session 14:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:15:00.000",
+          "stamped": "session 14:15:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.19,
+          "session": "14:23:00.000",
+          "stamped": "session 14:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "14:35:00.000",
+          "stamped": "session 14:35:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.08,
+          "session": "14:43:00.000",
+          "stamped": "session 14:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.11,
+          "session": "14:55:00.000",
+          "stamped": "session 14:55:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.17,
+          "session": "15:03:00.000",
+          "stamped": "session 15:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.03,
+          "session": "15:15:00.000",
+          "stamped": "session 15:15:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "15:23:00.000",
+          "stamped": "session 15:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.16,
+          "session": "15:35:00.000",
+          "stamped": "session 15:35:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.14,
+          "session": "15:43:00.000",
+          "stamped": "session 15:43:00.000"
+        }
+      ],
+      "decisionHash": "152befda4737352b",
+      "recordHash": "f49f68cdc530eeef"
+    },
+    {
+      "app": "agent",
+      "speed": 30,
+      "fillDelaySec": 0,
+      "wallMs": 830790,
+      "ticks": 23790,
+      "bars": 390,
+      "tapeHash": "77e418458ac3630c",
+      "events": [
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 15,
+          "session": "09:35:00.000",
+          "stamped": "session 09:35:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 15.09,
+          "session": "09:43:00.000",
+          "stamped": "session 09:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 15.46,
+          "session": "09:55:00.000",
+          "stamped": "session 09:55:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 15.54,
+          "session": "10:03:00.000",
+          "stamped": "session 10:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 15.66,
+          "session": "10:15:00.000",
+          "stamped": "session 10:15:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 15.75,
+          "session": "10:23:00.000",
+          "stamped": "session 10:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 15.93,
+          "session": "10:35:00.000",
+          "stamped": "session 10:35:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.02,
+          "session": "10:43:00.000",
+          "stamped": "session 10:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "10:55:00.000",
+          "stamped": "session 10:55:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.25,
+          "session": "11:03:00.000",
+          "stamped": "session 11:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.12,
+          "session": "11:15:00.000",
+          "stamped": "session 11:15:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "11:23:00.000",
+          "stamped": "session 11:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:35:00.000",
+          "stamped": "session 11:35:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:43:00.000",
+          "stamped": "session 11:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.18,
+          "session": "11:55:00.000",
+          "stamped": "session 11:55:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:03:00.000",
+          "stamped": "session 12:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:15:00.000",
+          "stamped": "session 12:15:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:23:00.000",
+          "stamped": "session 12:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:35:00.000",
+          "stamped": "session 12:35:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:43:00.000",
+          "stamped": "session 12:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "12:55:00.000",
+          "stamped": "session 12:55:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.1,
+          "session": "13:03:00.000",
+          "stamped": "session 13:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.14,
+          "session": "13:15:00.000",
+          "stamped": "session 13:15:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "13:23:00.000",
+          "stamped": "session 13:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.18,
+          "session": "13:35:00.000",
+          "stamped": "session 13:35:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.18,
+          "session": "13:43:00.000",
+          "stamped": "session 13:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "13:55:00.000",
+          "stamped": "session 13:55:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:03:00.000",
+          "stamped": "session 14:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:15:00.000",
+          "stamped": "session 14:15:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.19,
+          "session": "14:23:00.000",
+          "stamped": "session 14:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "14:35:00.000",
+          "stamped": "session 14:35:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.08,
+          "session": "14:43:00.000",
+          "stamped": "session 14:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.11,
+          "session": "14:55:00.000",
+          "stamped": "session 14:55:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.17,
+          "session": "15:03:00.000",
+          "stamped": "session 15:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.03,
+          "session": "15:15:00.000",
+          "stamped": "session 15:15:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "15:23:00.000",
+          "stamped": "session 15:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.16,
+          "session": "15:35:00.000",
+          "stamped": "session 15:35:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.14,
+          "session": "15:43:00.000",
+          "stamped": "session 15:43:00.000"
+        }
+      ],
+      "decisionHash": "152befda4737352b",
+      "recordHash": "f49f68cdc530eeef"
+    },
+    {
+      "app": "agent",
+      "speed": 100,
+      "fillDelaySec": 0,
+      "wallMs": 307521,
+      "ticks": 23790,
+      "bars": 390,
+      "tapeHash": "77e418458ac3630c",
+      "events": [
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 15,
+          "session": "09:35:00.000",
+          "stamped": "session 09:35:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 15.09,
+          "session": "09:43:00.000",
+          "stamped": "session 09:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 15.46,
+          "session": "09:55:00.000",
+          "stamped": "session 09:55:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 15.54,
+          "session": "10:03:00.000",
+          "stamped": "session 10:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 15.66,
+          "session": "10:15:00.000",
+          "stamped": "session 10:15:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 15.75,
+          "session": "10:23:00.000",
+          "stamped": "session 10:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 15.93,
+          "session": "10:35:00.000",
+          "stamped": "session 10:35:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.02,
+          "session": "10:43:00.000",
+          "stamped": "session 10:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "10:55:00.000",
+          "stamped": "session 10:55:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.25,
+          "session": "11:03:00.000",
+          "stamped": "session 11:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.12,
+          "session": "11:15:00.000",
+          "stamped": "session 11:15:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "11:23:00.000",
+          "stamped": "session 11:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:35:00.000",
+          "stamped": "session 11:35:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:43:00.000",
+          "stamped": "session 11:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.18,
+          "session": "11:55:00.000",
+          "stamped": "session 11:55:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:03:00.000",
+          "stamped": "session 12:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:15:00.000",
+          "stamped": "session 12:15:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:23:00.000",
+          "stamped": "session 12:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:35:00.000",
+          "stamped": "session 12:35:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:43:00.000",
+          "stamped": "session 12:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "12:55:00.000",
+          "stamped": "session 12:55:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.1,
+          "session": "13:03:00.000",
+          "stamped": "session 13:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.14,
+          "session": "13:15:00.000",
+          "stamped": "session 13:15:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "13:23:00.000",
+          "stamped": "session 13:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.18,
+          "session": "13:35:00.000",
+          "stamped": "session 13:35:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.18,
+          "session": "13:43:00.000",
+          "stamped": "session 13:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "13:55:00.000",
+          "stamped": "session 13:55:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:03:00.000",
+          "stamped": "session 14:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:15:00.000",
+          "stamped": "session 14:15:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.19,
+          "session": "14:23:00.000",
+          "stamped": "session 14:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "14:35:00.000",
+          "stamped": "session 14:35:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.08,
+          "session": "14:43:00.000",
+          "stamped": "session 14:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.11,
+          "session": "14:55:00.000",
+          "stamped": "session 14:55:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.17,
+          "session": "15:03:00.000",
+          "stamped": "session 15:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.03,
+          "session": "15:15:00.000",
+          "stamped": "session 15:15:00.000"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "15:23:00.000",
+          "stamped": "session 15:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.16,
+          "session": "15:35:00.000",
+          "stamped": "session 15:35:00.000"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.14,
+          "session": "15:43:00.000",
+          "stamped": "session 15:43:00.000"
+        }
+      ],
+      "decisionHash": "152befda4737352b",
+      "recordHash": "f49f68cdc530eeef"
+    },
+    {
+      "app": "agent",
+      "speed": 1,
+      "fillDelaySec": 2,
+      "wallMs": 23441865,
+      "ticks": 23790,
+      "bars": 390,
+      "tapeHash": "77e418458ac3630c",
+      "events": [
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 15,
+          "session": "09:35:03.633",
+          "stamped": "session 09:35:03.633"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 15.09,
+          "session": "09:43:02.067",
+          "stamped": "session 09:43:02.067"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "09:55:00.022"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "10:03:00.000"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "10:15:00.394"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "10:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 15.93,
+          "session": "10:35:03.033",
+          "stamped": "session 10:35:03.033"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.02,
+          "session": "10:43:04.186",
+          "stamped": "session 10:43:04.186"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "10:55:03.188",
+          "stamped": "session 10:55:03.188"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.25,
+          "session": "11:03:03.741",
+          "stamped": "session 11:03:03.741"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.12,
+          "session": "11:15:02.344",
+          "stamped": "session 11:15:02.344"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "11:23:02.586",
+          "stamped": "session 11:23:02.586"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:35:02.314",
+          "stamped": "session 11:35:02.314"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:43:02.932",
+          "stamped": "session 11:43:02.932"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "11:55:01.998"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "12:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:15:03.039",
+          "stamped": "session 12:15:03.039"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:23:02.932",
+          "stamped": "session 12:23:02.932"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:35:04.131",
+          "stamped": "session 12:35:04.131"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:43:02.696",
+          "stamped": "session 12:43:02.696"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "12:55:00.024"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "13:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.14,
+          "session": "13:15:02.681",
+          "stamped": "session 13:15:02.681"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "13:23:05.021",
+          "stamped": "session 13:23:05.021"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "13:35:01.614"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "13:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "13:55:03.183",
+          "stamped": "session 13:55:03.183"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:03:02.381",
+          "stamped": "session 14:03:02.381"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:15:02.029",
+          "stamped": "session 14:15:02.029"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.19,
+          "session": "14:23:03.311",
+          "stamped": "session 14:23:03.311"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "14:35:04.677",
+          "stamped": "session 14:35:04.677"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.08,
+          "session": "14:43:05.016",
+          "stamped": "session 14:43:05.016"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.11,
+          "session": "14:55:04.168",
+          "stamped": "session 14:55:04.168"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.17,
+          "session": "15:03:02.587",
+          "stamped": "session 15:03:02.587"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.03,
+          "session": "15:15:03.960",
+          "stamped": "session 15:15:03.960"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "15:23:04.068",
+          "stamped": "session 15:23:04.068"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.16,
+          "session": "15:35:02.725",
+          "stamped": "session 15:35:02.725"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.14,
+          "session": "15:43:07.002",
+          "stamped": "session 15:43:07.002"
+        }
+      ],
+      "decisionHash": "5581e10e428587bb",
+      "recordHash": "9f41de2f5d9e6240"
+    },
+    {
+      "app": "agent",
+      "speed": 2,
+      "fillDelaySec": 2,
+      "wallMs": 11737701,
+      "ticks": 23790,
+      "bars": 390,
+      "tapeHash": "77e418458ac3630c",
+      "events": [
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 15,
+          "session": "09:35:03.633",
+          "stamped": "session 09:35:03.633"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 15.09,
+          "session": "09:43:02.067",
+          "stamped": "session 09:43:02.067"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "09:55:00.022"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "10:03:00.000"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "10:15:00.394"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "10:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 15.93,
+          "session": "10:35:03.033",
+          "stamped": "session 10:35:03.033"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.02,
+          "session": "10:43:04.186",
+          "stamped": "session 10:43:04.186"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "10:55:03.188",
+          "stamped": "session 10:55:03.188"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.25,
+          "session": "11:03:03.741",
+          "stamped": "session 11:03:03.741"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.12,
+          "session": "11:15:02.344",
+          "stamped": "session 11:15:02.344"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "11:23:02.586",
+          "stamped": "session 11:23:02.586"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:35:02.314",
+          "stamped": "session 11:35:02.314"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:43:02.932",
+          "stamped": "session 11:43:02.932"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "11:55:01.998"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "12:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:15:03.039",
+          "stamped": "session 12:15:03.039"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:23:02.932",
+          "stamped": "session 12:23:02.932"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:35:04.131",
+          "stamped": "session 12:35:04.131"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:43:02.696",
+          "stamped": "session 12:43:02.696"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "12:55:00.024"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "13:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.14,
+          "session": "13:15:02.681",
+          "stamped": "session 13:15:02.681"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "13:23:05.021",
+          "stamped": "session 13:23:05.021"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "13:35:01.614"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "13:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "13:55:03.183",
+          "stamped": "session 13:55:03.183"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:03:02.381",
+          "stamped": "session 14:03:02.381"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:15:02.025",
+          "stamped": "session 14:15:02.025"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.19,
+          "session": "14:23:03.311",
+          "stamped": "session 14:23:03.311"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "14:35:04.677",
+          "stamped": "session 14:35:04.677"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.08,
+          "session": "14:43:05.016",
+          "stamped": "session 14:43:05.016"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.11,
+          "session": "14:55:04.168",
+          "stamped": "session 14:55:04.168"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.17,
+          "session": "15:03:02.587",
+          "stamped": "session 15:03:02.587"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.03,
+          "session": "15:15:03.960",
+          "stamped": "session 15:15:03.960"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "15:23:04.068",
+          "stamped": "session 15:23:04.068"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.16,
+          "session": "15:35:02.725",
+          "stamped": "session 15:35:02.725"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.14,
+          "session": "15:43:07.002",
+          "stamped": "session 15:43:07.002"
+        }
+      ],
+      "decisionHash": "e38ea65d676bb3fc",
+      "recordHash": "7edd9f7baeecd9a2"
+    },
+    {
+      "app": "agent",
+      "speed": 5,
+      "fillDelaySec": 2,
+      "wallMs": 4718442,
+      "ticks": 23790,
+      "bars": 390,
+      "tapeHash": "77e418458ac3630c",
+      "events": [
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 15,
+          "session": "09:35:03.633",
+          "stamped": "session 09:35:03.633"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 15.09,
+          "session": "09:43:02.067",
+          "stamped": "session 09:43:02.067"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "09:55:00.022"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "10:03:00.000"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "10:15:00.394"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "10:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 15.93,
+          "session": "10:35:03.030",
+          "stamped": "session 10:35:03.030"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.02,
+          "session": "10:43:04.186",
+          "stamped": "session 10:43:04.186"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "10:55:03.188",
+          "stamped": "session 10:55:03.188"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.25,
+          "session": "11:03:03.854",
+          "stamped": "session 11:03:03.854"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.12,
+          "session": "11:15:02.344",
+          "stamped": "session 11:15:02.344"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "11:23:02.715",
+          "stamped": "session 11:23:02.715"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:35:02.314",
+          "stamped": "session 11:35:02.314"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:43:02.932",
+          "stamped": "session 11:43:02.932"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "11:55:01.998"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "12:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:15:03.039",
+          "stamped": "session 12:15:03.039"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:23:02.926",
+          "stamped": "session 12:23:02.926"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:35:04.131",
+          "stamped": "session 12:35:04.131"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:43:02.696",
+          "stamped": "session 12:43:02.696"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "12:55:00.024"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "13:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.14,
+          "session": "13:15:02.681",
+          "stamped": "session 13:15:02.681"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "13:23:05.021",
+          "stamped": "session 13:23:05.021"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "13:35:01.614"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "13:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "13:55:03.183",
+          "stamped": "session 13:55:03.183"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:03:02.381",
+          "stamped": "session 14:03:02.381"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:15:02.029",
+          "stamped": "session 14:15:02.029"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.19,
+          "session": "14:23:03.311",
+          "stamped": "session 14:23:03.311"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "14:35:04.677",
+          "stamped": "session 14:35:04.677"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.08,
+          "session": "14:43:05.016",
+          "stamped": "session 14:43:05.016"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.11,
+          "session": "14:55:04.168",
+          "stamped": "session 14:55:04.168"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.17,
+          "session": "15:03:02.587",
+          "stamped": "session 15:03:02.587"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.03,
+          "session": "15:15:03.960",
+          "stamped": "session 15:15:03.960"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "15:23:04.067",
+          "stamped": "session 15:23:04.067"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.16,
+          "session": "15:35:02.725",
+          "stamped": "session 15:35:02.725"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.14,
+          "session": "15:43:07.002",
+          "stamped": "session 15:43:07.002"
+        }
+      ],
+      "decisionHash": "a2c0d9f7893f6b37",
+      "recordHash": "ea0431c3df25bc86"
+    },
+    {
+      "app": "agent",
+      "speed": 10,
+      "fillDelaySec": 2,
+      "wallMs": 2381651,
+      "ticks": 23790,
+      "bars": 390,
+      "tapeHash": "77e418458ac3630c",
+      "events": [
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 15,
+          "session": "09:35:03.633",
+          "stamped": "session 09:35:03.633"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 15.09,
+          "session": "09:43:02.229",
+          "stamped": "session 09:43:02.229"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "09:55:00.022"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "10:03:00.000"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "10:15:00.394"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "10:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 15.93,
+          "session": "10:35:03.033",
+          "stamped": "session 10:35:03.033"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.02,
+          "session": "10:43:04.186",
+          "stamped": "session 10:43:04.186"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "10:55:03.188",
+          "stamped": "session 10:55:03.188"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.25,
+          "session": "11:03:03.854",
+          "stamped": "session 11:03:03.854"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.12,
+          "session": "11:15:02.639",
+          "stamped": "session 11:15:02.639"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "11:23:02.715",
+          "stamped": "session 11:23:02.715"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:35:02.314",
+          "stamped": "session 11:35:02.314"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:43:02.932",
+          "stamped": "session 11:43:02.932"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "11:55:01.998"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "12:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:15:03.039",
+          "stamped": "session 12:15:03.039"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:23:02.926",
+          "stamped": "session 12:23:02.926"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:35:04.131",
+          "stamped": "session 12:35:04.131"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:43:02.696",
+          "stamped": "session 12:43:02.696"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "12:55:00.024"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "13:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.14,
+          "session": "13:15:02.681",
+          "stamped": "session 13:15:02.681"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "13:23:05.021",
+          "stamped": "session 13:23:05.021"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "13:35:01.614"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "13:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "13:55:03.183",
+          "stamped": "session 13:55:03.183"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:03:02.381",
+          "stamped": "session 14:03:02.381"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:15:02.029",
+          "stamped": "session 14:15:02.029"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.19,
+          "session": "14:23:03.311",
+          "stamped": "session 14:23:03.311"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "14:35:04.677",
+          "stamped": "session 14:35:04.677"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.08,
+          "session": "14:43:05.016",
+          "stamped": "session 14:43:05.016"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.11,
+          "session": "14:55:04.168",
+          "stamped": "session 14:55:04.168"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.17,
+          "session": "15:03:02.587",
+          "stamped": "session 15:03:02.587"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.03,
+          "session": "15:15:03.960",
+          "stamped": "session 15:15:03.960"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "15:23:04.067",
+          "stamped": "session 15:23:04.067"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.16,
+          "session": "15:35:02.725",
+          "stamped": "session 15:35:02.725"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.14,
+          "session": "15:43:07.002",
+          "stamped": "session 15:43:07.002"
+        }
+      ],
+      "decisionHash": "28aff4282e94b2cd",
+      "recordHash": "dbe63a2f51958ecf"
+    },
+    {
+      "app": "agent",
+      "speed": 30,
+      "fillDelaySec": 2,
+      "wallMs": 830790,
+      "ticks": 23790,
+      "bars": 390,
+      "tapeHash": "77e418458ac3630c",
+      "events": [
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 15,
+          "session": "09:35:04.462",
+          "stamped": "session 09:35:04.462"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 15.09,
+          "session": "09:43:02.049",
+          "stamped": "session 09:43:02.049"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "09:55:00.022"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "10:03:00.000"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "10:15:00.394"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "10:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 15.93,
+          "session": "10:35:03.033",
+          "stamped": "session 10:35:03.033"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.02,
+          "session": "10:43:04.186",
+          "stamped": "session 10:43:04.186"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "10:55:03.188",
+          "stamped": "session 10:55:03.188"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.25,
+          "session": "11:03:03.854",
+          "stamped": "session 11:03:03.854"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.12,
+          "session": "11:15:02.639",
+          "stamped": "session 11:15:02.639"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "11:23:02.715",
+          "stamped": "session 11:23:02.715"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:35:02.961",
+          "stamped": "session 11:35:02.961"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:43:02.932",
+          "stamped": "session 11:43:02.932"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "11:55:01.998"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "12:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:15:04.076",
+          "stamped": "session 12:15:04.076"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:23:03.347",
+          "stamped": "session 12:23:03.347"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:35:04.849",
+          "stamped": "session 12:35:04.849"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:43:02.696",
+          "stamped": "session 12:43:02.696"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "12:55:00.024"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "13:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.14,
+          "session": "13:15:03.089",
+          "stamped": "session 13:15:03.089"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "13:23:05.021",
+          "stamped": "session 13:23:05.021"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "13:35:01.614"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "13:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "13:55:03.183",
+          "stamped": "session 13:55:03.183"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:03:02.381",
+          "stamped": "session 14:03:02.381"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:15:02.029",
+          "stamped": "session 14:15:02.029"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.19,
+          "session": "14:23:04.335",
+          "stamped": "session 14:23:04.335"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "14:35:04.677",
+          "stamped": "session 14:35:04.677"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.08,
+          "session": "14:43:06.283",
+          "stamped": "session 14:43:06.283"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.11,
+          "session": "14:55:04.168",
+          "stamped": "session 14:55:04.168"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.17,
+          "session": "15:03:03.022",
+          "stamped": "session 15:03:03.022"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.03,
+          "session": "15:15:03.960",
+          "stamped": "session 15:15:03.960"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "15:23:04.068",
+          "stamped": "session 15:23:04.068"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.16,
+          "session": "15:35:02.725",
+          "stamped": "session 15:35:02.725"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.14,
+          "session": "15:43:07.002",
+          "stamped": "session 15:43:07.002"
+        }
+      ],
+      "decisionHash": "a2b9d9b690047bb5",
+      "recordHash": "fb7c7d04a0dfe400"
+    },
+    {
+      "app": "agent",
+      "speed": 100,
+      "fillDelaySec": 2,
+      "wallMs": 307521,
+      "ticks": 23790,
+      "bars": 390,
+      "tapeHash": "77e418458ac3630c",
+      "events": [
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "09:35:05.052"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "09:43:00.000"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "09:55:00.022"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "10:03:00.000"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "10:15:00.394"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "10:23:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 15.93,
+          "session": "10:35:03.704",
+          "stamped": "session 10:35:03.704"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.02,
+          "session": "10:43:05.933",
+          "stamped": "session 10:43:05.933"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "10:55:04.008",
+          "stamped": "session 10:55:04.008"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.25,
+          "session": "11:03:04.964",
+          "stamped": "session 11:03:04.964"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.12,
+          "session": "11:15:05.830",
+          "stamped": "session 11:15:05.830"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "11:23:04.091",
+          "stamped": "session 11:23:04.091"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:35:03.906",
+          "stamped": "session 11:35:03.906"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.06,
+          "session": "11:43:02.932",
+          "stamped": "session 11:43:02.932"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "11:55:01.998"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "12:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:15:04.155",
+          "stamped": "session 12:15:04.155"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:23:03.347",
+          "stamped": "session 12:23:03.347"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "12:35:04.849",
+          "stamped": "session 12:35:04.849"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.04,
+          "session": "12:43:02.696",
+          "stamped": "session 12:43:02.696"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "12:55:00.024"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "13:03:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.14,
+          "session": "13:15:03.089",
+          "stamped": "session 13:15:03.089"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "13:23:07.474",
+          "stamped": "session 13:23:07.474"
+        },
+        {
+          "what": "cancel (Price drifted past tolerance)",
+          "session": "13:35:01.614"
+        },
+        {
+          "what": "flatten refused (No open positions)",
+          "session": "13:43:00.000"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.22,
+          "session": "13:55:05.421",
+          "stamped": "session 13:55:05.421"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:03:02.381",
+          "stamped": "session 14:03:02.381"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.24,
+          "session": "14:15:02.652",
+          "stamped": "session 14:15:02.652"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.19,
+          "session": "14:23:03.311",
+          "stamped": "session 14:23:03.311"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.15,
+          "session": "14:35:04.677",
+          "stamped": "session 14:35:04.677"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.08,
+          "session": "14:43:05.691",
+          "stamped": "session 14:43:05.691"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.11,
+          "session": "14:55:07.035",
+          "stamped": "session 14:55:07.035"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.17,
+          "session": "15:03:03.022",
+          "stamped": "session 15:03:03.022"
+        },
+        {
+          "what": "open",
+          "side": "short",
+          "qty": 100,
+          "price": 16.03,
+          "session": "15:15:03.960",
+          "stamped": "session 15:15:03.960"
+        },
+        {
+          "what": "close",
+          "side": "short",
+          "qty": 100,
+          "price": 16.09,
+          "session": "15:23:04.505",
+          "stamped": "session 15:23:04.505"
+        },
+        {
+          "what": "open",
+          "side": "long",
+          "qty": 100,
+          "price": 16.16,
+          "session": "15:35:05.021",
+          "stamped": "session 15:35:05.021"
+        },
+        {
+          "what": "close",
+          "side": "long",
+          "qty": 100,
+          "price": 16.14,
+          "session": "15:43:08.842",
+          "stamped": "session 15:43:08.842"
+        }
+      ],
+      "decisionHash": "ff009d66a96a7213",
+      "recordHash": "8a5781b5fd67b0ea"
+    }
+  ],
+  "verdicts": [
+    {
+      "app": "tutor",
+      "fillDelaySec": 0,
+      "tapeSame": true,
+      "decisionsSame": true,
+      "recordSame": false,
+      "differences": []
+    },
+    {
+      "app": "tutor",
+      "fillDelaySec": 2,
+      "tapeSame": true,
+      "decisionsSame": false,
+      "recordSame": false,
+      "differences": [
+        "2×: event 29 open long 100 @ 16.24 at 14:15:02.025 where 1× has open long 100 @ 16.24 at 14:15:02.029",
+        "5×: event 7 open short 100 @ 15.93 at 10:35:03.030 where 1× has open short 100 @ 15.93 at 10:35:03.033",
+        "10×: event 2 close long 100 @ 15.09 at 09:43:02.229 where 1× has close long 100 @ 15.09 at 09:43:02.067",
+        "30×: event 1 open long 100 @ 15 at 09:35:04.462 where 1× has open long 100 @ 15 at 09:35:03.633",
+        "100×: event 1 cancel (Price drifted past tolerance) at 09:35:05.052 where 1× has open long 100 @ 15 at 09:35:03.633"
+      ]
+    },
+    {
+      "app": "agent",
+      "fillDelaySec": 0,
+      "tapeSame": true,
+      "decisionsSame": true,
+      "recordSame": true,
+      "differences": []
+    },
+    {
+      "app": "agent",
+      "fillDelaySec": 2,
+      "tapeSame": true,
+      "decisionsSame": false,
+      "recordSame": false,
+      "differences": [
+        "2×: event 29 open long 100 @ 16.24 at 14:15:02.025 where 1× has open long 100 @ 16.24 at 14:15:02.029",
+        "5×: event 7 open short 100 @ 15.93 at 10:35:03.030 where 1× has open short 100 @ 15.93 at 10:35:03.033",
+        "10×: event 2 close long 100 @ 15.09 at 09:43:02.229 where 1× has close long 100 @ 15.09 at 09:43:02.067",
+        "30×: event 1 open long 100 @ 15 at 09:35:04.462 where 1× has open long 100 @ 15 at 09:35:03.633",
+        "100×: event 1 cancel (Price drifted past tolerance) at 09:35:05.052 where 1× has open long 100 @ 15 at 09:35:03.633"
+      ]
+    }
+  ]
+}
