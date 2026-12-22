@@ -15,6 +15,7 @@ import { replaceFile } from '@tp/instance';
 import { HttpError, queryOf, readJson, type Route, type ServiceContext } from '@tp/service-kit';
 import { etDay, listTapes, Recorder } from './recorder.ts';
 import { goldenDir, listGolden, verifyGolden } from './golden.ts';
+import { History } from './history.ts';
 import { Replay, replayAllowed, replayDays } from './replay.ts';
 import { ALPACA_DATA_URL, ALPACA_STREAM_URL, AlpacaRestError, AlpacaStream, type DataKeys, type Feed, fetchBars, fetchSnapshot, isNoSip } from './alpaca.ts';
 
@@ -42,6 +43,10 @@ export class MarketHub {
   private readonly recorder: Recorder;
   /** A recorded session playing back (DEV and TEST). While set, it, not the live stream, feeds the channel. */
   private replay: Replay | undefined;
+  /** Fills from Alpaca history (0.9.4): the master holds the data key, so the master fetches. */
+  readonly history: History;
+  private afterCloseTimer: NodeJS.Timeout | undefined;
+  private afterCloseDone = '';
 
   constructor(
     private readonly ctx: ServiceContext,
@@ -52,6 +57,17 @@ export class MarketHub {
     this.status = this.makeStatus('idle');
     this.recorder = new Recorder(ctx.mode, ctx.log, env);
     this.stream = this.makeStream(this.feed);
+    this.history = new History(
+      this.recorder.status().store,
+      {
+        base: ALPACA_DATA_URL(env),
+        keys: () => this.keys(),
+        sipPlan: () => this.config.feed === 'sip' && !this.config.fallback,
+        log: (e, f) => ctx.log(e, f),
+        ...(env.TP_HISTORY_RPM ? { rpm: Number(env.TP_HISTORY_RPM) } : {}),
+      },
+      (job) => ctx.publish('market', { type: 'history', job }),
+    );
   }
 
   /** The feed in use: the configured one, or IEX while falling back. */
@@ -130,6 +146,33 @@ export class MarketHub {
     this.apply();
   }
 
+  /**
+   * Fill today's gaps from history once the session is over (16:20 ET, or TP_AFTER_CLOSE_AT HH:MM), on the
+   * feed recorded, for the symbols recorded. Only the master holding the recorder lock does it.
+   */
+  private afterClose(): void {
+    const st = this.recorder.status();
+    if (st.state !== 'recording' && st.state !== 'idle') return;
+    if (!this.keys()) return;
+    const now = new Date();
+    const day = etDay(now.toISOString());
+    if (this.afterCloseDone === day) return;
+    const [h, m] = (this.env.TP_AFTER_CLOSE_AT ?? '16:20').split(':').map(Number);
+    const hm = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', hour12: false }).format(now);
+    const [nh, nm] = hm.split(':').map(Number);
+    if (nh! * 60 + nm! < h! * 60 + m!) return;
+    this.afterCloseDone = day;
+    for (const feed of ['sip', 'iex'] as const) {
+      const p = this.history.plan(feed, day);
+      if (!p.recordedBefore || !p.gaps.length) continue;
+      try {
+        this.history.fill(feed, day, undefined, 'after-close');
+      } catch (err) {
+        this.ctx.log('after_close_fill_error', { feed, day, message: (err as Error).message });
+      }
+    }
+  }
+
   /** True when SIP worked and the fallback was cleared (which reconnects on SIP). */
   private async probeSip(): Promise<boolean> {
     const keys = this.keys();
@@ -156,7 +199,10 @@ export class MarketHub {
       if (this.status.state === 'no-keys' && this.keys()) this.apply();
     }, Number(this.env.TP_MARKET_KEY_POLL_MS ?? 10_000));
     this.sipProbe = setInterval(() => void this.probeSip(), Number(this.env.TP_SIP_PROBE_MS ?? 30 * 60_000));
+    // After the close, the recording master fills the day's gaps from history, once a day (0.9.4).
+    this.afterCloseTimer = setInterval(() => this.afterClose(), Number(this.env.TP_AFTER_CLOSE_POLL_MS ?? 60_000));
     return () => {
+      clearInterval(this.afterCloseTimer);
       clearInterval(this.flushTimer);
       clearInterval(this.keyWatch);
       clearInterval(this.sipProbe);
@@ -335,6 +381,46 @@ export class MarketHub {
             replay: this.replayStatus(),
           },
         }),
+      },
+      {
+        method: 'GET',
+        path: '/v1/history',
+        auth: true,
+        handler: (req) => {
+          const q = queryOf(req);
+          const id = q.get('id');
+          if (id) {
+            const job = this.history.get(id);
+            if (!job) throw new HttpError(404, `no fill ${id}`);
+            return { status: 200, body: job };
+          }
+          const feed = q.get('feed');
+          const day = q.get('day');
+          // With feed and day: what a fill would fetch now.
+          if ((feed === 'iex' || feed === 'sip') && day && /^\d{4}-\d{2}-\d{2}$/.test(day)) {
+            const p = this.history.plan(feed, day, q.get('symbols')?.split(',').filter(Boolean));
+            return { status: 200, body: { feed, day, symbols: p.symbols, recordedBefore: p.recordedBefore, gaps: p.gaps.map((g) => ({ from: new Date(g.from).toISOString(), to: new Date(g.to).toISOString(), seconds: Math.round((g.to - g.from) / 1000), kinds: g.kinds })) } };
+          }
+          return { status: 200, body: { jobs: this.history.list() } };
+        },
+      },
+      {
+        method: 'POST',
+        path: '/v1/history/fill',
+        auth: true,
+        handler: async (req) => {
+          const body = await readJson<{ feed?: string; day?: string; symbols?: string[] }>(req);
+          if (body.feed !== 'iex' && body.feed !== 'sip') throw new HttpError(400, 'feed is "iex" or "sip"');
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(String(body.day ?? ''))) throw new HttpError(400, 'day is required, e.g. "2026-12-21"');
+          if (body.symbols && !body.symbols.every((s) => /^[A-Za-z.]{1,10}$/.test(String(s)))) throw new HttpError(400, 'symbols are tickers, e.g. ["RGTI"]');
+          if (!this.keys()) throw new HttpError(409, 'no market-data key: pnpm secrets import');
+          if (body.day! > etDay(new Date().toISOString())) throw new HttpError(400, 'that day has not happened yet');
+          try {
+            return { status: 201, body: this.history.fill(body.feed, body.day!, body.symbols, 'manual') };
+          } catch (err) {
+            throw new HttpError(400, (err as Error).message);
+          }
+        },
       },
       {
         method: 'GET',

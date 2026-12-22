@@ -19,6 +19,8 @@ export interface MockAlpaca {
   dataUrl: string;
   subscribed: Set<string>;
   connections: () => number;
+  /** Historical calls received (trades, quotes, bars with start/end), in order. */
+  historyCalls: { kind: string; symbol: string; feed: string; start: string; end: string }[];
   send: (msgs: Record<string, unknown>[]) => void;
   stop: () => Promise<void>;
 }
@@ -34,16 +36,41 @@ export async function startMockAlpaca(opts: { limit?: number; feeds?: string[] }
   const authOk = (req: { headers: Record<string, string | string[] | undefined> }) =>
     req.headers['apca-api-key-id'] === MOCK_KEYS.keyId && req.headers['apca-api-secret-key'] === MOCK_KEYS.secret;
 
+  const historyCalls: MockAlpaca['historyCalls'] = [];
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://x');
-    const m = url.pathname.match(/^\/v2\/stocks\/([A-Z.]+)\/(bars|snapshot)$/);
+    const m = url.pathname.match(/^\/v2\/stocks\/([A-Z.]+)\/(bars|snapshot|trades|quotes)$/);
     const reply = (status: number, body: unknown) => {
       res.writeHead(status, { 'content-type': 'application/json' });
       res.end(JSON.stringify(body));
     };
     if (!m) return reply(404, { message: 'not found' });
     if (!authOk(req)) return reply(403, { message: 'forbidden' });
-    if (!feeds.includes(url.searchParams.get('feed') ?? '')) return reply(403, { message: 'subscription does not permit querying recent SIP data' });
+    const feed = url.searchParams.get('feed') ?? '';
+    const start = url.searchParams.get('start');
+    const end = url.searchParams.get('end');
+    // History with start and end: one trade and one quote a second, one bar a minute, paged like Alpaca.
+    // Without SIP on the plan, SIP history is allowed only when it is at least 15 minutes old.
+    if (start && end && m[2] !== 'snapshot') {
+      historyCalls.push({ kind: m[2]!, symbol: m[1]!, feed, start, end });
+      const recent = Date.parse(end) > Date.now() - 15 * 60_000;
+      if (!feeds.includes(feed) && !(feed === 'sip' && !recent)) return reply(403, { message: 'subscription does not permit querying recent SIP data' });
+      const step = m[2] === 'bars' ? 60_000 : 1000;
+      const offset = m[2] === 'trades' ? 500 : m[2] === 'quotes' ? 250 : 0;
+      const limit = Number(url.searchParams.get('limit') ?? 1000);
+      const from = Number(url.searchParams.get('page_token') ?? Math.ceil((Date.parse(start) - offset) / step) * step + offset);
+      const rows: Record<string, unknown>[] = [];
+      let t = from;
+      for (; t < Date.parse(end) && rows.length < limit; t += step) {
+        const px = 10 + Math.floor(t / 1000) % 100 / 100;
+        const iso = new Date(t).toISOString().replace('Z', '000Z');
+        if (m[2] === 'trades') rows.push({ t: iso, x: 'V', p: px, s: 100, c: ['@'], i: t, z: 'C' });
+        else if (m[2] === 'quotes') rows.push({ t: iso, ax: 'V', ap: px + 0.01, as: 3, bx: 'V', bp: px - 0.01, bs: 4, c: ['R'], z: 'C' });
+        else rows.push({ t: new Date(t).toISOString(), o: px, h: px + 0.02, l: px - 0.02, c: px + 0.01, v: 6000, n: 60, vw: px });
+      }
+      return reply(200, { [m[2]!]: rows, symbol: m[1], next_page_token: t < Date.parse(end) ? String(t) : null });
+    }
+    if (!feeds.includes(feed)) return reply(403, { message: 'subscription does not permit querying recent SIP data' });
     if (m[2] === 'bars') {
       return reply(200, {
         bars: [
@@ -108,6 +135,7 @@ export async function startMockAlpaca(opts: { limit?: number; feeds?: string[] }
     },
     dataUrl: `http://127.0.0.1:${port}`,
     subscribed,
+    historyCalls,
     connections: () => authed.size,
     send: (msgs) => {
       for (const ws of authed) if (ws.readyState === 1) ws.send(JSON.stringify(msgs));

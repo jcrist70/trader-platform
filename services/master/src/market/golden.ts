@@ -5,6 +5,7 @@
  *
  *   <store>/golden/<id>/manifest.json            what is in it, and the SHA-256 of every file
  *   <store>/golden/<id>/segments.jsonl           the day's recorded coverage
+ *   <store>/golden/<id>/fills.jsonl              spans filled from history (0.9.4), with *.fill.jsonl per symbol
  *   <store>/golden/<id>/<SYMBOL>/{trades,quotes,bars}.jsonl
  *
  * The id is `<feed>-<day>-<first 12 hex of the tape hash>`; the tape hash is the SHA-256 of the sorted
@@ -60,6 +61,7 @@ export function freezeGolden(store: string, feed: 'iex' | 'sip', day: string, op
   if (!symbols.length) throw new Error(`none of ${opts.symbols?.join(', ')} was recorded on ${day}`);
   const rel: string[] = [];
   if (existsSync(join(src, 'segments.jsonl'))) rel.push('segments.jsonl');
+  if (existsSync(join(src, 'fills.jsonl'))) rel.push('fills.jsonl');
   for (const s of symbols) for (const f of readdirSync(join(src, s)).sort()) if (f.endsWith('.jsonl')) rel.push(`${s}/${f}`);
 
   // Copy into a temporary folder, hash the copies (not the originals, which may move on), then name it.

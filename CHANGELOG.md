@@ -2,6 +2,33 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.10.0] — 2026-12-22 — MDX bundles imported; fills fetch only what is missing
+
+### Delivers
+
+- **`pnpm tapes import-mdx`** imports trading-tools' MDX bundles into the store (ADR-0016): each bundle is checked against its manifest's SHA-256s, its SIP trades and 1-minute bars are converted exactly (ticks to prices, all nine digits of the nanoseconds) and written beside the day's tape, marked `mdx:<bundle id>`. A changed bundle is refused; importing twice does nothing; the bundle folder is only read.
+- **Fills now fetch only the kinds that are missing.** Every span in `fills.jsonl` says which kinds it holds; an MDX day holds trades and bars, so `pnpm tapes fill sip <day>` fetches the quotes alone, and `pnpm tapes gaps` says `missing quotes`. trendstat's reader counts a span as covered only with trades and quotes.
+- Replay, golden tapes, `pnpm tapes` and the stats build read imported days unchanged.
+
+### Observe it
+
+- `pnpm tapes import-mdx` lists the seven RGTI bundles from August as imported; `pnpm tapes` shows them under SIP with `(+N filled)`; `pnpm tapes gaps sip 2026-08-03` shows the session missing quotes only.
+
+## [0.9.4] — 2026-12-22 — gaps filled from history, on both feeds
+
+### Delivers
+
+- **Recordings get their gaps filled from Alpaca history** (ADR-0015): the parts of 09:30–16:00 ET the live stream missed (restarts, a late start) are fetched by the master, which holds the data key, on the day's own feed, and written beside the live tape as `*.fill.jsonl`, marked as history. The live recording is never rewritten.
+- **Automatically after the close** (16:20 ET) for the day's feed and symbols, once a day. On request: `pnpm tapes gaps sip <day>` shows what is missing, `pnpm tapes fill sip <day>` fills it.
+- **Whole past days**: `pnpm tapes fill sip <day> --symbols RGTI` fetches a day that was never recorded.
+- **Works on both plans.** Without SIP on the key: SIP history once it is 15 minutes old, under 200 calls a minute; the part of a gap that is too recent waits, and the fill says so. With SIP: no such limits.
+- **Every reader takes the fills:** the replay plays them in exchange-time order (they never arrived live, so they have no arrival time); trendstat's reader counts them as covered and lists them under `filled`; golden tapes include them; `pnpm tapes` shows `(+N filled)`. An event at a seam that both sources hold counts once.
+- Contracts 0.8.0: `HistoryJob`, and `history` events on the market channel.
+
+### Observe it
+
+- `pnpm tapes gaps sip 2026-12-21` lists yesterday's missing morning and restart gaps; `pnpm tapes fill sip 2026-12-21`, then `pnpm stats build sip` builds a whole day of bars from it.
+
 ## [0.9.3] — 2026-12-22 — SIP checked at start after a fallback
 
 ### Delivers

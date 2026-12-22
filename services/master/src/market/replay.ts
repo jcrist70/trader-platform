@@ -61,7 +61,7 @@ export function replayDays(store: string): { feed: Feed; day: string; symbols: s
     for (const day of readdirSync(join(tapes, feed)).sort().reverse()) {
       const dir = join(tapes, feed, day);
       if (!statSync(dir).isDirectory()) continue;
-      const symbols = readdirSync(dir).filter((s) => statSync(join(dir, s)).isDirectory() && existsSync(join(dir, s, 'trades.jsonl'))).sort();
+      const symbols = readdirSync(dir).filter((s) => statSync(join(dir, s)).isDirectory() && (existsSync(join(dir, s, 'trades.jsonl')) || existsSync(join(dir, s, 'trades.fill.jsonl')))).sort();
       if (symbols.length) out.push({ feed, day, symbols });
     }
   }
@@ -102,20 +102,52 @@ export class Replay {
     const available = readdirSync(dir).filter((s) => statSync(join(dir, s)).isDirectory());
     this.symbols = (req.symbols?.length ? req.symbols.filter((s) => available.includes(s)) : available).sort();
     if (!this.symbols.length) throw new Error(`none of ${req.symbols?.join(', ')} was recorded on ${req.day}`);
+    // Spans filled from history (0.9.4): their events have no arrival time, so they play in exchange-time
+    // order; an event the live tape also holds near a seam plays once.
+    const fills: { from: number; to: number }[] = [];
+    if (existsSync(join(dir, 'fills.jsonl')))
+      for (const line of readFileSync(join(dir, 'fills.jsonl'), 'utf8').split('\n')) {
+        try {
+          if (line) {
+            const f = JSON.parse(line) as { from: string; to: string };
+            fills.push({ from: ms(f.from) - 2000, to: ms(f.to) + 2000 });
+          }
+        } catch {
+          /* partial line */
+        }
+      }
+    const inFill = (t: number) => fills.some((f) => t >= f.from && t <= f.to);
+    const key = (e: MarketTrade | MarketQuote | MarketBar) => (e.type === 'trade' ? `t${e.ts}|${e.price}|${e.size}` : e.type === 'quote' ? `q${e.ts}|${e.bid}|${e.ask}|${e.bidSize}|${e.askSize}` : `b${e.t}`);
+    const read = (file: string, each: (rec: Record<string, unknown>) => void) => {
+      if (!existsSync(file)) return;
+      for (const line of readFileSync(file, 'utf8').split('\n')) {
+        if (!line) continue;
+        try {
+          each(JSON.parse(line) as Record<string, unknown>);
+        } catch {
+          /* a line cut short when the recorder stopped */
+        }
+      }
+    };
     for (const symbol of this.symbols) {
       for (const kind of ['trades', 'quotes', 'bars'] as const) {
-        const file = join(dir, symbol, `${kind}.jsonl`);
-        if (!existsSync(file)) continue;
-        for (const line of readFileSync(file, 'utf8').split('\n')) {
-          if (!line) continue;
-          try {
-            const { rx, ...ev } = JSON.parse(line) as { rx: string } & (MarketTrade | MarketQuote | MarketBar);
-            const t = ms(rx);
-            if (Number.isFinite(t)) this.events.push({ rx: t, ev: ev as MarketTrade | MarketQuote | MarketBar });
-          } catch {
-            /* a line cut short when the recorder stopped */
-          }
-        }
+        const seen = new Set<string>();
+        read(join(dir, symbol, `${kind}.jsonl`), (rec) => {
+          const { rx, ...ev } = rec as { rx: string } & (MarketTrade | MarketQuote | MarketBar);
+          const t = ms(rx);
+          if (!Number.isFinite(t)) return;
+          const e = ev as MarketTrade | MarketQuote | MarketBar;
+          if (fills.length && inFill(ms(e.type === 'bar' ? e.t : e.ts))) seen.add(key(e));
+          this.events.push({ rx: t, ev: e });
+        });
+        read(join(dir, symbol, `${kind}.fill.jsonl`), (rec) => {
+          const { src: _s, ...ev } = rec as { src: string } & (MarketTrade | MarketQuote | MarketBar);
+          const e = ev as MarketTrade | MarketQuote | MarketBar;
+          if (seen.has(key(e))) return;
+          // A bar is known at the end of its minute; a trade or quote at its exchange time.
+          const t = e.type === 'bar' ? ms(e.t) + 60_000 : ms(e.ts);
+          if (Number.isFinite(t)) this.events.push({ rx: t, ev: e });
+        });
       }
     }
     if (!this.events.length) throw new Error(`the tape for ${req.day} is empty`);

@@ -12,6 +12,10 @@ symbol-day goes to QFLOW_DATA/bars/<SYMBOL>/<day>, exactly where qflow.pull woul
 trendstat module reads it as if trendstat had pulled it. Nothing is fetched: data is fetched once, by the
 master, and stored once.
 
+Spans filled from Alpaca history (0.9.4: <SYMBOL>/*.fill.jsonl, listed in fills.jsonl) are read with
+the live tape and count as covered; source.json lists them under "filled". An event both hold, at a seam,
+counts once.
+
 Beside each bar file, <day>.source.json says where the bars came from: the store, feed, recorded
 coverage, whether the regular session is covered from 09:30 to 16:00 ET, and trendstat's own
 diagnostics (quotes kept, crossed and wide fractions, share of volume classified by the tick rule).
@@ -67,8 +71,13 @@ def _ts(values) -> pd.DatetimeIndex:
     return pd.DatetimeIndex(pd.to_datetime(pd.Series(values), utc=True, format="ISO8601"), name="timestamp")
 
 
+def _both(path: Path):
+    """Records of a live tape file and of its history fill beside it (trades.jsonl + trades.fill.jsonl)."""
+    return _lines(path) + _lines(path.with_name(path.stem + ".fill.jsonl"))
+
+
 def read_trades(path: Path) -> pd.DataFrame:
-    rows = [r for r in _lines(path) if r.get("type") == "trade"]
+    rows = [r for r in _both(path) if r.get("type") == "trade"]
     if not rows:
         return pd.DataFrame()
     df = pd.DataFrame(
@@ -80,14 +89,16 @@ def read_trades(path: Path) -> pd.DataFrame:
         },
         index=_ts([r["ts"] for r in rows]),
     )
-    return df
+    # The same trade from the live tape and from a fill, at a seam, counts once.
+    dup = pd.DataFrame({"t": df.index, "p": df["price"].to_numpy(), "s": df["size"].to_numpy(), "x": df["exchange"].astype(str).to_numpy()}).duplicated().to_numpy()
+    return df[~dup].sort_index()
 
 
 def read_quotes(path: Path) -> pd.DataFrame:
-    rows = [r for r in _lines(path) if r.get("type") == "quote"]
+    rows = [r for r in _both(path) if r.get("type") == "quote"]
     if not rows:
         return pd.DataFrame()
-    return pd.DataFrame(
+    q = pd.DataFrame(
         {
             "bid_price": [float(r["bid"]) for r in rows],
             "ask_price": [float(r["ask"]) for r in rows],
@@ -96,6 +107,8 @@ def read_quotes(path: Path) -> pd.DataFrame:
         },
         index=_ts([r["ts"] for r in rows]),
     )
+    dup = q.reset_index().duplicated().to_numpy()
+    return q[~dup].sort_index()
 
 
 def coverage(day_dir: Path, symbol_dir: Path, day: str, max_gap_s: float = MAX_GAP_S) -> dict:
@@ -120,6 +133,14 @@ def coverage(day_dir: Path, symbol_dir: Path, day: str, max_gap_s: float = MAX_G
             last_rx = rx if last_rx is None or rx > last_rx else last_rx
     if start is not None and last_rx is not None:
         intervals.append((start, max(start, last_rx)))
+    # Spans filled from history count as covered (0.9.4).
+    filled = []
+    for f in _lines(day_dir / "fills.jsonl"):
+        # trendstat's bars need trades and quotes; a span that holds only some kinds is not covered yet.
+        kinds = f.get("kinds") or ["trades", "quotes", "bars"]
+        if (not f.get("symbols") or symbol_dir.name in f["symbols"]) and "trades" in kinds and "quotes" in kinds:
+            filled.append((pd.Timestamp(f["from"]), pd.Timestamp(f["to"])))
+    intervals = intervals + filled
     intervals.sort()
     s, e = (pd.Timestamp(x) for x in session_bounds(pd.Timestamp(day)))
     # Gaps: the parts of the regular session no recording covers.
@@ -135,8 +156,10 @@ def coverage(day_dir: Path, symbol_dir: Path, day: str, max_gap_s: float = MAX_G
         gaps.append((cursor, e))
     gap_s = sum((b - a).total_seconds() for a, b in gaps)
     fmt = lambda t: t.tz_convert(TZ).strftime("%H:%M:%S")  # noqa: E731
+    live = [iv for iv in intervals if iv not in filled]
     return {
-        "segments": [{"from": a.isoformat(), "to": b.isoformat(), "et": f"{fmt(a)}–{fmt(b)}"} for a, b in intervals],
+        "segments": [{"from": a.isoformat(), "to": b.isoformat(), "et": f"{fmt(a)}–{fmt(b)}"} for a, b in live],
+        "filled": [{"from": a.isoformat(), "to": b.isoformat(), "et": f"{fmt(a)}–{fmt(b)}"} for a, b in filled],
         "session": f"{SESSION_START}–{SESSION_END} ET",
         "gaps": [{"et": f"{fmt(a)}–{fmt(b)}", "seconds": round((b - a).total_seconds(), 3)} for a, b in gaps],
         "gap_seconds": round(gap_s, 3),
@@ -223,6 +246,7 @@ def build(store, feed: str, days=None, symbols=None, partial=False, force=False,
             (BARS_DIR / sym / f"{day}.source.json").write_text(json.dumps(source, indent=2) + "\n")
             result["built"].append({**item, "bars": len(bars), "file": str(out), "complete": cov["complete"], "gap_seconds": cov["gap_seconds"], "tick_frac_vol": diag.get("tick_frac_vol")})
             gaps = f", {cov['gap_seconds']:.0f} s unrecorded in {len(cov['gaps'])} gaps" if cov["gaps"] else ""
+            gaps += f", {len(cov['filled'])} spans filled from history" if cov["filled"] else ""
             print(f"  {sym} {day}: {len(bars)} bars from {dt.get('trades_kept', 0)} trades and {dq.get('quotes_kept', 0)} quotes"
                   f"{gaps}{'' if cov['complete'] else ' (partial session)'}")
     return result

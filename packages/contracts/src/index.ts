@@ -7,7 +7,7 @@
 import { z } from 'zod/v4';
 
 /** Version of the contract set. Bumped when any schema changes shape. */
-export const CONTRACTS_VERSION = '0.7.1';
+export const CONTRACTS_VERSION = '0.8.0';
 
 // ---------------------------------------------------------------- identity
 
@@ -208,8 +208,31 @@ export const ReplayStatus = z
   .meta({ id: 'ReplayStatus', description: 'A recorded session being played back through the market channel (DEV and TEST only). While it plays, trades, quotes, and bars on the channel are the replay, not the live market.' });
 export type ReplayStatus = z.infer<typeof ReplayStatus>;
 
+// ------------------------------------------------------------------ history fills (0.9.4, ADR-0015)
+
+export const HistoryJob = z
+  .object({
+    id: z.string(),
+    feed: z.enum(['iex', 'sip']),
+    day: z.string(),
+    symbols: z.array(z.string()),
+    reason: z.enum(['manual', 'after-close']),
+    state: z.enum(['queued', 'running', 'done', 'failed']),
+    gaps: z.array(z.object({ from: z.string(), to: z.string(), kinds: z.array(z.enum(['trades', 'quotes', 'bars'])).optional().describe('Only these kinds are missing here (an imported MDX day has trades and bars, not quotes); absent: all.') })).describe('The parts of 09:30–16:00 ET that neither the live recording nor an earlier fill or import covered.'),
+    counts: z.object({ trades: z.number(), quotes: z.number(), bars: z.number() }),
+    createdAt: z.string(),
+    startedAt: z.string().optional(),
+    endedAt: z.string().optional(),
+    note: z.string().optional(),
+    error: z.string().optional(),
+  })
+  .meta({ id: 'HistoryJob', description: 'A fill of a recorded (or never recorded) day from Alpaca history, on the day’s own feed.' });
+export type HistoryJob = z.infer<typeof HistoryJob>;
+
+export const HistoryEvent = z.object({ type: z.literal('history'), job: HistoryJob }).meta({ id: 'HistoryEvent', description: 'A history fill changed state or progressed.' });
+
 export const MarketEvent = z
-  .discriminatedUnion('type', [MarketTrade, MarketQuote, MarketBar, MarketStatus, ReplayStatus])
+  .discriminatedUnion('type', [MarketTrade, MarketQuote, MarketBar, MarketStatus, ReplayStatus, HistoryEvent])
   .meta({ id: 'MarketEvent', description: 'Payload of the master\'s `market` channel.' });
 export type MarketEvent = z.infer<typeof MarketEvent>;
 export type MarketTrade = z.infer<typeof MarketTrade>;
@@ -558,6 +581,8 @@ export const SCHEMAS = {
   MarketQuote,
   MarketBar,
   ReplayStatus,
+  HistoryJob,
+  HistoryEvent,
   PythonRuntime,
   SmokeVerdict,
   StatsJob,

@@ -1,0 +1,25 @@
+{
+  "id": "comp.history",
+  "kind": "component",
+  "title": "History fills",
+  "status": "is",
+  "milestone": "R0",
+  "rev": "0.9.4",
+  "home": "services/master/src/market/history.ts",
+  "summary": "Fills the parts of a day's regular session the live recording missed (restarts, late start, a day never recorded) from Alpaca history, on the day's own feed, beside the live tape (*.fill.jsonl, fills.jsonl), automatically after the close and on request. Respects the plan: no SIP younger than 15 minutes and under 200 calls a minute without SIP.",
+  "dependsOn": [
+    "comp.market-hub",
+    "comp.recorder"
+  ],
+  "adr": [
+    "0010",
+    "0011",
+    "0015"
+  ],
+  "evidence": [
+    "services/master/src/market/history.ts",
+    "tools/tapes.ts",
+    "tests/history.test.ts",
+    "tests/mock-alpaca.ts"
+  ]
+}

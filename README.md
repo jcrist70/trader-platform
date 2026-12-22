@@ -90,6 +90,29 @@ pnpm stats smoke
 
 A day counts as whole when the recording covers 09:30–16:00 ET with at most two minutes missing in total (a restart of `pnpm dev` costs a few seconds); every gap is listed. For a whole-session day, keep `pnpm dev` running from before 09:30 ET with the symbol on the desk's watch list.
 
+## Importing MDX bundles
+
+Days already fetched by trading-tools' mdx-embed are imported, not fetched again (ADR-0016):
+
+```
+pnpm tapes import-mdx
+pnpm tapes fill sip 2026-08-03
+```
+
+The first reads `MDX_DATA_DIR` (default `~/Downloads/_DATA/mdx-data`; or `--dir`), checks each bundle against its manifest's hashes and writes its trades and 1-minute bars beside the day's tape, marked with the bundle id. The bundles hold no quotes, so the fill fetches the quotes alone; then trendstat can build that day.
+
+## Filling gaps from history
+
+A restart of `pnpm dev`, or starting after the open, leaves gaps in the day's recording. The master fills them from Alpaca's history (ADR-0015), on the day's own feed, beside the live tape (marked as filled, never mixed into it):
+
+```sh
+pnpm tapes gaps sip 2026-12-21
+pnpm tapes fill sip 2026-12-21
+pnpm tapes fill sip 2026-12-19 --symbols RGTI
+```
+
+The last line fetches a day that was never recorded. After the close (16:20 ET) the master fills the day's gaps by itself. Without SIP on the key, SIP history is available once it is 15 minutes old, at up to 200 calls a minute; with SIP, without those limits.
+
 ## Golden tapes
 
 A golden tape is a recorded day frozen under its content hash (ADR-0014), so every tool is tested against exactly the same data:
@@ -160,7 +183,7 @@ Each service's token is the `token.<service>` item in its instance's credential 
 | `pnpm specs` | Regenerate `specs/` |
 | `pnpm check:architecture` | Validate the registry and ADRs; regenerate `architecture/REGISTRY.md` |
 | `pnpm desk` | Open the desk in your browser, signed in |
-| `pnpm tapes` | List recorded sessions and golden tapes; `freeze` a day, `verify` a golden tape |
+| `pnpm tapes` | List recorded sessions and golden tapes; `gaps` and `fill` a day from history; `freeze` a day, `verify` a golden tape |
 | `pnpm stats` | The stats service: status, build trendstat bars from recordings, list bars, run trendstat modules, smoke proof |
 | `pnpm secrets` | List, import, set, or delete credentials (never prints a value) |
 | `pnpm profiles` | List, add, or remove broker profiles |
