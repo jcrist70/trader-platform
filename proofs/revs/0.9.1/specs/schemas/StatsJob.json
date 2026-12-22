@@ -1,0 +1,157 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "id": "StatsJob",
+  "description": "A trendstat run in the stats service. One runs at a time; others queue.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "smoke",
+        "tapes",
+        "module"
+      ]
+    },
+    "module": {
+      "description": "For kind module: the trendstat module run, e.g. qflow.train.",
+      "type": "string"
+    },
+    "args": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "feed": {
+      "description": "tapes and module: which feed’s recordings and bars.",
+      "type": "string",
+      "enum": [
+        "iex",
+        "sip"
+      ]
+    },
+    "state": {
+      "type": "string",
+      "enum": [
+        "queued",
+        "running",
+        "done",
+        "failed"
+      ]
+    },
+    "step": {
+      "description": "The step running now (smoke: data, build, train, null).",
+      "type": "string"
+    },
+    "createdAt": {
+      "type": "string"
+    },
+    "startedAt": {
+      "type": "string"
+    },
+    "endedAt": {
+      "type": "string"
+    },
+    "exitCode": {
+      "type": "number"
+    },
+    "error": {
+      "type": "string"
+    },
+    "smoke": {
+      "$ref": "#/$defs/SmokeVerdict"
+    },
+    "result": {
+      "description": "tapes: the symbol-days built and skipped, with reasons and coverage.",
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {}
+    },
+    "tail": {
+      "description": "The last lines of output.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "id",
+    "kind",
+    "state",
+    "createdAt",
+    "tail"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "SmokeVerdict": {
+      "id": "SmokeVerdict",
+      "description": "trendstat's synthetic proof: it must find the planted signal and call the shuffled null 'NOT AN EDGE', in its own words.",
+      "type": "object",
+      "properties": {
+        "passed": {
+          "type": "boolean"
+        },
+        "signal": {
+          "type": "object",
+          "properties": {
+            "excessBps": {
+              "type": "number"
+            },
+            "foldsPositive": {
+              "type": "string"
+            },
+            "auc": {
+              "type": "number"
+            },
+            "verdict": {
+              "type": "string"
+            },
+            "passed": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "passed"
+          ],
+          "additionalProperties": false
+        },
+        "null": {
+          "type": "object",
+          "properties": {
+            "excessBps": {
+              "type": "number"
+            },
+            "foldsPositive": {
+              "type": "string"
+            },
+            "auc": {
+              "type": "number"
+            },
+            "verdict": {
+              "type": "string"
+            },
+            "passed": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "passed"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "passed",
+        "signal",
+        "null"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

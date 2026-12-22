@@ -29,6 +29,8 @@ export interface ReplaySink {
 export interface ReplayRequest {
   day: string;
   feed: Feed;
+  /** A golden tape to play instead of the day's live tape (0.9.2): its folder and id. */
+  golden?: { dir: string; id: string };
   symbols?: string[];
   speed?: number;
   /** ET wall time to start from, HH:MM or HH:MM:SS; default the first recorded event. */
@@ -81,6 +83,7 @@ export class Replay {
   readonly day: string;
   readonly feed: Feed;
   readonly symbols: string[];
+  readonly golden: string | undefined;
   /** Everything replayed so far, per symbol: the bars (for the chart seed) and the latest trade and quote. */
   readonly bars = new Map<string, MarketBar[]>();
   readonly lastTrade = new Map<string, MarketTrade>();
@@ -93,7 +96,8 @@ export class Replay {
   ) {
     this.day = req.day;
     this.feed = req.feed;
-    const dir = join(store, 'tapes', req.feed, req.day);
+    this.golden = req.golden?.id;
+    const dir = req.golden?.dir ?? join(store, 'tapes', req.feed, req.day);
     if (!existsSync(dir)) throw new Error(`nothing recorded on ${req.day} (${req.feed.toUpperCase()})`);
     const available = readdirSync(dir).filter((s) => statSync(join(dir, s)).isDirectory());
     this.symbols = (req.symbols?.length ? req.symbols.filter((s) => available.includes(s)) : available).sort();
@@ -175,6 +179,7 @@ export class Replay {
       state: this.state,
       day: this.day,
       feed: this.feed,
+      ...(this.golden ? { golden: this.golden } : {}),
       symbols: this.symbols,
       speed: this.speed,
       clock: new Date(this.clock).toISOString(),

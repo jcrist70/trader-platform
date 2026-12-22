@@ -2,6 +2,44 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.9.3] — 2026-12-22 — SIP checked at start after a fallback
+
+### Delivers
+
+- **A plan upgraded to SIP takes effect at the next start.** After a fallback to IEX, the master now checks SIP before it connects, and starts on SIP when the key allows it, instead of starting on IEX and switching half an hour later (which split the day's recording between two feeds). Keys without SIP still fall back to IEX exactly as before, with the banner; the half-hourly check continues while on IEX. Customers on either plan get the same behaviour.
+
+### Observe it
+
+- Restart before the open: the header shows `feed SIP` with no IEX banner, and `pnpm tapes` later shows today's tape under SIP.
+
+## [0.9.2] — 2026-12-22 — golden tapes; restart gaps no longer spoil a day
+
+### Delivers
+
+- **Golden tapes** (ADR-0014). `pnpm tapes freeze iex <day>` freezes a recorded day under its content hash: a read-only copy with a manifest of every file's SHA-256, id `iex-<day>-<hash>`. The same data always gets the same id. `pnpm tapes` lists them; `pnpm tapes verify <id>` re-hashes. Today's date is refused until the session is over.
+- **Every reader checks the hashes first** and refuses a tape that changed: the desk's Replay picker lists golden tapes with ★ and the master replays them; `pnpm stats build --golden <id>` builds trendstat's bars from one into a folder of its own, with the golden id and hash in every bar file's `source.json`; `pnpm stats run … --golden <id>` runs trendstat on them.
+- **A few seconds of restart gaps no longer spoil a day.** A day counts as whole when 09:30–16:00 ET is recorded with at most 120 s missing in total; every gap is listed, and `pnpm stats bars` shows the seconds missing. Yesterday's 20 short gaps came from restarts of `pnpm dev`.
+- `pnpm stats` checks Python again each time, shows which Python it tried, and the not-ready message gives the `python/.venv` steps.
+
+### Observe it
+
+- After today's close: `pnpm tapes freeze iex 2026-12-22 --note "first whole session"`, then `pnpm stats build --golden <id>`, then ▶ Replay → ★ the golden tape.
+
+## [0.9.1] — 2026-12-22 — trendstat reads the platform's recordings
+
+### Delivers
+
+- **trendstat's bars from your own recordings.** A `tapes` job in the stats service reads the trades and quotes the master recorded and runs them through trendstat's own functions, unchanged: trade cleaning, quote cleaning, quote-rule aggressor classification, and one-minute order-flow bars. The bars land exactly where trendstat's downloader would put them, so every trendstat module reads them as if trendstat had pulled them. trendstat's downloader never runs inside the platform: data is fetched once, by the master.
+- **Coverage is honest.** Beside each day's bars, `source.json` records the feed, when the recording was live, whether it covered 09:30–16:00 ET, and trendstat's data-quality numbers (quotes kept, crossed and wide quotes, share of volume classified by the tick rule). Days not covered from the open to the close are skipped unless `partial` is set, because trendstat's session features would be wrong on them.
+- **IEX and SIP never mix:** one data folder per feed; module runs name their feed (default SIP if built, else IEX).
+- **`pnpm stats`** drives the running service from a terminal: `pnpm stats` (status), `pnpm stats build iex`, `pnpm stats bars`, `pnpm stats run qflow.<module> --feed iex …`, `pnpm stats smoke`, `pnpm stats jobs`. Runs print their output as it streams.
+- `GET /v1/stats/bars` lists the bars built per feed, symbol, and day. The store location moved into `@tp/instance`, shared by the recorder and the stats service.
+- Contracts 0.7.0 gains `tapes` jobs, `feed`/`days`/`symbols`/`partial`/`force` on runs, a job `result`, and `StatsBars`.
+
+### Observe it
+
+- With `pnpm dev` running: `pnpm stats build iex`, then `pnpm stats bars`. Yesterday's recording started at midday, so it is skipped as partial; `pnpm stats build iex --partial` includes it, marked PARTIAL. For a whole-session day, keep `pnpm dev` running from before 09:30 ET with RGTI on the watch list.
+
 ## [0.9.0] — 2026-12-22 — R0 begins: the stats service carries trendstat
 
 ### Delivers

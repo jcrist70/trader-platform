@@ -13,14 +13,10 @@
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import type { MarketBar, MarketQuote, MarketTrade, Mode } from '@tp/contracts';
-import { platformDataDir } from '@tp/instance';
+import { storeRoot } from '@tp/instance';
 import type { Feed } from './alpaca.ts';
 
-export function storeRoot(env: NodeJS.ProcessEnv = process.env): string {
-  if (env.TP_STORE) return env.TP_STORE;
-  if (env.TP_HOME) return join(env.TP_HOME, 'store');
-  return join(platformDataDir(), 'store');
-}
+export { storeRoot };
 
 const etFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
 const dayCache = new Map<number, string>();

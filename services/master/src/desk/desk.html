@@ -519,7 +519,7 @@ function renderReplayBar() {
   const add = (html, cls) => { const e = document.createElement('span'); if (cls) e.className = cls; e.innerHTML = html; bar.appendChild(e); return e; };
   const day = new Date(isoMs(r.clock)).toLocaleDateString('en-US', { timeZone: 'America/New_York', weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
   add(`<b>${r.state === 'ended' ? '■ Replay ended' : r.state === 'paused' ? '❚❚ Replay paused' : '▶ Replay'}</b>`);
-  const d = add('', ''); d.textContent = `${day} · ${String(r.feed || '').toUpperCase()} · ${(r.symbols || []).join(', ')}`;
+  const d = add('', ''); d.textContent = `${day} · ${String(r.feed || '').toUpperCase()} · ${(r.symbols || []).join(', ')}${r.golden ? ' · ★ golden ' + r.golden.slice(-12) : ''}`;
   const c = add('', 'rclock'); c.id = 'rpClock'; c.textContent = etClock(replayNow()).text + ' ET';
   const ctl = document.createElement('span'); ctl.style.display = 'inline-flex'; ctl.style.gap = '4px';
   if (r.state !== 'ended') {
@@ -543,9 +543,10 @@ async function openReplayPanel() {
     const r = await api('/v1/replay');
     rpDays = r.days || [];
     const sel = $('rpDay'); sel.textContent = '';
+    for (const g of r.golden || []) { const o = document.createElement('option'); o.value = 'golden|' + g.id; o.textContent = `★ ${g.day} · ${g.feed.toUpperCase()} · ${g.symbols.join(', ')} · golden ${g.id.slice(-12)}`; o.title = g.note || ''; sel.appendChild(o); }
     for (const d of rpDays) { const o = document.createElement('option'); o.value = d.feed + '|' + d.day; o.textContent = `${d.day} · ${d.feed.toUpperCase()} · ${d.symbols.join(', ')}`; sel.appendChild(o); }
-    $('rpStart').disabled = !rpDays.length;
-    $('rpHint').textContent = rpDays.length ? 'Plays a recorded day from the store through the chart, quotes, and time & sales. Orders are off while it plays.' : 'Nothing recorded yet: the recorder tapes the watch list while the market stream is live.';
+    $('rpStart').disabled = !rpDays.length && !(r.golden || []).length;
+    $('rpHint').textContent = rpDays.length || (r.golden || []).length ? 'Plays a recorded day from the store through the chart, quotes, and time & sales. Orders are off while it plays.' : 'Nothing recorded yet: the recorder tapes the watch list while the market stream is live.';
     const sp = $('rpSpeeds'); sp.textContent = '';
     for (const v of SPEEDS) { const b = document.createElement('button'); b.textContent = v + '×'; b.className = v === rpSpeed ? 'on' : ''; b.onclick = () => { rpSpeed = v; [...sp.children].forEach((c) => c.classList.toggle('on', c === b)); }; sp.appendChild(b); }
     panel.classList.add('show');
@@ -557,7 +558,7 @@ $('rpStart').onclick = async () => {
   const [feed, day] = $('rpDay').value.split('|');
   const from = $('rpFrom').value;
   try {
-    const r = await api('/v1/replay/start', { method: 'POST', body: JSON.stringify({ day, feed, speed: rpSpeed, ...(from ? { from: from.length === 5 ? from : from.slice(0, 8) } : {}) }) });
+    const r = await api('/v1/replay/start', { method: 'POST', body: JSON.stringify({ ...(feed === 'golden' ? { golden: day } : { day, feed }), speed: rpSpeed, ...(from ? { from: from.length === 5 ? from : from.slice(0, 8) } : {}) }) });
     $('replayPanel').classList.remove('show');
     applyReplay(r);
   } catch (e) { $('rpHint').textContent = e.message; }

@@ -1,0 +1,13 @@
+{
+  "service": "master",
+  "mode": "dev",
+  "root": "/var/folders/7v/sjhgm65n1bxdpcsm0b95w88c0000gn/T/tp-home-wKZrHW/dev",
+  "port": 50808,
+  "credentials": {
+    "backend": "os",
+    "store": "macOS Keychain",
+    "namespace": "trader-platform.dev.54b2ac60"
+  },
+  "bootId": "48c8d513-0e11-4f2c-bf4a-5d9bc3dfee23",
+  "version": "0.9.2"
+}

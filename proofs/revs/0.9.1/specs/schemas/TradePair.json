@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "id": "TradePair",
+  "description": "An entry paired with its exit.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "lotId": {
+      "type": "string"
+    },
+    "symbol": {
+      "type": "string"
+    },
+    "side": {
+      "type": "string",
+      "enum": [
+        "long",
+        "short"
+      ]
+    },
+    "qty": {
+      "type": "number"
+    },
+    "entryPrice": {
+      "type": "number"
+    },
+    "exitPrice": {
+      "type": "number"
+    },
+    "pl": {
+      "type": "number"
+    },
+    "openedAt": {
+      "type": "string"
+    },
+    "closedAt": {
+      "type": "string"
+    },
+    "source": {
+      "description": "What closed the lot.",
+      "type": "string",
+      "enum": [
+        "platform",
+        "external",
+        "imported",
+        "flatten"
+      ]
+    },
+    "entryFills": {
+      "description": "The entry executions of the lot.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/FillPiece"
+      }
+    },
+    "exitFills": {
+      "description": "The exit executions that closed this part of the lot; the exit price is their average.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/FillPiece"
+      }
+    },
+    "unfilled": {
+      "description": "Shares of the exit order that ended without filling; they are still open in the lot.",
+      "type": "number"
+    },
+    "closedBy": {
+      "description": "Client order id of the exit.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "lotId",
+    "symbol",
+    "side",
+    "qty",
+    "entryPrice",
+    "exitPrice",
+    "pl",
+    "openedAt",
+    "closedAt",
+    "source",
+    "entryFills",
+    "exitFills"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "FillPiece": {
+      "id": "FillPiece",
+      "description": "One execution as the broker reported it.",
+      "type": "object",
+      "properties": {
+        "qty": {
+          "type": "number"
+        },
+        "price": {
+          "type": "number"
+        },
+        "ts": {
+          "type": "string"
+        },
+        "orderId": {
+          "type": "string"
+        },
+        "fromTotals": {
+          "description": "True when the update stream missed this piece and it was recovered from the order's own totals (filled quantity and average price).",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "qty",
+        "price",
+        "ts"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

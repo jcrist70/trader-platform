@@ -12,6 +12,10 @@
 
 Every other file is byte for byte trendstat `f4425f0`. Record each further change here.
 
+## Platform code beside it
+
+`tpstats/` is trader-platform's own code, not trendstat's. `tpstats/tapes.py` (0.9.1) reads the platform's recorded trades and quotes from the store and runs them through trendstat's `qflow.pull` functions unchanged (`clean_trades`, `clean_quotes`, `classify`, `to_bars`), writing bars where `qflow.pull` would, with a `<day>.source.json` beside each saying where they came from. trendstat's own `pull` is never run.
+
 ## How the platform runs it
 
 The stats service (`services/stats`) runs these modules as jobs with a clean environment: no keys, `QFLOW_DATA` and `QFLOW_REPORTS` in the instance's `stats/` folder, this folder as the working directory. `qflow.pull` and `qflow.diagnose` are refused (they fetch data themselves).

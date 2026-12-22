@@ -30,6 +30,7 @@
           "type": "string",
           "enum": [
             "smoke",
+            "tapes",
             "module"
           ]
         },
@@ -42,6 +43,18 @@
           "items": {
             "type": "string"
           }
+        },
+        "feed": {
+          "description": "tapes and module: which feed’s recordings and bars.",
+          "type": "string",
+          "enum": [
+            "iex",
+            "sip"
+          ]
+        },
+        "golden": {
+          "description": "tapes and module: the golden tape built from or run on (0.9.2).",
+          "type": "string"
         },
         "state": {
           "type": "string",
@@ -73,6 +86,14 @@
         },
         "smoke": {
           "$ref": "#/$defs/SmokeVerdict"
+        },
+        "result": {
+          "description": "tapes: the symbol-days built and skipped, with reasons and coverage.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
         },
         "tail": {
           "description": "The last lines of output.",

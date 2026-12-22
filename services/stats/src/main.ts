@@ -1,12 +1,15 @@
 /**
- * Stats service (0.9.0, ADR-0008): trendstat's whole harness, reachable by every app. A service like the
+ * Stats service (0.9.0, ADR-0008): trendstat's whole harness, reachable by every app. From 0.9.1 it builds
+ * trendstat's bars from the platform's recordings (the `tapes` job) instead of trendstat pulling its own. A service like the
  * master and the order engine (modes, ports, run records, token, REST, WSS, clean stop); it runs
  * trendstat's Python code as jobs with the Python found on this machine. It holds no market-data or
  * trading keys: inside the platform, trendstat's data comes from the store.
  */
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { StatsRunRequest, StatsStatus, type PythonRuntime } from '@tp/contracts';
+import { StatsBars, StatsRunRequest, StatsStatus, type PythonRuntime } from '@tp/contracts';
+import { storeRoot } from '@tp/instance';
+import { existsSync } from 'node:fs';
 import { HttpError, PLATFORM_VERSION, queryOf, readJson, runAsMain } from '@tp/service-kit';
 import { Jobs, refuse } from './jobs.ts';
 import { findPython, type Interpreter } from './python.ts';
@@ -30,13 +33,14 @@ await runAsMain({
     jobs = new Jobs(
       join(ctx.root, 'stats'),
       CODE,
+      storeRoot(),
       () => (python?.ok ? python.interpreter : look().ok ? python!.interpreter : undefined),
       (job) => ctx.publish('stats', { type: 'job', job }),
       (event, fields) => ctx.log(event, fields),
     );
     const status = () => {
       const { interpreter: _i, ...runtime } = python!;
-      return StatsStatus.parse({ python: runtime, source: { repo: 'trendstat', commit: TRENDSTAT_COMMIT }, dataDir: jobs!.dataDir, jobs: jobs!.counts() });
+      return StatsStatus.parse({ python: runtime, source: { repo: 'trendstat', commit: TRENDSTAT_COMMIT }, dataDir: jobs!.dataDir, store: storeRoot(), jobs: jobs!.counts() });
     };
     return [
       {
@@ -47,6 +51,12 @@ await runAsMain({
           if (queryOf(req).get('refresh') === '1') look();
           return { status: 200, body: status() };
         },
+      },
+      {
+        method: 'GET',
+        path: '/v1/stats/bars',
+        auth: true,
+        handler: () => ({ status: 200, body: StatsBars.parse({ feeds: jobs!.bars() }) }),
       },
       {
         method: 'GET',
@@ -67,6 +77,8 @@ await runAsMain({
         handler: async (req) => {
           const parsed = StatsRunRequest.safeParse(await readJson(req));
           if (!parsed.success) throw new HttpError(400, parsed.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '));
+          if (parsed.data.kind === 'tapes' && !parsed.data.feed && !parsed.data.golden) throw new HttpError(400, 'feed (or golden) is required for tapes: "iex" or "sip"');
+          if (parsed.data.golden && parsed.data.kind === 'tapes' && !existsSync(join(storeRoot(), 'golden', parsed.data.golden, 'manifest.json'))) throw new HttpError(404, `no golden tape ${parsed.data.golden}`);
           const why = refuse(parsed.data);
           if (why) throw new HttpError(403, why);
           if (!python?.ok && !look().ok) throw new HttpError(409, python!.message ?? 'no usable Python');

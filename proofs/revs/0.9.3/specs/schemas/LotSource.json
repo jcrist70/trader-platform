@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "id": "LotSource",
+  "description": "platform: sent by this order engine; external: filled by another program on the account (Trader v01, the broker site); imported: from fills before 0.7.0.",
+  "type": "string",
+  "enum": [
+    "platform",
+    "external",
+    "imported"
+  ]
+}

@@ -19,7 +19,7 @@ trendstat moves in module by module, each recording the trendstat commit it came
 - `services/stats` is the service (Node, the same service kit as the master and the order engine: modes, ports 47430/47530, run records, token, REST, WSS `stats` channel, clean stop). It runs trendstat's Python code from `python/stats` as jobs, one at a time, with the Python it finds on the machine; it does not embed Python.
 - Jobs run with a clean environment: no keys, `QFLOW_DATA`/`QFLOW_REPORTS` in the instance folder. `qflow.pull` and `qflow.diagnose` are refused. The credential scope of `stats` is its own token only.
 - First proof: trendstat's synthetic smoke run through the service, judged by trendstat's own verdicts (`survives walk-forward` on the planted signal, `NOT AN EDGE` on shuffled labels).
-- Next (0.9.1): a reader from the platform's tapes to trendstat's bar format.
+- 0.9.1: `tpstats.tapes` builds trendstat's bars from the platform's tapes with trendstat's own classification and aggregation functions, one data folder per feed; days the recording does not cover from the open to the close are skipped unless asked for, because trendstat's session features would be wrong on them. trendstat's own `pull` never runs inside the platform.
 
 ## Consequences
 

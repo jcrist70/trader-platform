@@ -5,19 +5,22 @@
   "status": "is",
   "milestone": "R0",
   "home": "python/stats",
-  "summary": "trendstat's full harness as a service any app can call: order-flow bars with quote-rule classification, data-quality gate, causal HMM, bar-close features, CUSUM events and triple-barrier labels, purged walk-forward validation, training, ablations and null tests. Reads market data from the platform store; trendstat's pull becomes an importer into it (ADR-0008).",
+  "summary": "trendstat's full harness (qflow, carried from trendstat f4425f0) run by the stats service, and tpstats: the platform's reader that turns recorded trades and quotes into trendstat's order-flow bars with trendstat's own functions (0.9.1), per feed, with recorded coverage beside each day. Data is never pulled by trendstat inside the platform.",
   "dependsOn": [
     "svc.stats"
   ],
   "adr": [
     "0003",
     "0008",
-    "0011"
+    "0011",
+    "0014"
   ],
   "evidence": [
     "python/stats/SOURCE.md",
+    "python/stats/tpstats/tapes.py",
     "services/stats/src/jobs.ts",
-    "tests/stats.test.ts"
+    "tests/stats.test.ts",
+    "tools/stats.ts"
   ],
-  "rev": "0.9.0"
+  "rev": "0.9.2"
 }

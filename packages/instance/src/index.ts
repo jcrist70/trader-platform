@@ -83,7 +83,17 @@ export const PORT_BLOCKS: Record<ModeT, Record<ServiceNameT, number>> = {
   test: { master: 0, 'order-engine': 0, stats: 0 },
 };
 
-/** TP_PORT_MASTER / TP_PORT_ORDER_ENGINE override the block (0 = ephemeral). */
+/**
+ * The one market-data store per machine (ADR-0011), shared by every instance and service: TP_STORE, else
+ * <TP_HOME>/store, else <platform data dir>/store. The master's recorder writes it; the stats service reads it.
+ */
+export function storeRoot(env: NodeJS.ProcessEnv = process.env): string {
+  if (env.TP_STORE) return env.TP_STORE;
+  if (env.TP_HOME) return join(env.TP_HOME, 'store');
+  return join(platformDataDir(), 'store');
+}
+
+/** TP_PORT_MASTER / TP_PORT_ORDER_ENGINE / TP_PORT_STATS override the block (0 = ephemeral). */
 export function resolvePort(mode: ModeT, service: ServiceNameT, env: NodeJS.ProcessEnv = process.env): number {
   const key = `TP_PORT_${service.toUpperCase().replace('-', '_')}`;
   const raw = env[key];

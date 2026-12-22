@@ -28,6 +28,10 @@
         "iex"
       ]
     },
+    "golden": {
+      "description": "The golden tape being played, when it is one (0.9.2).",
+      "type": "string"
+    },
     "symbols": {
       "type": "array",
       "items": {

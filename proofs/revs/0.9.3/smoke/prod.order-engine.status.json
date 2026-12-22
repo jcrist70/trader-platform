@@ -1,0 +1,16 @@
+{
+  "profiles": [
+    {
+      "id": "paper-1",
+      "account": "paper",
+      "accepted": true,
+      "keys": "missing"
+    },
+    {
+      "id": "live-1",
+      "account": "live",
+      "accepted": true,
+      "keys": "missing"
+    }
+  ]
+}

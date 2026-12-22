@@ -1,0 +1,50 @@
+{
+  "mode": "dev",
+  "services": [
+    {
+      "service": "master",
+      "running": true,
+      "health": {
+        "ok": true,
+        "service": "master",
+        "mode": "dev",
+        "version": "0.9.3",
+        "contracts": "0.7.1",
+        "bootId": "fe78bad9-fc5c-4611-95e8-d79c8d684659",
+        "startedAt": "2026-12-22T12:31:22.501Z",
+        "uptimeMs": 907,
+        "pid": 85397
+      }
+    },
+    {
+      "service": "order-engine",
+      "running": true,
+      "health": {
+        "ok": true,
+        "service": "order-engine",
+        "mode": "dev",
+        "version": "0.9.3",
+        "contracts": "0.7.1",
+        "bootId": "bae41d3a-21c4-4e23-8cb4-e7511fc64ce5",
+        "startedAt": "2026-12-22T12:31:22.658Z",
+        "uptimeMs": 751,
+        "pid": 85401
+      }
+    },
+    {
+      "service": "stats",
+      "running": true,
+      "health": {
+        "ok": true,
+        "service": "stats",
+        "mode": "dev",
+        "version": "0.9.3",
+        "contracts": "0.7.1",
+        "bootId": "802ac1a7-c6e4-45ec-ab08-d3ef5a292c92",
+        "startedAt": "2026-12-22T12:31:22.805Z",
+        "uptimeMs": 603,
+        "pid": 85403
+      }
+    }
+  ]
+}

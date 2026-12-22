@@ -14,6 +14,7 @@ import { type MarketBar, MarketBars, type MarketQuote, type MarketSnapshot, type
 import { replaceFile } from '@tp/instance';
 import { HttpError, queryOf, readJson, type Route, type ServiceContext } from '@tp/service-kit';
 import { etDay, listTapes, Recorder } from './recorder.ts';
+import { goldenDir, listGolden, verifyGolden } from './golden.ts';
 import { Replay, replayAllowed, replayDays } from './replay.ts';
 import { ALPACA_DATA_URL, ALPACA_STREAM_URL, AlpacaRestError, AlpacaStream, type DataKeys, type Feed, fetchBars, fetchSnapshot, isNoSip } from './alpaca.ts';
 
@@ -129,21 +130,27 @@ export class MarketHub {
     this.apply();
   }
 
-  private async probeSip(): Promise<void> {
+  /** True when SIP worked and the fallback was cleared (which reconnects on SIP). */
+  private async probeSip(): Promise<boolean> {
     const keys = this.keys();
-    if (!this.config.fallback || !keys) return;
+    if (!this.config.fallback || !keys) return false;
     try {
       await fetchSnapshot(ALPACA_DATA_URL(this.env), keys, this.config.watch[0] ?? 'SPY', 'sip');
       this.clearFallback();
+      return true;
     } catch (err) {
       if (!isNoSip(err)) this.ctx.log('sip_probe_error', { message: (err as Error).message });
+      return false;
     }
   }
 
   start(): () => void {
     const stopRecorder = this.recorder.start();
     this.flushTimer = setInterval(() => this.flushQuotes(), QUOTE_INTERVAL_MS);
-    this.apply();
+    // After a fallback to IEX, check SIP before connecting (0.9.3): a plan upgraded since then starts on
+    // SIP straight away, instead of switching feeds (and splitting the day's recording) half an hour later.
+    if (this.config.fallback && this.keys()) void this.probeSip().then((cleared) => cleared || this.apply());
+    else this.apply();
     // Keys can be imported while the master runs; look again every 10 s while they are missing.
     this.keyWatch = setInterval(() => {
       if (this.status.state === 'no-keys' && this.keys()) this.apply();
@@ -333,7 +340,10 @@ export class MarketHub {
         method: 'GET',
         path: '/v1/replay',
         auth: true,
-        handler: () => ({ status: 200, body: { allowed: replayAllowed(this.ctx.mode), status: this.replayStatus(), days: replayDays(this.recorder.status().store) } }),
+        handler: () => {
+          const store = this.recorder.status().store;
+          return { status: 200, body: { allowed: replayAllowed(this.ctx.mode), status: this.replayStatus(), days: replayDays(store), golden: listGolden(store).map((g) => ({ id: g.id, feed: g.feed, day: g.day, symbols: g.symbols, createdAt: g.createdAt, ...(g.note ? { note: g.note } : {}) })) } };
+        },
       },
       {
         method: 'POST',
@@ -341,15 +351,29 @@ export class MarketHub {
         auth: true,
         handler: async (req) => {
           if (!replayAllowed(this.ctx.mode)) throw new HttpError(403, 'Replay runs in DEV and TEST only; PROD trades the live market.');
-          const body = await readJson<{ day?: string; feed?: string; symbols?: string[]; speed?: number; from?: string }>(req);
-          if (!/^\d{4}-\d{2}-\d{2}$/.test(String(body.day ?? ''))) throw new HttpError(400, 'day is required, e.g. "2026-12-21"');
+          const body = await readJson<{ day?: string; feed?: string; golden?: string; symbols?: string[]; speed?: number; from?: string }>(req);
+          // A golden tape is checked against its hashes before a single event plays.
+          let golden: { dir: string; id: string } | undefined;
+          if (body.golden) {
+            let v: ReturnType<typeof verifyGolden>;
+            try {
+              v = verifyGolden(this.recorder.status().store, String(body.golden));
+            } catch (err) {
+              throw new HttpError(400, (err as Error).message);
+            }
+            if (!v.ok) throw new HttpError(409, `golden tape ${body.golden} no longer matches its hashes: ${v.problems.join('; ')}`);
+            golden = { dir: goldenDir(this.recorder.status().store, v.manifest.id), id: v.manifest.id };
+            body.day = v.manifest.day;
+            body.feed = v.manifest.feed;
+          }
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(String(body.day ?? ''))) throw new HttpError(400, 'day (or golden) is required, e.g. "2026-12-21"');
           if (body.from != null && !/^\d{2}:\d{2}(:\d{2})?$/.test(body.from)) throw new HttpError(400, 'from is an ET time, e.g. "09:30"');
           const feed: Feed = body.feed === 'sip' ? 'sip' : body.feed === 'iex' ? 'iex' : (replayDays(this.recorder.status().store).find((d) => d.day === body.day)?.feed ?? 'iex');
           let replay: Replay;
           try {
             replay = new Replay(
               this.recorder.status().store,
-              { day: body.day!, feed, ...(body.symbols ? { symbols: body.symbols.map((x) => String(x).toUpperCase()) } : {}), ...(body.speed != null ? { speed: Number(body.speed) } : {}), ...(body.from ? { from: body.from } : {}) },
+              { day: body.day!, feed, ...(golden ? { golden } : {}), ...(body.symbols ? { symbols: body.symbols.map((x) => String(x).toUpperCase()) } : {}), ...(body.speed != null ? { speed: Number(body.speed) } : {}), ...(body.from ? { from: body.from } : {}) },
               {
                 trade: (t) => this.ctx.publish('market', t),
                 quote: (q) => this.pendingQuotes.set(q.symbol, q),
@@ -363,7 +387,7 @@ export class MarketHub {
           this.replay?.stop();
           this.pendingQuotes.clear();
           this.replay = replay;
-          this.ctx.log('replay_start', { day: replay.day, feed: replay.feed, symbols: replay.symbols, from: body.from });
+          this.ctx.log('replay_start', { day: replay.day, feed: replay.feed, golden: replay.golden, symbols: replay.symbols, from: body.from });
           this.ctx.publish('market', this.view());
           replay.play();
           return { status: 201, body: replay.status() };

@@ -197,6 +197,16 @@ describe('market hub problems are reported in plain words', () => {
       master = await spawnService('master', 'test', home, { ...envFor(mock), TP_PORT_MASTER: String(port) });
       await pollState(api(master), 'live');
       assert.deepEqual([...new Set(mock.feedsSeen)], ['iex'], 'after a restart it goes straight to IEX');
+
+      // The plan is upgraded overnight: the next start checks SIP first and never connects to IEX.
+      await master.stop();
+      mock.allowFeeds(['sip', 'iex']);
+      mock.feedsSeen.length = 0;
+      master = await spawnService('master', 'test', home, { ...envFor(mock), TP_PORT_MASTER: String(port) });
+      const up = await pollState(api(master), 'live');
+      assert.equal(up.feed, 'sip');
+      assert.equal(up.fallback, undefined);
+      assert.deepEqual([...new Set(mock.feedsSeen)], ['sip'], 'straight to SIP, no IEX connection first');
     } finally {
       await master.stop();
       await mock.stop();

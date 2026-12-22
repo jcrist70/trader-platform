@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "id": "SmokeVerdict",
+  "description": "trendstat's synthetic proof: it must find the planted signal and call the shuffled null 'NOT AN EDGE', in its own words.",
+  "type": "object",
+  "properties": {
+    "passed": {
+      "type": "boolean"
+    },
+    "signal": {
+      "type": "object",
+      "properties": {
+        "excessBps": {
+          "type": "number"
+        },
+        "foldsPositive": {
+          "type": "string"
+        },
+        "auc": {
+          "type": "number"
+        },
+        "verdict": {
+          "type": "string"
+        },
+        "passed": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "passed"
+      ],
+      "additionalProperties": false
+    },
+    "null": {
+      "type": "object",
+      "properties": {
+        "excessBps": {
+          "type": "number"
+        },
+        "foldsPositive": {
+          "type": "string"
+        },
+        "auc": {
+          "type": "number"
+        },
+        "verdict": {
+          "type": "string"
+        },
+        "passed": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "passed"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "passed",
+    "signal",
+    "null"
+  ],
+  "additionalProperties": false
+}

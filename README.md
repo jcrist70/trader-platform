@@ -75,7 +75,33 @@ The stats service runs trendstat's code from `python/stats` (carried from trends
 
 - `POST /v1/stats/jobs {"kind":"smoke"}` runs trendstat's own synthetic proof in a folder of its own: it must find the planted signal (*survives walk-forward*) and call the shuffled null *NOT AN EDGE*. About two minutes.
 - `POST /v1/stats/jobs {"kind":"module","module":"qflow.train","args":["--shuffle"]}` runs any trendstat module on the instance's stats data. `qflow.pull` and `qflow.diagnose` are refused: inside the platform the data comes from the store, and the stats service holds no keys.
+- `POST /v1/stats/jobs {"kind":"tapes","feed":"iex"}` builds trendstat's one-minute order-flow bars from the platform's own recordings (0.9.1), with trendstat's own trade classification. Days the recording does not cover from 09:30 to 16:00 ET are skipped unless `partial` is set. IEX and SIP bars are kept apart; module runs take `feed`. `GET /v1/stats/bars` lists what is built.
 - Progress and output stream on the `stats` channel.
+
+From a terminal, with `pnpm dev` running:
+
+```sh
+pnpm stats
+pnpm stats build iex
+pnpm stats bars
+pnpm stats run qflow.build --feed iex --symbols RGTI
+pnpm stats smoke
+```
+
+A day counts as whole when the recording covers 09:30–16:00 ET with at most two minutes missing in total (a restart of `pnpm dev` costs a few seconds); every gap is listed. For a whole-session day, keep `pnpm dev` running from before 09:30 ET with the symbol on the desk's watch list.
+
+## Golden tapes
+
+A golden tape is a recorded day frozen under its content hash (ADR-0014), so every tool is tested against exactly the same data:
+
+```sh
+pnpm tapes freeze iex 2026-12-22 --note "first whole session"
+pnpm tapes
+pnpm tapes verify iex-2026-12-22-<hash>
+pnpm stats build --golden iex-2026-12-22-<hash>
+```
+
+The desk's Replay picker lists golden tapes with ★. Every reader checks the hashes first and refuses a tape that changed. Today's date is refused until the session is over.
 
 ## Recording
 
@@ -134,7 +160,8 @@ Each service's token is the `token.<service>` item in its instance's credential 
 | `pnpm specs` | Regenerate `specs/` |
 | `pnpm check:architecture` | Validate the registry and ADRs; regenerate `architecture/REGISTRY.md` |
 | `pnpm desk` | Open the desk in your browser, signed in |
-| `pnpm tapes` | List recorded sessions in the market-data store |
+| `pnpm tapes` | List recorded sessions and golden tapes; `freeze` a day, `verify` a golden tape |
+| `pnpm stats` | The stats service: status, build trendstat bars from recordings, list bars, run trendstat modules, smoke proof |
 | `pnpm secrets` | List, import, set, or delete credentials (never prints a value) |
 | `pnpm profiles` | List, add, or remove broker profiles |
 | `pnpm rev` | Record a rev (see `REVS.md`) |
@@ -149,7 +176,7 @@ packages/client        typed client: REST, stream callbacks with resume, view UR
 services/order-engine  the money path: rules and risk gate, Alpaca, lots and pairs, reconciliation, journal
 services/master        gateway, status page, market hub, recorder, replay, quick-dev desk
 services/stats         the stats service: finds Python, runs trendstat jobs
-python/stats           trendstat's harness (qflow), carried from trendstat; see SOURCE.md
+python/stats           trendstat's harness (qflow), carried from trendstat, and tpstats (the platform's readers); see SOURCE.md
 architecture/          ADRs, element registry, generated REGISTRY.md
 specs/                 generated API documents
 proofs/                one folder per rev, and the manifest

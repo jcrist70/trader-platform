@@ -13,6 +13,12 @@ import type { PythonRuntime } from '@tp/contracts';
 export const REQUIRED = ['numpy', 'pandas', 'sklearn'] as const;
 const OPTIONAL = ['pyarrow', 'scipy'] as const;
 
+/** What to do, in the words of README: a Python just for the platform, inside the repo. */
+export const VENV_HINT =
+  process.platform === 'win32'
+    ? 'create python\\.venv with Python 3.10+ (py -3 -m venv python\\.venv) and install numpy, pandas, scikit-learn, pyarrow, scipy into it (python\\.venv\\Scripts\\pip install ...)'
+    : 'create python/.venv with Python 3.10+ (python3.12 -m venv python/.venv) and install numpy, pandas, scikit-learn, pyarrow, scipy into it (python/.venv/bin/pip install ...)';
+
 const PROBE = `import sys, json
 out = {"version": sys.version.split()[0], "packages": {}}
 for m in ${JSON.stringify([...REQUIRED, ...OPTIONAL])}:
@@ -70,11 +76,11 @@ export function findPython(repo: string, root: string, env: NodeJS.ProcessEnv = 
       version: probe.version,
       packages: probe.packages,
       tried: [...tried],
-      ...(ok ? {} : { message: maj === 3 && min < 10 ? `Python ${probe.version} is older than 3.10` : `missing ${missing.join(', ')} (pip install -r python/stats/requirements.txt)` }),
+      ...(ok ? {} : { message: maj === 3 && min < 10 ? `Python ${probe.version} is older than 3.10; ${VENV_HINT}` : `missing ${missing.join(', ')}; ${VENV_HINT}` }),
       interpreter: i,
     };
     if (ok) return found;
     best ??= found;
   }
-  return best ? { ...best, tried } : { ok: false, packages: {}, tried, message: 'No Python found. Install Python 3.10 or later with numpy, pandas, and scikit-learn, or set TP_PYTHON.' };
+  return best ? { ...best, tried } : { ok: false, packages: {}, tried, message: `No Python found; ${VENV_HINT}, or set TP_PYTHON.` };
 }

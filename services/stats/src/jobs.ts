@@ -7,12 +7,14 @@
  *  - smoke: trendstat's own synthetic proof in a folder of its own: write bars with a planted signal,
  *    build, train (it must say "survives walk-forward"), train on shuffled labels (it must say
  *    "NOT AN EDGE").
+ *  - tapes (0.9.1): build trendstat bars from the platform's recordings (python -m tpstats.tapes), one
+ *    folder per feed so IEX and SIP results never mix.
  *  - module: any qflow module with arguments, except those that fetch data themselves (pull,
- *    diagnose): inside the platform, data comes from the store.
+ *    diagnose): inside the platform, data comes from the store. It runs on one feed's bars.
  */
 import { type ChildProcess, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { SmokeVerdict, StatsJob, StatsRunRequest } from '@tp/contracts';
 import type { Interpreter } from './python.ts';
@@ -52,12 +54,13 @@ export class Jobs {
   constructor(
     private readonly dir: string,
     private readonly code: string,
+    private readonly store: string,
     private readonly python: () => Interpreter | undefined,
     private readonly publish: (job: StatsJob) => void,
     private readonly log: (event: string, fields: Record<string, unknown>) => void,
   ) {
     mkdirSync(join(dir, 'jobs'), { recursive: true });
-    mkdirSync(join(dir, 'data'), { recursive: true });
+    for (const f of ['iex', 'sip']) mkdirSync(join(dir, 'data', f), { recursive: true });
     mkdirSync(join(dir, 'reports'), { recursive: true });
     // Earlier runs, newest last; a run that was going when the service stopped did not finish.
     const ids = readdirSync(join(dir, 'jobs')).sort().slice(-50);
@@ -74,6 +77,48 @@ export class Jobs {
 
   get dataDir(): string {
     return join(this.dir, 'data');
+  }
+
+  /** The feed a module run reads when none is named: SIP if any SIP bars are built, else IEX. */
+  defaultFeed(): 'iex' | 'sip' {
+    const bars = join(this.dir, 'data', 'sip', 'bars');
+    return existsSync(bars) && readdirSync(bars).length ? 'sip' : 'iex';
+  }
+
+  /** trendstat bar files per feed and symbol, with where they came from. */
+  bars(): Record<string, Record<string, { day: string; bars?: number; complete?: boolean; coverage?: string; gapSeconds?: number; fromStore: boolean }[]>> {
+    const out: Record<string, Record<string, { day: string; bars?: number; complete?: boolean; coverage?: string; gapSeconds?: number; fromStore: boolean }[]>> = {};
+    const golden = existsSync(join(this.dir, 'data', 'golden')) ? readdirSync(join(this.dir, 'data', 'golden')).sort().map((id) => `golden:${id}`) : [];
+    for (const feed of ['iex', 'sip', ...golden]) {
+      const root = feed.startsWith('golden:') ? join(this.dir, 'data', 'golden', feed.slice(7), 'bars') : join(this.dir, 'data', feed, 'bars');
+      out[feed] = {};
+      if (!existsSync(root)) continue;
+      for (const sym of readdirSync(root).sort()) {
+        const days = new Map<string, { day: string; bars?: number; complete?: boolean; coverage?: string; gapSeconds?: number; fromStore: boolean }>();
+        let files: string[] = [];
+        try {
+          files = readdirSync(join(root, sym));
+        } catch {
+          continue;
+        }
+        for (const f of files) {
+          const m = /^(\d{4}-\d{2}-\d{2})\.(parquet|pkl\.gz)$/.exec(f);
+          if (m) days.set(m[1]!, days.get(m[1]!) ?? { day: m[1]!, fromStore: false });
+        }
+        for (const f of files) {
+          const m = /^(\d{4}-\d{2}-\d{2})\.source\.json$/.exec(f);
+          if (!m || !days.has(m[1]!)) continue;
+          try {
+            const src = JSON.parse(readFileSync(join(root, sym, f), 'utf8')) as { bars: number; coverage: { complete: boolean; gap_seconds?: number; segments: { et: string }[] } };
+            Object.assign(days.get(m[1]!)!, { bars: src.bars, complete: src.coverage.complete, coverage: src.coverage.segments.map((x) => x.et).join(', '), ...(src.coverage.gap_seconds != null ? { gapSeconds: src.coverage.gap_seconds } : {}), fromStore: true });
+          } catch {
+            /* unreadable sidecar */
+          }
+        }
+        if (days.size) out[feed]![sym] = [...days.values()].sort((a, b) => a.day.localeCompare(b.day));
+      }
+    }
+    return out;
   }
 
   list(): StatsJob[] {
@@ -93,7 +138,18 @@ export class Jobs {
     const job: StatsJob = {
       id,
       kind: req.kind,
-      ...(req.kind === 'module' ? { module: req.module!, args: req.args ?? [] } : {}),
+      ...(req.kind === 'module' ? { module: req.module!, args: req.args ?? [], ...(req.golden ? { golden: req.golden } : { feed: req.feed ?? this.defaultFeed() }) } : {}),
+      ...(req.kind === 'tapes'
+        ? {
+            ...(req.golden ? { golden: req.golden } : { feed: req.feed! }),
+            args: [
+              ...(req.days?.length ? ['--days', ...req.days] : []),
+              ...(req.symbols?.length ? ['--symbols', ...req.symbols.map((x) => x.toUpperCase())] : []),
+              ...(req.partial ? ['--partial'] : []),
+              ...(req.force ? ['--force'] : []),
+            ],
+          }
+        : {}),
       state: 'queued',
       createdAt: new Date().toISOString(),
       tail: [],
@@ -150,7 +206,7 @@ export class Jobs {
     }
     const own = join(this.dir, 'jobs', job.id);
     const smoke = job.kind === 'smoke';
-    const data = smoke ? join(own, 'data') : this.dataDir;
+    const data = smoke ? join(own, 'data') : job.golden ? join(this.dataDir, 'golden', job.golden) : join(this.dataDir, job.feed ?? 'iex');
     const reports = smoke ? join(own, 'reports') : join(this.dir, 'reports');
     mkdirSync(data, { recursive: true });
     mkdirSync(reports, { recursive: true });
@@ -161,7 +217,9 @@ export class Jobs {
           { name: 'train', args: ['-m', 'qflow.train'] },
           { name: 'null', args: ['-m', 'qflow.train', '--shuffle'] },
         ]
-      : [{ name: job.module!, args: ['-m', job.module!, ...(job.args ?? [])] }];
+      : job.kind === 'tapes'
+        ? [{ name: 'bars', args: ['-m', 'tpstats.tapes', ...(job.golden ? ['--golden', join(this.store, 'golden', job.golden)] : ['--store', this.store, '--feed', job.feed!]), ...(job.args ?? [])] }]
+        : [{ name: job.module!, args: ['-m', job.module!, ...(job.args ?? [])] }];
     Object.assign(job, { state: 'running', startedAt: new Date().toISOString() });
     this.log('stats_job_start', { id: job.id, kind: job.kind, module: job.module });
     const outputs: Record<string, string> = {};
@@ -176,6 +234,17 @@ export class Jobs {
         this.log('stats_job_end', { id: job.id, state: job.state, error: job.error });
         return this.next();
       }
+    }
+    if (job.kind === 'tapes') {
+      const line = (outputs.bars ?? '').split(/\r?\n/).reverse().find((l) => l.startsWith('RESULT '));
+      if (line) {
+        try {
+          job.result = JSON.parse(line.slice(7)) as Record<string, unknown>;
+        } catch {
+          /* no result line */
+        }
+      }
+      job.tail = job.tail.filter((l) => !l.startsWith('RESULT '));
     }
     if (smoke) {
       const signal = readTrain(outputs.train ?? '');

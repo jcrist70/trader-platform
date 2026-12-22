@@ -66,8 +66,8 @@ export function openApi(service: ServiceName, version: string): JsonObject {
           '/v1/market/snapshot': { get: { summary: 'Latest trade, quote, and day figures', parameters: [{ name: 'symbol', in: 'query', required: true, schema: { type: 'string' } }], responses: { 200: okJson('MarketSnapshot', 'Snapshot'), ...err } } },
           '/v1/recorder': { get: { summary: 'Session recorder state and counts', responses: { 200: json('Recorder status'), 401: unauthorized } } },
           '/v1/tapes': { get: { summary: 'What the market-data store holds', responses: { 200: json('Tapes per feed, day, and symbol'), 401: unauthorized } } },
-          '/v1/replay': { get: { summary: 'Replay state, whether this mode may replay, and the recorded days it can play', responses: { 200: json('{ allowed, status: ReplayStatus, days }'), 401: unauthorized } } },
-          '/v1/replay/start': { post: { summary: 'Play a recorded day through the market channel (DEV and TEST only)', requestBody: body(undefined, { day: '2026-12-21', feed: 'iex', from: '09:30', speed: 5 }), responses: { 201: okJson('ReplayStatus', 'Replay started'), 403: json('PROD never replays'), ...err } } },
+          '/v1/replay': { get: { summary: 'Replay state, whether this mode may replay, and the recorded days and golden tapes it can play', responses: { 200: json('{ allowed, status: ReplayStatus, days, golden }'), 401: unauthorized } } },
+          '/v1/replay/start': { post: { summary: 'Play a recorded day, or a golden tape (checked against its hashes first), through the market channel (DEV and TEST only)', requestBody: body(undefined, { day: '2026-12-21', feed: 'iex', from: '09:30', speed: 5 }), responses: { 201: okJson('ReplayStatus', 'Replay started'), 403: json('PROD never replays'), ...err } } },
           '/v1/replay/control': { post: { summary: 'Pause, resume, change speed (1, 2, 5, 10, 30), or stop the replay', requestBody: body(undefined, { action: 'speed', speed: 10 }), responses: { 200: okJson('ReplayStatus', 'Replay state'), ...err, 409: json('No replay is running') } } },
         }
       : {
@@ -89,9 +89,10 @@ export function openApi(service: ServiceName, version: string): JsonObject {
         };
   const stats: JsonObject = {
     '/v1/stats': { get: { summary: 'The Python running trendstat, the trendstat commit carried, the data folder, and job counts', parameters: [{ name: 'refresh', in: 'query', schema: { type: 'string', enum: ['1'] } }], responses: { 200: okJson('StatsStatus', 'Stats status'), 401: unauthorized } } },
+    '/v1/stats/bars': { get: { summary: 'trendstat bar files per feed and symbol: days built, bars per day, and whether the recording covered the whole session', responses: { 200: okJson('StatsBars', 'Bars built'), 401: unauthorized } } },
     '/v1/stats/jobs': {
       get: { summary: 'All runs, newest first; with ?id= one run', parameters: [{ name: 'id', in: 'query', schema: { type: 'string' } }], responses: { 200: json('{ jobs: StatsJob[] } or StatsJob'), 401: unauthorized, 404: json('No such run') } },
-      post: { summary: "Run trendstat: kind smoke (its synthetic proof) or kind module (a qflow module with arguments; pull and diagnose are refused, data comes from the store)", requestBody: body('StatsRunRequest', { kind: 'module', module: 'qflow.train', args: ['--shuffle'] }), responses: { 201: okJson('StatsJob', 'Queued'), 400: json('Bad input'), 401: unauthorized, 403: json('A module that fetches data itself'), 409: json('No usable Python') } },
+      post: { summary: "Run trendstat: kind smoke (its synthetic proof), kind tapes (build its bars from the platform's recordings), or kind module (a qflow module with arguments on one feed's bars; pull and diagnose are refused, data comes from the store)", requestBody: body('StatsRunRequest', { kind: 'tapes', feed: 'iex', days: ['2026-12-22'], symbols: ['RGTI'] }), responses: { 201: okJson('StatsJob', 'Queued'), 400: json('Bad input'), 401: unauthorized, 403: json('A module that fetches data itself'), 409: json('No usable Python') } },
     },
   };
   return {

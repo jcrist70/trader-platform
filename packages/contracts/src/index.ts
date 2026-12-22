@@ -7,7 +7,7 @@
 import { z } from 'zod/v4';
 
 /** Version of the contract set. Bumped when any schema changes shape. */
-export const CONTRACTS_VERSION = '0.7.0';
+export const CONTRACTS_VERSION = '0.7.1';
 
 // ---------------------------------------------------------------- identity
 
@@ -198,6 +198,7 @@ export const ReplayStatus = z
     state: z.enum(['off', 'playing', 'paused', 'ended']),
     day: z.string().optional().describe('The New York trading date being replayed.'),
     feed: z.enum(['sip', 'iex']).optional(),
+    golden: z.string().optional().describe('The golden tape being played, when it is one (0.9.2).'),
     symbols: z.array(z.string()).optional(),
     speed: z.number().optional().describe('Replay speed: 1, 2, 5, 10, or 30 times real time.'),
     clock: z.string().optional().describe('The replayed session time (RFC 3339).'),
@@ -466,7 +467,8 @@ export const PythonRuntime = z
   .meta({ id: 'PythonRuntime', description: 'The Python the stats service runs trendstat with.' });
 export type PythonRuntime = z.infer<typeof PythonRuntime>;
 
-export const StatsJobKind = z.enum(['smoke', 'module']);
+export const StatsJobKind = z.enum(['smoke', 'tapes', 'module']);
+export const Feed = z.enum(['iex', 'sip']);
 
 export const SmokeVerdict = z
   .object({
@@ -483,6 +485,8 @@ export const StatsJob = z
     kind: StatsJobKind,
     module: z.string().optional().describe('For kind module: the trendstat module run, e.g. qflow.train.'),
     args: z.array(z.string()).optional(),
+    feed: Feed.optional().describe('tapes and module: which feed’s recordings and bars.'),
+    golden: z.string().optional().describe('tapes and module: the golden tape built from or run on (0.9.2).'),
     state: z.enum(['queued', 'running', 'done', 'failed']),
     step: z.string().optional().describe('The step running now (smoke: data, build, train, null).'),
     createdAt: z.string(),
@@ -491,6 +495,7 @@ export const StatsJob = z
     exitCode: z.number().optional(),
     error: z.string().optional(),
     smoke: SmokeVerdict.optional(),
+    result: z.record(z.string(), z.unknown()).optional().describe('tapes: the symbol-days built and skipped, with reasons and coverage.'),
     tail: z.array(z.string()).describe('The last lines of output.'),
   })
   .meta({ id: 'StatsJob', description: 'A trendstat run in the stats service. One runs at a time; others queue.' });
@@ -500,7 +505,8 @@ export const StatsStatus = z
   .object({
     python: PythonRuntime,
     source: z.object({ repo: z.string(), commit: z.string() }).describe('The trendstat commit this service carries.'),
-    dataDir: z.string().describe('QFLOW_DATA for runs: the instance’s stats data folder.'),
+    dataDir: z.string().describe('The instance’s stats data folder; QFLOW_DATA for a run is its iex or sip subfolder.'),
+    store: z.string().describe('The market-data store the tapes are read from (ADR-0011).'),
     jobs: z.object({ running: z.number(), queued: z.number(), total: z.number() }),
   })
   .meta({ id: 'StatsStatus' });
@@ -511,12 +517,24 @@ export const StatsRunRequest = z
     kind: StatsJobKind,
     module: z.string().regex(/^qflow\.[a-z0-9_]+$/).optional(),
     args: z.array(z.string().max(200)).max(40).optional(),
+    feed: Feed.optional().describe('tapes: required. module: which feed’s bars (default: SIP if built, else IEX).'),
+    days: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).max(400).optional().describe('tapes: only these New York dates.'),
+    symbols: z.array(z.string().regex(/^[A-Za-z.]{1,10}$/)).max(50).optional().describe('tapes: only these symbols.'),
+    partial: z.boolean().optional().describe('tapes: include days the recording does not cover from 09:30 to 16:00 ET.'),
+    force: z.boolean().optional().describe('tapes: rebuild bars that exist.'),
+    golden: z.string().regex(/^(iex|sip)-\d{4}-\d{2}-\d{2}-[0-9a-f]{12}$/).optional().describe('tapes: build from this golden tape (checked against its hashes first) into a data folder of its own. module: run on that folder.'),
   })
-  .meta({ id: 'StatsRunRequest', description: 'smoke: the synthetic proof. module: any trendstat module except those that fetch data (pull, diagnose); its data comes from the platform store.' });
+  .meta({ id: 'StatsRunRequest', description: 'smoke: the synthetic proof. tapes: build trendstat bars from the platform’s recordings. module: any trendstat module except those that fetch data (pull, diagnose); its data comes from the platform store.' });
 export type StatsRunRequest = z.infer<typeof StatsRunRequest>;
 
 export const StatsEvent = z.object({ type: z.literal('job'), job: StatsJob }).meta({ id: 'StatsEvent', description: 'A job changed state or printed output.' });
 export type StatsEvent = z.infer<typeof StatsEvent>;
+
+export const BarsDay = z.object({ day: z.string(), bars: z.number().optional(), complete: z.boolean().optional(), coverage: z.string().optional(), gapSeconds: z.number().optional(), fromStore: z.boolean() });
+export const StatsBars = z
+  .object({ feeds: z.record(z.string(), z.record(z.string(), z.array(BarsDay))) })
+  .meta({ id: 'StatsBars', description: 'trendstat bar files per feed (iex, sip, golden:<id>) and symbol: the days built, how many bars, whether the recording covered the whole session, and how much of it was not recorded.' });
+export type StatsBars = z.infer<typeof StatsBars>;
 
 export const SCHEMAS = {
   Mode,
@@ -546,6 +564,7 @@ export const SCHEMAS = {
   StatsStatus,
   StatsRunRequest,
   StatsEvent,
+  StatsBars,
   MarketState,
   MarketStatus,
   MarketEvent,

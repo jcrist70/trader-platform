@@ -24,7 +24,11 @@
       "additionalProperties": false
     },
     "dataDir": {
-      "description": "QFLOW_DATA for runs: the instance’s stats data folder.",
+      "description": "The instance’s stats data folder; QFLOW_DATA for a run is its iex or sip subfolder.",
+      "type": "string"
+    },
+    "store": {
+      "description": "The market-data store the tapes are read from (ADR-0011).",
       "type": "string"
     },
     "jobs": {
@@ -52,6 +56,7 @@
     "python",
     "source",
     "dataDir",
+    "store",
     "jobs"
   ],
   "additionalProperties": false,
