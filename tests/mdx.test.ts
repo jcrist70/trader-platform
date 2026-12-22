@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import type { HistoryJob } from '@tp/contracts';
@@ -89,6 +89,45 @@ test('after an MDX import, the master’s fill fetches only the quotes', async (
     assert.deepEqual([...new Set(mock.historyCalls.map((c) => c.kind))], ['quotes']);
     const plan = (await (await fetch(`${master.base}/v1/history?feed=sip&day=${DAY}`, { headers: { authorization: `Bearer ${token}` } })).json()) as { gaps: unknown[] };
     assert.deepEqual(plan.gaps, [], 'complete now');
+  } finally {
+    await master.stop();
+    await mock.stop();
+  }
+});
+
+test('a fill cut short leaves nothing behind; the next fill fetches the gap once', async () => {
+  const mock = await startMockAlpaca({ feeds: ['sip', 'iex'] });
+  const home = tempHome();
+  openSecretStore('test', join(home, 'test'), { TP_SECRET_STORE: 'file' }).set('data.alpaca', JSON.stringify(MOCK_KEYS));
+  writeBundle(join(home, 'mdx'));
+  await importMdx(join(home, 'store'), join(home, 'mdx'));
+  const master = await spawnService('master', 'test', home, { TP_ALPACA_STREAM_BASE: mock.streamBase, TP_ALPACA_DATA_URL: mock.dataUrl, TP_HISTORY_RPM: '60000' });
+  const dir = join(home, 'store', 'tapes', 'sip', DAY);
+  try {
+    const token = tokenFor(master.root, 'test', 'master');
+    const fill = async () => {
+      const call = async (method: string, path: string, body?: unknown) =>
+        (await (await fetch(`${master.base}${path}`, { method, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) })).json()) as HistoryJob;
+      let job = await call('POST', '/v1/history/fill', { feed: 'sip', day: DAY });
+      while (job.state === 'queued' || job.state === 'running') {
+        await new Promise((r) => setTimeout(r, 100));
+        job = await call('GET', `/v1/history?id=${job.id}`);
+      }
+      return job;
+    };
+    mock.failHistory('quotes', 1);
+    assert.equal((await fill()).state, 'failed');
+    assert.ok(existsSync(join(dir, 'RGTI', 'quotes.fill.jsonl.part')), 'the fetched page waits in a part file');
+    assert.ok(!existsSync(join(dir, 'RGTI', 'quotes.fill.jsonl')), 'nothing joined the fill file');
+    assert.equal(readFileSync(join(dir, 'fills.jsonl'), 'utf8').trim().split('\n').length, 1, 'no span for the unfinished gap');
+
+    mock.failHistory(null);
+    const job = await fill();
+    assert.equal(job.state, 'done', job.error ?? '');
+    assert.ok(!existsSync(join(dir, 'RGTI', 'quotes.fill.jsonl.part')));
+    const quotes = readFileSync(join(dir, 'RGTI', 'quotes.fill.jsonl'), 'utf8').trim().split('\n');
+    assert.equal(quotes.length, 23400, 'each quote once');
+    assert.equal(new Set(quotes.map((l) => (JSON.parse(l) as { ts: string }).ts)).size, 23400);
   } finally {
     await master.stop();
     await mock.stop();

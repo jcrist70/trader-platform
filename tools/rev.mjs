@@ -135,7 +135,17 @@ const passed = [
     const note = v ? `trendstat ${p.source.commit} on Python ${p.python.version}: signal ${v.signal.excessBps} bps (${v.signal.verdict?.split('.')[0]}), null ${v.null.excessBps} bps (${v.null.verdict?.split('.')[0]})` : 'see stats.tap';
     return { ok: r.status === 0 && !!v?.passed, note };
   }),
-  // 7. smoke
+  // 7. drift (ADR-0017): the engine matrix on the vendored v01 engines, always; the code matrix where the
+  // v01 repos are beside this one (TP_V01_TRADER, TP_V01_TUTOR, TP_V01_AGENT), else said to be skipped.
+  step('drift', () => {
+    const e = run('drift-engines.log', process.execPath, ['tools/drift.mjs', 'engines', '--out', join(OUT, 'drift')]);
+    if (e.status !== 0) return { ok: false, note: 'engines: see drift-engines.log' };
+    const s = run('drift-sources.log', process.execPath, ['tools/drift.mjs', 'sources', '--out', join(OUT, 'drift')]);
+    const engines = e.stdout.split('\n')[0].replace(/ → .*/, '');
+    if (s.status !== 0 && / not found at /.test(s.stderr)) return { ok: true, note: `${engines}; code matrix skipped: v01 repos not here` };
+    return { ok: s.status === 0, note: s.status === 0 ? `${engines}; ${s.stdout.split('\n')[0].replace(/ → .*/, '')}` : 'sources: see drift-sources.log' };
+  }),
+  // 8. smoke
   step('smoke', () => {
     const r = run('smoke.log', process.execPath, ['--import', 'tsx', 'tools/smoke.ts', '--out', join(OUT, 'smoke')]);
     const c = existsSync(join(OUT, 'smoke', 'checks.json')) ? JSON.parse(readFileSync(join(OUT, 'smoke', 'checks.json'), 'utf8')) : { checks: [] };

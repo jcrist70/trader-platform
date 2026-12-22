@@ -1,0 +1,81 @@
+{
+  "app": "agent",
+  "repo": "tradeAgent-v01",
+  "commit": "9212f86b7adfaa32969ebbdfb18c2c8726281717",
+  "uncommittedInRepo": 0,
+  "entries": [
+    "packages/fill-engine/src/index.ts",
+    "packages/adapter-historic/src/index.ts",
+    "packages/market-replay/src/index.ts"
+  ],
+  "files": {
+    "packages/adapter-historic/src/HistoricOrderAdapter.ts": {
+      "sha256": "cd923ab002a783fc2c0e3616fe9a096df34676a57f48824989ff4b7d7d8b8e79",
+      "state": "committed"
+    },
+    "packages/adapter-historic/src/HistoricQuoteSource.ts": {
+      "sha256": "8c6e9cbfb29b0b1d8109d0e80c7e296ddab07690eafe84addd7f3fb46967a2c2",
+      "state": "committed"
+    },
+    "packages/adapter-historic/src/HistoricSessionClock.ts": {
+      "sha256": "9a6a934931743a28a49527140726cfaa592d4f1a4c4a730a826ba82c97e0d03f",
+      "state": "committed"
+    },
+    "packages/adapter-historic/src/historicQuote.ts": {
+      "sha256": "c9b6a22c0c6f1405a731109b7c40e24e5434d5fdfc157c34b71ce184fb77283e",
+      "state": "committed"
+    },
+    "packages/adapter-historic/src/index.ts": {
+      "sha256": "80917637cc217afd170a41f709eeb78cd3483f6dc2f4965e471949e503937656",
+      "state": "committed"
+    },
+    "packages/fill-engine/src/FillEngineCore.ts": {
+      "sha256": "1373804f22c335c4bb9cc795464d20a5061bcd3eb2f051dc671df7a5e52e2e7f",
+      "state": "committed"
+    },
+    "packages/fill-engine/src/index.ts": {
+      "sha256": "36792801a892b95657814adb442323ebfe2c02f36f1572852fe9b308f55a4bf1",
+      "state": "committed"
+    },
+    "packages/fill-engine/src/ports.ts": {
+      "sha256": "76e10084ce1380f7366d6b32f3c40c3c6323c758bf4fddb13f3ce64c417dac11",
+      "state": "committed"
+    },
+    "packages/market-replay/src/BarReplayer.ts": {
+      "sha256": "d529914fa47260e32fb397ef03e2df40d6553c547cc2dfeb94e0b3c0bb3fd68e",
+      "state": "committed"
+    },
+    "packages/market-replay/src/PlaybackController.ts": {
+      "sha256": "2650c84ea06b11d7f3d24721a1763c65effa9e93ac509f04ede46fe5ce264db6",
+      "state": "committed"
+    },
+    "packages/market-replay/src/alpacaBars.ts": {
+      "sha256": "05ac277bbece8a7d7c5a0509648b7d57b91b482b47c340262b4c56fb6d811b9d",
+      "state": "committed"
+    },
+    "packages/market-replay/src/alpacaTrades.ts": {
+      "sha256": "aced533b73524bbef9428e29b6c9584acfc6367211e7aa815f481431feac7c34",
+      "state": "committed"
+    },
+    "packages/market-replay/src/footprint.ts": {
+      "sha256": "dd338983790f8536316e44ad615d6ad29cd96c696ca419d07828b17dcafb4b64",
+      "state": "committed"
+    },
+    "packages/market-replay/src/index.ts": {
+      "sha256": "972d0972ad1321a50945a04fecdd75116de0ddac27b595889d3300b9bd0ce2cb",
+      "state": "committed"
+    },
+    "packages/market-replay/src/minutePath.ts": {
+      "sha256": "2fc6f5b6fb3840ac46418ebd0fe61292e08bcb8dd46e9fb61139a008d999ad15",
+      "state": "committed"
+    },
+    "packages/market-replay/src/tradeTicks.ts": {
+      "sha256": "0d7f71175419a210ba791fffd9b817305afa7a5960524ed1faf16ee3e6e85d0d",
+      "state": "committed"
+    },
+    "packages/shared/src/index.ts": {
+      "sha256": "6954258706a74bbfcd3b10979a0bb2c1a1150a1ca1b6b4b12afb3346293a57c8",
+      "state": "committed"
+    }
+  }
+}

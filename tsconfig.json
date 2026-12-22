@@ -14,5 +14,5 @@
     "verbatimModuleSyntax": true,
     "isolatedModules": true
   },
-  "include": ["packages/*/src/**/*.ts", "services/*/src/**/*.ts", "tests/**/*.ts", "tools/**/*.ts"]
+  "include": ["packages/*/src/**/*.ts", "services/*/src/**/*.ts", "tests/**/*.ts", "tools/**/*.ts", "drift/engines/**/*.ts"]
 }

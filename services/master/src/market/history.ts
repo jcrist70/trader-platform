@@ -14,7 +14,8 @@
  * asked for (Alpaca refuses it), and calls stay under 200 a minute.
  */
 import { randomUUID } from 'node:crypto';
-import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
+import { appendFileSync, closeSync, createReadStream, createWriteStream, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, statSync, unlinkSync } from 'node:fs';
+import { pipeline } from 'node:stream/promises';
 import { join } from 'node:path';
 import type { HistoryJob } from '@tp/contracts';
 import { AlpacaRestError, type DataKeys, type Feed, isNoSip, normBar, normQuote, normTrade } from './alpaca.ts';
@@ -93,6 +94,12 @@ export function liveSpans(dayDir: string): Span[] {
     out.push({ from: start, to: last });
   }
   return out;
+}
+
+/** Leftovers of a fill that was cut short: never read, removed before the next fill writes. */
+export function clearParts(dir: string): void {
+  if (!existsSync(dir)) return;
+  for (const f of readdirSync(dir)) if (f.endsWith('.fill.jsonl.part')) unlinkSync(join(dir, f));
 }
 
 export type Kind = 'trades' | 'quotes' | 'bars';
@@ -270,10 +277,19 @@ export class History {
           job.note = 'part of a gap is younger than 15 minutes; SIP without the subscription allows it later';
           continue;
         }
+        // Rows go to *.fill.jsonl.part first and join the fill file only when the whole gap is fetched, just
+        // before its span is recorded: a fill cut short (a restart) leaves only parts, removed when it runs again.
+        const parts: [string, string][] = [];
         for (const symbol of job.symbols) {
           const dir = join(dayDir, symbol);
           mkdirSync(dir, { recursive: true });
-          const append = (file: string, rows: string[]) => rows.length && appendFileSync(join(dir, file), rows.join('\n') + '\n');
+          clearParts(dir);
+          const append = (file: string, rows: string[]) => {
+            if (!rows.length) return;
+            const part = join(dir, `${file}.part`);
+            if (!parts.some(([p]) => p === part)) parts.push([part, join(dir, file)]);
+            appendFileSync(part, rows.join('\n') + '\n');
+          };
           if (kinds.includes('trades')) await this.fetchAll('trades', symbol, job.feed, from, to, keys, (rows) => {
             append('trades.fill.jsonl', rows.map((r) => JSON.stringify({ ...normTrade({ ...r, T: 't', S: symbol }), src: 'history' })));
             job.counts.trades += rows.length;
@@ -292,6 +308,10 @@ export class History {
             job.counts.bars += inGap.length;
           });
           this.publish(job);
+        }
+        for (const [part, file] of parts) {
+          await pipeline(createReadStream(part), createWriteStream(file, { flags: 'a' }));
+          unlinkSync(part);
         }
         mkdirSync(dayDir, { recursive: true });
         appendFileSync(join(dayDir, 'fills.jsonl'), JSON.stringify({ from: new Date(from).toISOString(), to: new Date(to).toISOString(), feed: job.feed, symbols: job.symbols, kinds, source: 'history', filledAt: new Date().toISOString(), reason: job.reason, job: job.id }) + '\n');

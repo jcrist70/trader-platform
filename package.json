@@ -1,6 +1,6 @@
 {
   "name": "trader-platform",
-  "version": "0.10.0",
+  "version": "0.11.1",
   "private": true,
   "description": "Trader platform rev2: order engine and master services, shared contracts, PROD/DEV/TEST instances.",
   "type": "module",
@@ -25,7 +25,8 @@
     "profiles": "node --import tsx tools/profiles.ts",
     "desk": "node --import tsx tools/desk.ts",
     "tapes": "node --import tsx tools/tapes.ts",
-    "stats": "node --import tsx tools/stats.ts"
+    "stats": "node --import tsx tools/stats.ts",
+    "drift": "node tools/drift.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",

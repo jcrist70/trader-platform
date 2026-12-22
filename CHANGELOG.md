@@ -2,6 +2,42 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.11.1] — 2026-12-22 — engine drift between the v01 apps
+
+### Delivers
+
+- **`pnpm drift engines`** (ADR-0017): twelve order scenarios run through Trader v01's order engine and the tutor's and agent's fill engines, each unchanged, on one scripted broker; `proofs/drift/engines.md` shows, per scenario, what each engine sent, cancelled and recorded, and where the broker ended. Result on today's v01 code: they agree on 6 and differ on 6. Where they differ, the tutor and agent agree with each other and not with Trader:
+  - a tolerance below one cent, or exactly one cent at prices where cents do not add exactly in binary: the tutor and agent cancel on a one-cent move, Trader does not;
+  - a price that moved between the click and the submit: Trader keeps the tolerance on the click and refuses an order already past it; the tutor and agent take the price at submit as the new reference;
+  - an exit when the broker holds less than the ledger, and two exit clicks at once: Trader sends what the broker holds and refuses the second click; the tutor and agent sell the ledger quantity, and the broker ends short.
+  - Fill times: the agent records the replayed session time; the tutor's ledger records this machine's clock.
+- The engines are copied unchanged into `drift/v01/` with each file's SHA-256 and the repo commit, checked before every run, so the matrix runs in `pnpm rev` anywhere. The rev's drift step now runs it.
+
+### Observe it
+
+- `pnpm drift engines`, then open `proofs/drift/engines.md`.
+
+## [0.11.0] — 2026-12-22 — code drift between the v01 apps
+
+### Delivers
+
+- **`pnpm drift sources`** (ADR-0017): every module Trader v01, tradeTutor v01 and tradeAgent v01 have in common, including the order engine and bracket engine under their different names, compared line by line with a reference copy. Each row says identical, same code (only formatting or each app's own package names differ) or drifted, with the share of lines in common and the lines changed. Written to `proofs/drift/sources.md` and `.json` with each repo's commit. The repos are only read.
+- `pnpm rev` has a drift step: it runs the matrix where the v01 repos are beside this one and says it skipped it where they are not.
+
+### Observe it
+
+- `pnpm drift sources`, then open `proofs/drift/sources.md`.
+
+## [0.10.1] — 2026-12-22 — a fill cut short leaves nothing behind
+
+### Delivers
+
+- **Restarting the master during a fill is harmless.** A gap's rows are written to `*.fill.jsonl.part` and join the fill file only once the whole gap is fetched, just before its span is recorded. A fill interrupted by a restart (`pnpm dev` restarting on new code) leaves only the part files; the next `pnpm tapes fill` removes them and fetches the gap again, so no event is stored twice (ADR-0015).
+
+### Observe it
+
+- Start `pnpm tapes fill sip 2026-08-03`, restart `pnpm dev` while it runs, run the fill again: `pnpm tapes` shows the same quote count as an uninterrupted fill.
+
 ## [0.10.0] — 2026-12-22 — MDX bundles imported; fills fetch only what is missing
 
 ### Delivers

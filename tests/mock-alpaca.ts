@@ -21,6 +21,8 @@ export interface MockAlpaca {
   connections: () => number;
   /** Historical calls received (trades, quotes, bars with start/end), in order. */
   historyCalls: { kind: string; symbol: string; feed: string; start: string; end: string }[];
+  /** Answer 500 to every history call of this kind after the first `after` of them (null: stop failing). */
+  failHistory: (kind: string | null, after?: number) => void;
   send: (msgs: Record<string, unknown>[]) => void;
   stop: () => Promise<void>;
 }
@@ -37,6 +39,7 @@ export async function startMockAlpaca(opts: { limit?: number; feeds?: string[] }
     req.headers['apca-api-key-id'] === MOCK_KEYS.keyId && req.headers['apca-api-secret-key'] === MOCK_KEYS.secret;
 
   const historyCalls: MockAlpaca['historyCalls'] = [];
+  let fail: { kind: string; after: number } | null = null;
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://x');
     const m = url.pathname.match(/^\/v2\/stocks\/([A-Z.]+)\/(bars|snapshot|trades|quotes)$/);
@@ -53,6 +56,7 @@ export async function startMockAlpaca(opts: { limit?: number; feeds?: string[] }
     // Without SIP on the plan, SIP history is allowed only when it is at least 15 minutes old.
     if (start && end && m[2] !== 'snapshot') {
       historyCalls.push({ kind: m[2]!, symbol: m[1]!, feed, start, end });
+      if (fail && fail.kind === m[2] && historyCalls.filter((c) => c.kind === fail!.kind).length > fail.after) return reply(500, { message: 'internal error' });
       const recent = Date.parse(end) > Date.now() - 15 * 60_000;
       if (!feeds.includes(feed) && !(feed === 'sip' && !recent)) return reply(403, { message: 'subscription does not permit querying recent SIP data' });
       const step = m[2] === 'bars' ? 60_000 : 1000;
@@ -136,6 +140,9 @@ export async function startMockAlpaca(opts: { limit?: number; feeds?: string[] }
     dataUrl: `http://127.0.0.1:${port}`,
     subscribed,
     historyCalls,
+    failHistory: (kind, after = 0) => {
+      fail = kind ? { kind, after } : null;
+    },
     connections: () => authed.size,
     send: (msgs) => {
       for (const ws of authed) if (ws.readyState === 1) ws.send(JSON.stringify(msgs));

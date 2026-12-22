@@ -90,6 +90,12 @@ pnpm stats smoke
 
 A day counts as whole when the recording covers 09:30–16:00 ET with at most two minutes missing in total (a restart of `pnpm dev` costs a few seconds); every gap is listed. For a whole-session day, keep `pnpm dev` running from before 09:30 ET with the symbol on the desk's watch list.
 
+## Drift between the v01 apps
+
+`pnpm drift sources` lists every module Trader v01, tradeTutor v01 and tradeAgent v01 have in common and how far each copy has drifted from the others (ADR-0017), in `proofs/drift/sources.md`. It reads the repos at `../PORTFOLIO/` (or `TP_V01_TRADER`, `TP_V01_TUTOR`, `TP_V01_AGENT`) and never changes them. `pnpm rev` includes it when the repos are there.
+
+`pnpm drift engines` runs the same order scenarios through each app's own engine (vendored unchanged in `drift/v01/`) and writes where they behave differently to `proofs/drift/engines.md`. `pnpm rev` always includes it.
+
 ## Importing MDX bundles
 
 Days already fetched by trading-tools' mdx-embed are imported, not fetched again (ADR-0016):

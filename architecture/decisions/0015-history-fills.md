@@ -23,4 +23,5 @@ Every restart of the master drops the live stream for a few seconds, and a recor
 
 - Restart gaps and late starts are repaired the same day; yesterday's tape can be repaired with `pnpm tapes fill`.
 - Filled spans carry exchange time only; latency-sensitive analysis (click-to-fill against arrival) uses live spans.
+- **A fill cut short leaves nothing behind** (0.10.1): a gap's rows wait in `*.fill.jsonl.part` and join the fill file only when the whole gap is fetched, just before its span is recorded. A restart mid-fill leaves only the part files, removed when the fill runs again, so running it again fetches each event once.
 - Large SIP days (quotes) are stored as JSON lines for now; compaction is part of R0's store work (ADR-0011).
