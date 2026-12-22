@@ -1,0 +1,18 @@
+{
+  "id": "app.tutor",
+  "kind": "app",
+  "title": "tradeTutor (apps/tutor)",
+  "status": "will",
+  "milestone": "R2",
+  "home": "apps/tutor",
+  "summary": "Practice on recorded sessions: replay at 1\u00d7, 2\u00d7, 5\u00d7, 10\u00d7, 30\u00d7 (1\u00d7 for new users) on the session clock, simulated fills on replayed quotes, fire long or short mid-bar, flatten, ledger with quote source, trade rail. Parity measured against tradeTutor-v01's 01-FUNCTIONAL-SPEC.md and 01b-REQUIREMENTS-TRACEABILITY.md. Simulator and session clock are built in R1.",
+  "dependsOn": [
+    "comp.replay",
+    "comp.record"
+  ],
+  "adr": [
+    "0007",
+    "0013"
+  ],
+  "evidence": []
+}

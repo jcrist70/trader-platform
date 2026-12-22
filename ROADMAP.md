@@ -1,0 +1,35 @@
+# Roadmap
+
+The stages of trader-platform, what each delivers, and where each stands. Updated with every rev. The original plan is demo-reel's `docs/plan-of-action-r01.md` §5; this file supersedes its sequence table where they differ.
+
+The three apps, each its own app under `apps/` on the shared packages and services (ADR-0007):
+
+| App | Use | Speeds and accounts |
+|---|---|---|
+| **Trader** | Live trading at the open | Live market only; paper or live account |
+| **tradeTutor** | Practice on recorded sessions with simulated fills | Replay at **1×, 2×, 5×, 10×, 30×** (1× for new users), session clock; no broker orders |
+| **tradeAgent** | Develop and test strategies | Interactive development, then batch, then a broker paper account |
+| **tradeStat** | Explore everything the platform records: the candles, trades, and quotes, and your own decisions and performance (click, send, fill, lots, pairs, P/L, timing), with trendstat's studies through the stats service | Recorded data only; shows what happened and what the statistics say, with sample sizes and confidence intervals; never predicts results or rates the trader |
+
+The quick-dev desk at the master's `/desk` stays permanently for quick spikes (ADR-0012). trendstat runs as the stats service (ADR-0008) that tradeStat, and any other app, calls. Each app is an `app.*` element in [architecture/REGISTRY.md](architecture/REGISTRY.md).
+
+## Stages
+
+| Stage | Delivers | Status (rev 0.8.0) |
+|---|---|---|
+| **A0 Architecture** | ADRs; master and order engine; PROD, DEV, TEST side by side; contracts with OpenAPI and AsyncAPI; keys in the OS credential store (macOS and Windows); element registry; DEV on a recorded session; TLS on loopback | Done except **TLS on loopback**. Recorded-session replay landed in 0.8.0 (ADR-0013). |
+| **R0 Harness** | Golden tapes (recorded sessions every tool is tested against); drift matrices for engines, speeds, and charts; MDX bundles and trendstat's data imported into the store; the stats service started with trendstat's synthetic smoke test (ADR-0008) | Next after TLS. |
+| **R1 Loop v0 (RGTI)** | Data and record subsystems; Trader v01 writes the new record beside its ledger (comparison); rules package; **tradeTutor's simulator: fill engine on replayed quotes and the session clock at 1×–30×**; stats service with its first study; **tradeStat v0** (`apps/stat`): browse the store (days, symbols, coverage), open each trade on its candles, decision and timing measures from the record (click to fill, slippage against the quote, hold time, P/L per lot), and the first trendstat study on RGTI | Needs R0. The replay clock (0.8.0) is the base of the session clock. |
+| **R2 Widen** | **tradeStat** to the tradeStat-v01 specification (plain-English questions planned as StudySpecs, confidence intervals, multiple-comparison correction, surrogate nulls), with trendstat's whole harness explorable and your decisions set against market state; **Trader desk parity** (`apps/desk`, against TRADER-v01); **tradeTutor parity** (`apps/tutor`, against tradeTutor-v01's `01-FUNCTIONAL-SPEC.md` and `01b-REQUIREMENTS-TRACEABILITY.md`: load a session, replay 1×–30×, fire long or short mid-bar, flatten, ledger with quote source, trade rail); order engine with Trader's engine; webhooks; one shared chart; rules enforced from the record; Data Library | Parts arrived early: order engine, paper trading, lots and pairs, reconciliation (0.5–0.7). |
+| **R3 Agent** | **tradeAgent parity** (`apps/agent`): interactive development, batch tests, paper account through the order engine | Needs R2. |
+| **R4 Level 2** | Recipes, snapshots, fences, model access | Last. |
+
+## Decisions
+
+| | Decision | Status |
+|---|---|---|
+| D3 | App shape | **Separate apps under `apps/`** (ADR-0007) |
+| D4 | Statistics home | **trendstat's full capability as a stats service in this monorepo** (ADR-0008) |
+| D5 | Pitch date | Open |
+| D6 | OS-level key separation | At PROD packaging, the same on macOS and Windows |
+| | TEST on a fake broker or on paper | Open |

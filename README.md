@@ -2,6 +2,8 @@
 
 Rev2 of the Trader platform: Trader, tradeTutor, and tradeAgent on one order engine, one master, and one set of contracts.
 
+What each stage delivers and where it stands: [ROADMAP.md](ROADMAP.md).
+
 ## Shape
 
 ```

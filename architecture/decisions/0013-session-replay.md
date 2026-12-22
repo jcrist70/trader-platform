@@ -19,4 +19,4 @@
 
 - `/v1/replay`, `/v1/replay/start`, `/v1/replay/control`; `ReplayStatus` joins the `market` channel (contracts 0.6.0).
 - The replay loads the day into memory. IEX days are small; SIP days with every quote are large, so R0 moves replay onto the compacted store (ADR-0011) before SIP tapes are played.
-- The tutor's session clock (5×–30×) builds on this clock.
+- tradeTutor's session clock (1×, 2×, 5×, 10×, 30×, the same speeds as tradeTutor-v01; 1× for new users) builds on this clock.

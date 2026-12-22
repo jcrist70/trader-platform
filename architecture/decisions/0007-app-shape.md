@@ -7,7 +7,7 @@
 
 The owner: "i do not want to be changing a massive spagetti ball app every time one app needs a tweak --- separate apps under apps/".
 
-**Separate apps,** each in its own folder under `apps/` (desk for Trader, tutor for tradeTutor, agent for tradeAgent, and a Data Library), each built, versioned, and released on its own. They share only what lives in `packages/` (contracts, client, rules, chart, and so on) and the services (master, order engine, stats). A change to one app touches only that app's folder; a change to a shared package is tested against every app in the same commit (ADR-0003).
+**Separate apps,** each in its own folder under `apps/` (desk for Trader, tutor for tradeTutor, agent for tradeAgent, stat for tradeStat, the explorer of everything the platform records), each built, versioned, and released on its own. They share only what lives in `packages/` (contracts, client, rules, chart, and so on) and the services (master, order engine, stats). A change to one app touches only that app's folder; a change to a shared package is tested against every app in the same commit (ADR-0003).
 
 The quick-dev desk served by the master stays as it is (ADR-0012).
 

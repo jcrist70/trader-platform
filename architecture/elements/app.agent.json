@@ -1,0 +1,18 @@
+{
+  "id": "app.agent",
+  "kind": "app",
+  "title": "tradeAgent (apps/agent)",
+  "status": "will",
+  "milestone": "R3",
+  "home": "apps/agent",
+  "summary": "Strategy development: interactive DEV phase, then batch tests, then a broker paper account through the order engine.",
+  "dependsOn": [
+    "svc.order-engine",
+    "comp.replay",
+    "comp.record"
+  ],
+  "adr": [
+    "0007"
+  ],
+  "evidence": []
+}

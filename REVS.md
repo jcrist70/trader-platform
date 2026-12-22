@@ -26,4 +26,4 @@ Re-running `pnpm rev` for the same version replaces that version's folder and ad
 
 ## Milestones
 
-The sequence is in demo-reel's `docs/plan-of-action-r01.md` §5: **A0** architecture, **R0** harness, **R1** loop v0 on RGTI, **R2** widen, **R3** agent, **R4** level 2. Each milestone is a series of revs; each element in the registry names its milestone.
+The stages and where each stands are in [ROADMAP.md](ROADMAP.md) (from demo-reel's `docs/plan-of-action-r01.md` §5): **A0** architecture, **R0** harness, **R1** loop v0 on RGTI, **R2** widen, **R3** agent, **R4** level 2. Each milestone is a series of revs; each element in the registry names its milestone.
