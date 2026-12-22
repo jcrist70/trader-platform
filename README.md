@@ -102,6 +102,14 @@ A day counts as whole when the recording covers 09:30–16:00 ET with at most tw
 
 `pnpm drift charts --day 2026-12-22` (or `--golden <id>`) compares the day tape's own 1-minute bars with the candles each tool builds from the same day (every print, mdx-embed's rules, Trader v01's chart, the tutor's and agent's replay) in `proofs/drift/charts.md`. Trader's chart needs the day's quotes.
 
+## Trader's screens
+
+`pnpm trader` opens **Live Trader** (with the platform's version),  Trader v01's own screens, copied into `apps/trader` and running on the platform (ADR-0021): quotes, tape, chart and buy/sell volume from the master, account, clock, lots and P/L from the order engine. The originals are never changed. Orders go through the order engine's own order path, as the desk's do: Long and Short send a limit at the price on the button (Full only: fill-or-kill), Sell, Cover and Flatten close the lot at market. Trader v01's own order rules (tolerance, smart entry, advantage pricing, stop loss / take profit, …) are not applied yet; each is reviewed before it is adopted. IMM, Smart entry, Stop / Take profit and Arm exit are removed from the screen for now; [apps/trader/REVIEW.md](apps/trader/REVIEW.md) lists every v01 feature under review and its decision. The ledger's Export downloads the ledger (v01's JSON format); Export Fills downloads today's executions as CSV, from the platform's record.
+
+## The record
+
+Every decision, order state and fill the desk makes goes into the record (ADR-0020): the order engine sends each line of its journal to the master, which keeps it per New York day in `~/trader-platform-data/record/<mode>/`. `GET /v1/record?day=2026-12-22` reads a day back. Apps append with a token that can do nothing else, and nothing on the order path waits for the record.
+
 ## Compacting finished days
 
 `pnpm tapes compact` turns every finished day (never today) into Parquet (`trades.parquet`, `quotes.parquet`, `bars.parquet`, ZSTD), about a fiftieth of the JSON lines' size, and deletes the JSON lines only after reading the Parquet back and comparing it row for row (ADR-0019). Data that arrives for that day later goes beside it and is folded in next time. Every reader (replay, golden tapes, trendstat, the drift tools) reads compacted and uncompacted days alike.

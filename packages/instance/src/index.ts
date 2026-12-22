@@ -127,6 +127,12 @@ export function statsRoot(mode: ModeT, root: string, env: NodeJS.ProcessEnv = pr
   return stillLegacy(join(dataHome(env), 'stats', mode), join(platformDataDir(platform(), env), mode, 'stats'));
 }
 
+/** Where the record (R1) is kept, per mode: <data home>/record/<mode>; under TP_HOME, and in TEST, inside the instance root. */
+export function recordRoot(mode: ModeT, root: string, env: NodeJS.ProcessEnv = process.env): string {
+  if (env.TP_HOME || mode === 'test') return join(root, 'record');
+  return join(dataHome(env), 'record', mode);
+}
+
 /** Where these lived before 0.12.0 (the platform data dir), for `pnpm data move`. */
 export function legacyDataPaths(plat: NodeJS.Platform = platform(), env: NodeJS.ProcessEnv = process.env, home: string = homedir()): { store: string; stats: Record<'prod' | 'dev', string> } {
   const base = platformDataDir(plat, env, home);
@@ -337,14 +343,16 @@ function migrateFileStore(root: string, mode: ModeT, to: OsSecretStore): void {
  * holds the market-data keys; each holds its own API token. Enforced in code for every service.
  */
 export const SECRET_SCOPES: Record<ServiceNameT, readonly string[]> = {
-  master: ['token.master', 'data.'],
-  'order-engine': ['token.order-engine', 'broker.'],
+  // token.record: the narrow token apps use to append to the record (R1); it opens nothing else.
+  master: ['token.master', 'token.record', 'data.'],
+  // token.record: the order engine writes the desk's decisions, order states and fills to the record (R1).
+  'order-engine': ['token.order-engine', 'token.record', 'broker.'],
   // The stats service holds no market-data or trading keys: its data comes from the platform store.
   stats: ['token.stats'],
 };
 
 /** Valid item names: `token.<service>`, `broker.<profile id>`, `data.<provider>`. */
-export const SECRET_NAME = /^(token\.(master|order-engine|stats)|broker\.[a-z0-9][a-z0-9-]*|data\.[a-z0-9][a-z0-9-]*)$/;
+export const SECRET_NAME = /^(token\.(master|order-engine|stats|record)|broker\.[a-z0-9][a-z0-9-]*|data\.[a-z0-9][a-z0-9-]*)$/;
 
 export function inScope(service: ServiceNameT, name: string): boolean {
   return SECRET_SCOPES[service].some((p) => (p.endsWith('.') ? name.startsWith(p) : name === p));
@@ -373,7 +381,11 @@ export function scopedStore(store: SecretStore, service: ServiceNameT): SecretSt
 
 /** The token a client must present to a service. One per service per instance; generated on first start. */
 export function ensureServiceToken(store: SecretStore, service: ServiceNameT): string {
-  const name = `token.${service}`;
+  return ensureToken(store, `token.${service}`);
+}
+
+/** A random token under `name`, made the first time it is asked for. */
+export function ensureToken(store: SecretStore, name: string): string {
   const existing = store.get(name);
   if (existing) return existing;
   const token = randomBytes(32).toString('hex');

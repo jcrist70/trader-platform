@@ -7,7 +7,7 @@
 import { z } from 'zod/v4';
 
 /** Version of the contract set. Bumped when any schema changes shape. */
-export const CONTRACTS_VERSION = '0.8.1';
+export const CONTRACTS_VERSION = '0.10.0';
 
 // ---------------------------------------------------------------- identity
 
@@ -326,6 +326,7 @@ export const Account = z
     account: AccountKind,
     status: z.string(),
     equity: z.number(),
+    lastEquity: z.number().optional().describe('Equity at the end of the previous trading day (0.15.0).'),
     cash: z.number(),
     buyingPower: z.number(),
     daytradeCount: z.number().optional(),
@@ -333,6 +334,11 @@ export const Account = z
   })
   .meta({ id: 'Account' });
 export type Account = z.infer<typeof Account>;
+
+export const MarketClock = z
+  .object({ isOpen: z.boolean(), nextOpen: z.string().nullable(), nextClose: z.string().nullable(), timestamp: z.string() })
+  .meta({ id: 'MarketClock', description: 'The broker’s market clock: whether the regular session is open now, and the next open and close (0.15.0).' });
+export type MarketClock = z.infer<typeof MarketClock>;
 
 // ---------------------------------------------------------------- lots and pairs (0.7.0)
 
@@ -420,16 +426,19 @@ export const DayPnl = z
   .meta({ id: 'DayPnl' });
 export type DayPnl = z.infer<typeof DayPnl>;
 
+/** Which account (broker profile) an orders event is about (0.15.4); absent only before a profile is connected. */
+const ACCOUNT = { profileId: z.string().optional() };
+
 export const OrdersEvent = z
   .discriminatedUnion('type', [
-    z.object({ type: z.literal('order'), event: z.string().describe('Broker event: new, fill, partial_fill, canceled, rejected, …'), order: Order, ts: z.string() }),
-    z.object({ type: z.literal('fill'), orderId: z.string(), symbol: z.string(), side: OrderSide, qty: z.number(), price: z.number(), ts: z.string(), positionQty: z.number().optional() }),
-    z.object({ type: z.literal('positions'), positions: z.array(Position) }),
-    z.object({ type: z.literal('account'), account: Account }),
-    z.object({ type: z.literal('pnl'), pnl: DayPnl }),
-    z.object({ type: z.literal('lots'), view: LotsView }),
-    z.object({ type: z.literal('notice'), level: z.enum(['info', 'warn', 'error']), text: z.string(), ts: z.string() }),
-    z.object({ type: z.literal('broker'), state: z.enum(['idle', 'connecting', 'live', 'error']), message: z.string().optional(), profileId: z.string().optional() }),
+    z.object({ ...ACCOUNT, type: z.literal('order'), event: z.string().describe('Broker event: new, fill, partial_fill, canceled, rejected, …'), order: Order, ts: z.string() }),
+    z.object({ ...ACCOUNT, type: z.literal('fill'), orderId: z.string(), symbol: z.string(), side: OrderSide, qty: z.number(), price: z.number(), ts: z.string(), positionQty: z.number().optional() }),
+    z.object({ ...ACCOUNT, type: z.literal('positions'), positions: z.array(Position) }),
+    z.object({ ...ACCOUNT, type: z.literal('account'), account: Account }),
+    z.object({ ...ACCOUNT, type: z.literal('pnl'), pnl: DayPnl }),
+    z.object({ ...ACCOUNT, type: z.literal('lots'), view: LotsView }),
+    z.object({ ...ACCOUNT, type: z.literal('notice'), level: z.enum(['info', 'warn', 'error']), text: z.string(), ts: z.string() }),
+    z.object({ ...ACCOUNT, type: z.literal('broker'), state: z.enum(['idle', 'connecting', 'live', 'error']), message: z.string().optional() }),
   ])
   .meta({ id: 'OrdersEvent', description: "Payload of the order engine's `orders` channel." });
 export type OrdersEvent = z.infer<typeof OrdersEvent>;
@@ -560,7 +569,37 @@ export const StatsBars = z
   .meta({ id: 'StatsBars', description: 'trendstat bar files per feed (iex, sip, golden:<id>) and symbol: the days built, how many bars, whether the recording covered the whole session, and how much of it was not recorded.' });
 export type StatsBars = z.infer<typeof StatsBars>;
 
+// ---------------------------------------------------------------- the record (R1, ADR-0020)
+
+export const RecordApp = z.enum(['trader-v01', 'desk', 'tutor', 'agent']).meta({ id: 'RecordApp', description: 'The app that wrote a record event.' });
+export const RecordKind = z
+  .enum(['decision', 'order-state', 'journal', 'note'])
+  .meta({ id: 'RecordKind', description: 'decision: what the trader asked for (a click, with its request); order-state: what became of an order; journal: one execution as the app recorded it; note: free text.' });
+export const RecordEvent = z
+  .object({
+    id: z.string().min(8).max(80).describe('Unique per event, chosen by the app; sending the same id again is ignored.'),
+    app: RecordApp,
+    appVersion: z.string().max(40),
+    account: z.string().max(40).describe('Which of the app’s accounts or profiles (never a key).'),
+    kind: RecordKind,
+    ts: z.string().describe('When the app saw it (RFC 3339, UTC).'),
+    symbol: z.string().max(12).optional(),
+    payload: z.record(z.string(), z.unknown()).describe('The app’s own record of it, as the app holds it (no credentials).'),
+  })
+  .meta({ id: 'RecordEvent', description: 'One event in the record: a decision, an order’s state, or an execution, as the app that made it saw it.' });
+export const RecordAppend = z.object({ events: z.array(RecordEvent).min(1).max(500) }).meta({ id: 'RecordAppend' });
+export const RecordAppendResult = z.object({ accepted: z.number().int(), duplicates: z.number().int() }).meta({ id: 'RecordAppendResult' });
+export const RecordStreamEvent = z.object({ type: z.literal('record'), event: RecordEvent.extend({ rx: z.string() }) }).meta({ id: 'RecordStreamEvent', description: 'An event just added to the record.' });
+export type RecordEvent = z.infer<typeof RecordEvent>;
+
 export const SCHEMAS = {
+  MarketClock,
+  RecordApp,
+  RecordKind,
+  RecordEvent,
+  RecordAppend,
+  RecordAppendResult,
+  RecordStreamEvent,
   Mode,
   ServiceName,
   Source,

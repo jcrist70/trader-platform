@@ -28,7 +28,8 @@ import {
   type Position,
   type ReconcileState,
 } from '@tp/contracts';
-import { replaceFile } from '@tp/instance';
+import { readServiceRecord, replaceFile } from '@tp/instance';
+import { RecordWriter, type RecordKind } from '@tp/client/record';
 import { HttpError, queryOf, readJson, type Route, type ServiceContext } from '@tp/service-kit';
 import { AlpacaTrading, BrokerError, type BrokerKeys, type FillActivity, normOrder, type TradeUpdate, TradeUpdatesStream, tradingStreamUrl } from './broker/alpaca.ts';
 import { type BookState, type Change, LotBook } from './lots.ts';
@@ -69,6 +70,24 @@ interface Active {
   stream: TradeUpdatesStream;
 }
 
+/** Which part of the record each journal line belongs to (ADR-0020). */
+const RECORD_KIND: Record<string, RecordKind> = {
+  request: 'decision',
+  flatten_request: 'decision',
+  flatten_all_request: 'decision',
+  cancel_request: 'decision',
+  sent: 'order-state',
+  accepted: 'order-state',
+  refused: 'order-state',
+  broker_error: 'order-state',
+  update: 'order-state',
+  flatten_all_sent: 'order-state',
+  lot_opened: 'journal',
+  lot_filled: 'journal',
+  pair_closed: 'journal',
+  unmatched_exit: 'journal',
+};
+
 export class Trading {
   private active: Active | undefined;
   private state: { state: 'idle' | 'connecting' | 'live' | 'error'; message?: string } = { state: 'idle' };
@@ -82,19 +101,44 @@ export class Trading {
   private readonly stateFile: string;
   private reconcile: ReconcileState = { state: 'in-sync', checkedAt: new Date().toISOString(), symbols: [] };
   private bootstrapped: boolean;
+  /** The record (R1, ADR-0020): every journal line also goes to the master's record, in the background. */
+  private readonly record: RecordWriter;
+
+  /**
+   * Accounts (0.15.4): one Trading per broker profile. The first takes the first usable profile and keeps the
+   * files it always had (state/lots.json, record/); each further account is pinned to its profile, with its
+   * own lots (state/lots.<id>.json) and record spool (record/<id>/). See Accounts below.
+   */
+  private readonly pin: string | undefined;
 
   constructor(
     private readonly ctx: ServiceContext,
     private readonly env: NodeJS.ProcessEnv = process.env,
+    opts: { profileId?: string } = {},
   ) {
-    this.stateFile = join(ctx.root, 'state', 'lots.json');
+    this.pin = opts.profileId;
+    this.stateFile = join(ctx.root, 'state', this.pin ? `lots.${this.pin}.json` : 'lots.json');
     const saved = this.loadState();
     this.book = new LotBook(saved);
     this.bootstrapped = saved !== undefined;
     this.book.rollDay(etDate(), dayOf);
+    this.record = new RecordWriter({
+      app: 'desk',
+      appVersion: ctx.version,
+      account: () => this.active?.profile.id ?? 'none',
+      spoolDir: this.pin ? join(ctx.root, 'record', this.pin) : join(ctx.root, 'record'),
+      locate: () => {
+        const master = readServiceRecord(ctx.root, 'master');
+        const token = ctx.store.get('token.record');
+        return master && token ? { base: `http://127.0.0.1:${master.port}`, token } : null;
+      },
+      log: (event, fields) => ctx.log(event, fields),
+      flushMs: Number(env.TP_RECORD_FLUSH_MS ?? 1000),
+    });
   }
 
   start(): () => void {
+    this.record.start();
     this.pick();
     // Profiles and keys can change while the engine runs; look again while nothing is usable.
     this.pickTimer = setInterval(() => {
@@ -103,6 +147,7 @@ export class Trading {
     this.scheduleReconcile(500);
     return () => {
       this.stopped = true;
+      this.record.stop();
       clearInterval(this.pickTimer);
       clearTimeout(this.refreshTimer);
       clearTimeout(this.reconcileTimer);
@@ -169,6 +214,16 @@ export class Trading {
     }
   }
 
+  /** The profile this account trades, once connected. */
+  get activeId(): string | undefined {
+    return this.active?.profile.id;
+  }
+
+  /** Ids of the profiles this mode accepts and has keys for, in profiles.json order. */
+  usableIds(): string[] {
+    return this.usable().map((u) => u.profile.id);
+  }
+
   private usable(): { profile: BrokerProfile; keys: BrokerKeys }[] {
     const profiles = loadProfiles(this.ctx.root);
     const status = guardProfiles(this.ctx.mode, profiles, (ref) => this.ctx.store.get(ref) !== undefined);
@@ -179,7 +234,11 @@ export class Trading {
   }
 
   private pick(): void {
-    const first = this.usable()[0];
+    const first = this.usable().find((u) => !this.pin || u.profile.id === this.pin);
+    if (!first && this.pin) {
+      this.setState('idle', `Profile ${this.pin} is not usable in ${this.ctx.mode.toUpperCase()} (pnpm profiles list).`);
+      return;
+    }
     if (!first) {
       this.setState('idle', `No usable broker profile in ${this.ctx.mode.toUpperCase()}. Run: pnpm profiles add paper-1 --account paper, with keys from pnpm secrets import <.env> --broker paper-1`);
       return;
@@ -208,8 +267,10 @@ export class Trading {
     this.publish({ type: 'broker', state, ...(message ? { message } : {}), ...(this.active ? { profileId: this.active.profile.id } : {}) });
   }
 
+  /** Every event on the orders channel says which account it is about (0.15.4). */
   private publish(e: OrdersEvent): void {
-    this.ctx.publish('orders', e);
+    const id = this.active?.profile.id ?? this.pin;
+    this.ctx.publish('orders', id && !('profileId' in e && e.profileId) ? { ...e, profileId: id } : e);
   }
 
   private notice(level: 'info' | 'warn' | 'error', text: string): void {
@@ -227,7 +288,9 @@ export class Trading {
   private journal(kind: string, fields: Record<string, unknown>): void {
     const dir = join(this.ctx.root, 'journal');
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-    appendFileSync(join(dir, `${etDate()}.jsonl`), JSON.stringify({ ts: new Date().toISOString(), kind, ...fields }) + '\n');
+    appendFileSync(join(dir, `${etDate()}.jsonl`), JSON.stringify({ ts: new Date().toISOString(), kind, account: this.active?.profile.id, ...fields }) + '\n');
+    const request = fields.request as { symbol?: string } | undefined;
+    this.record.send(RECORD_KIND[kind] ?? 'note', (fields.symbol as string | undefined) ?? request?.symbol, { kind, ...fields });
   }
 
   private journalChange(cause: string, ch: Change, extra: Record<string, unknown> = {}): void {
@@ -715,6 +778,8 @@ export class Trading {
         },
       },
       { method: 'GET', path: '/v1/lots', auth: true, handler: () => ({ status: 200, body: this.lotsView() }) },
+      // The broker's market clock, for the screens' session state (0.15.0).
+      { method: 'GET', path: '/v1/clock', auth: true, handler: async () => ({ status: 200, body: await wrap(() => broker().getClock()) }) },
       {
         method: 'POST',
         path: '/v1/lots/reconcile',
@@ -841,3 +906,85 @@ export class Trading {
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const newClientOrderId = () => `tp-${Date.now().toString(36)}-${randomBytes(3).toString('hex')}`;
+
+/**
+ * The order engine's accounts (0.15.4, owner: "one Trader window with a switch between them"). Each usable
+ * broker profile gets its own Trading: its own broker connection, trade-updates stream, lots, P/L, reconcile
+ * and record. A request picks the account with `?profile=<id>`; without it, the first account answers, as
+ * before, so the desk and older clients are unchanged. Every event on the orders channel carries profileId.
+ * A profile added while the engine runs is picked up within TP_PROFILE_POLL_MS.
+ */
+export class Accounts {
+  private readonly first: Trading;
+  private readonly more = new Map<string, Trading>();
+  private readonly routeCache = new Map<Trading, Route[]>();
+  private readonly stops: (() => void)[] = [];
+  private timer: NodeJS.Timeout | undefined;
+  private started = false;
+
+  constructor(
+    private readonly ctx: ServiceContext,
+    private readonly env: NodeJS.ProcessEnv = process.env,
+  ) {
+    this.first = new Trading(ctx, env);
+  }
+
+  /** Accounts that are connected or connecting, first account first. */
+  list(): Trading[] {
+    return [this.first, ...this.more.values()];
+  }
+
+  private ensure(): void {
+    const firstId = this.first.activeId;
+    if (!firstId) return;
+    for (const id of this.first.usableIds()) {
+      if (id === firstId || this.more.has(id)) continue;
+      const t = new Trading(this.ctx, this.env, { profileId: id });
+      this.more.set(id, t);
+      if (this.started) this.stops.push(t.start());
+    }
+  }
+
+  private routesOf(t: Trading): Route[] {
+    let r = this.routeCache.get(t);
+    if (!r) this.routeCache.set(t, (r = t.routes()));
+    return r;
+  }
+
+  private choose(req: Parameters<Route['handler']>[0]): Trading {
+    const id = queryOf(req).get('profile');
+    if (!id) return this.first;
+    const find = () => this.list().find((t) => t.activeId === id) ?? this.more.get(id);
+    let t = find();
+    if (!t) {
+      this.ensure();
+      t = find();
+    }
+    if (!t) throw new HttpError(404, `no usable account ${id} in ${this.ctx.mode.toUpperCase()} (pnpm profiles list)`);
+    return t;
+  }
+
+  routes(): Route[] {
+    return this.routesOf(this.first).map((r, i) => ({ ...r, handler: (req, ctx) => this.routesOf(this.choose(req))[i]!.handler(req, ctx) }));
+  }
+
+  start(): () => void {
+    this.started = true;
+    this.stops.push(this.first.start());
+    for (const t of this.more.values()) this.stops.push(t.start());
+    this.ensure();
+    this.timer = setInterval(() => this.ensure(), Number(this.env.TP_PROFILE_POLL_MS ?? 10_000));
+    // The first account connects in the background; look for the others as soon as it has.
+    const early = setInterval(() => {
+      if (this.first.activeId) {
+        clearInterval(early);
+        this.ensure();
+      }
+    }, 100);
+    return () => {
+      clearInterval(this.timer);
+      clearInterval(early);
+      for (const stop of this.stops) stop();
+    };
+  }
+}

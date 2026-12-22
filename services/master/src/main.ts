@@ -6,7 +6,9 @@
  */
 import { Health, ServicesView, type ServiceName, type ServicesView as ServicesViewT } from '@tp/contracts';
 import { readFileSync } from 'node:fs';
-import { readServiceRecord } from '@tp/instance';
+import { ensureToken, readServiceRecord, recordRoot } from '@tp/instance';
+import { RecordStore, recordRoutes } from './record/record.ts';
+import { buildTrader, traderHtml } from '../../../apps/trader/build.ts';
 import { MarketHub } from './market/hub.ts';
 import { PLATFORM_VERSION, runAsMain, type ServiceContext } from '@tp/service-kit';
 
@@ -57,14 +59,22 @@ const deskHtml = readFileSync(new URL('./desk/desk.html', import.meta.url), 'utf
 await runAsMain({
   service: 'master',
   version: VERSION,
-  channels: ['market'],
+  channels: ['market', 'record'],
   routes: (ctx) => {
     hub = new MarketHub(ctx);
+    // The record (R1): the narrow token apps append with, kept in the OS credential store like every token.
+    ensureToken(ctx.store, 'token.record');
+    const record = new RecordStore(recordRoot(ctx.mode, ctx.root));
     return [
+      ...recordRoutes(ctx, record),
       { method: 'GET', path: '/v1/services', auth: true, handler: async () => ({ status: 200, body: await servicesView(ctx) }) },
       { method: 'GET', path: '/', auth: false, handler: async () => ({ status: 200, body: statusPage(ctx, await servicesView(ctx)), contentType: 'text/html; charset=utf-8' }) },
       // The desk page carries no data; it reads the token from its URL fragment (pnpm desk) and calls /v1 like any client.
       { method: 'GET', path: '/desk', auth: false, handler: () => ({ status: 200, body: deskHtml, contentType: 'text/html; charset=utf-8' }) },
+      // Trader's screens on the platform (0.15.0, ADR-0021): like the desk, the page carries no data and signs in from its URL fragment (pnpm trader).
+      { method: 'GET', path: '/trader', auth: false, handler: () => ({ status: 200, body: traderHtml(), contentType: 'text/html; charset=utf-8' }) },
+      { method: 'GET', path: '/trader/app.js', auth: false, handler: async () => ({ status: 200, body: (await buildTrader()).js, contentType: 'text/javascript; charset=utf-8' }) },
+      { method: 'GET', path: '/trader/app.css', auth: false, handler: async () => ({ status: 200, body: (await buildTrader()).css, contentType: 'text/css; charset=utf-8' }) },
       ...hub.routes(),
       {
         method: 'GET',

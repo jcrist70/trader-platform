@@ -2,6 +2,88 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.15.4] — 2026-12-22 — Live Trader, two accounts with a switch
+
+### Delivers
+
+- **Named "Live Trader <version>"** in the header and the page title (owner).
+- **Two accounts in one Trader window** (owner: "one Trader window with a switch between them … readd the switch down in this panel"). The order engine now holds one account per usable broker profile, each with its own broker connection, lots, P/L, reconcile and record (ADR-0022). Requests name their account with `?profile=<id>`; without it, the first account answers, so the desk is unchanged. Every orders-channel event carries `profileId` (contracts 0.10.0), and the execution journal says which account each line is about.
+- **The switch is in the Account card:** one button per account; the controls, ledger, totals and order panel follow the selected account; account 2 has v01's purple header. Locked while an order is in flight.
+- **Setting up the second account:** `pnpm secrets import <v01 .env> --broker paper-2 --account 2`, then `pnpm profiles add paper-2 --account paper`; the running order engine picks it up within 10 seconds.
+- Fixed: Trader's account list read the order engine's status wrongly and always fell back to one account named "none".
+
+### Observe it
+
+- With paper-2 added: the Account card shows paper-1 and paper-2; choosing paper-2 turns the header purple and shows paper-2's balances and lots; an order goes to paper-2.
+
+## [0.15.3] — 2026-12-22 — Qty 1000, a slim ledger, and exports
+
+### Delivers
+
+- **Qty defaults to 1000** on Trader's screen.
+- **Ledger compressed:** one slim toolbar line with the open and closed counts, the day's closed P/L, and two small buttons; tight rows; the ledger can be dragged down to 64 px. Add Row, Sync Alpaca, Import, Clear and per-row Edit / × are removed (REVIEW.md item 11); Sell and Cover stay on each open row.
+- **Export:** the ledger (open lots and today's closed pairs) as JSON, in Trader v01's export format (`apps/trader/src/shared/ledgerExport.ts`, copied unchanged from v01).
+- **Export Fills:** today's executions as CSV in v01's columns (`fillJournalCsv.ts`, copied unchanged), built from the platform's record: one line per fill, partial pieces included; the click price and click-vs-fill edge in cents on entries (the price on the button); the P/L of the pairs an exit closed on its last fill. Only orders the platform sent are listed.
+- **`pnpm secrets import <.env> --broker paper-2 --account 2`** reads a second account's keys (`ALPACA_KEY_2`, `ALPACA_SECRET_2`, as in Trader v01's .env) into the credential store. Never prints them.
+
+### Observe it
+
+- `pnpm trader`: Qty shows 1000; the ledger is one line plus rows; Export and Export Fills download files.
+
+## [0.15.2] — 2026-12-22 — Trader's controls cut to what works
+
+### Delivers
+
+- **Removed from Trader's controls** (owner, after trading on 0.15.1: "working much better than the original trader"): the IMM buttons, Smart entry (A/B) with 1¢ advantage, Stop / Take profit, and Arm exit with ⌥/Shift-click exit stamping on the chart. The panel is now Qty, Tol, Partial fill, Long and Short.
+- **`apps/trader/REVIEW.md`:** every v01 feature not on the platform, 11 in all (the four above, plus Tol, the tolerance watch, quote-age pricing, the exit clamp to what the broker holds, the double-exit block, and the ledger's edit and export buttons). Each entry has what v01 did and where in its code, what the platform does now, and what is to be decided. Each is decided one at a time (re-add with a better design, leave out, or later).
+- ADR-0021 records the decision; `apps/trader/SOURCE.json` lists the copied files changed on the platform.
+
+### Observe it
+
+- `pnpm trader`: the controls show Qty, Tol, Partial fill, Long and Short only; ⌥/Shift-click on the chart no longer enters EXIT-line mode.
+
+## [0.15.1] — 2026-12-22 — Trader's buttons trade, through the platform's order path
+
+### Delivers
+
+- **Long, Short, Sell, Cover, Flatten and cancel work from Trader's screens**, through the order engine's own order path (the desk's), its risk gate and its lots. Owner: get it working with the simpler platform version first, then scrutinize each of Trader v01's rules before adopting it (ADR-0021).
+  - Long / Short: a limit order at the price on the button (the ask for Long, the bid for Short, at the click). Partial fill Allow: a day order; Full only: fill-or-kill.
+  - Sell / Cover / Flatten: the order engine closes the lot, whole, at market.
+  - The order's progress shows in Trader's own order panel: live, filled (with the fill price), canceled, expired or rejected by the broker; a partial fill is latched until dismissed.
+- **Not applied yet** (each to be reviewed before adoption): Tol, smart entry, advantage pricing, touch re-pricing, the exit clamp to what the broker holds, the double-exit block. Stop loss / take profit are refused with nothing sent.
+- **Named TRADER PLATFORM** in the header and the page title, so it is never mistaken for Trader v01. Changes to copied files are listed in `apps/trader/SOURCE.json`.
+
+### Observe it
+
+- `pnpm trader`, at market hours: Long sends a limit at the button's price; the order panel shows it live, then filled; the ledger shows the open lot; Sell closes it into a pair.
+
+## [0.15.0] — 2026-12-22 — Trader's screens on the platform
+
+### Delivers
+
+- **`pnpm trader`** opens Trader v01's own screens at the master's `/trader` (ADR-0021): its controls, chart (session assist, bar clock, indicators, drawings), ledger panel and status dock, copied unchanged into `apps/trader` from `~/Downloads/CURSOR-2026/TRADER-v01` (commit 8dd3987; every file's SHA-256 in `apps/trader/SOURCE.json`). The original is only read.
+- **Rewired, no Electron:** Trader's `window.api` runs on the platform. Quotes and tape come from the master's market stream, bars from the master, and the buy/sell volume split (tick rule, Lee–Ready, aggressor) is computed in the master from the day's recorded trades and quotes with Trader's own code (`GET /v1/market/dualvol`), so nothing is fetched twice. The account (with yesterday's equity for the day's change), the market clock (`GET /v1/clock`), lots, pairs and P/L come from the order engine; the ledger panel shows open lots and today's closed pairs.
+- **Orders are not open from these screens yet:** the buttons answer that plainly and send nothing, until Trader's order rules are in the order engine (next revs). Ledger editing, import and Sync Alpaca say they have no platform counterpart yet; indicator sets export and import as files.
+- Built with esbuild on first request, again when a source changes. New libraries: react, react-dom, zustand, lightweight-charts (the versions Trader uses). Contracts 0.9.1: `MarketClock`, `Account.lastEquity`.
+
+### Observe it
+
+- `pnpm trader`: Trader's screen opens on RGTI with live quotes from the master and the account from the order engine.
+
+## [0.14.0] — 2026-12-22 — the record (R1)
+
+### Delivers
+
+- **The record** (ADR-0020): the master keeps every decision, order state and fill, per New York day, in `~/trader-platform-data/record/<mode>/<day>/events.jsonl`. `POST /v1/record` appends (an event id already held is ignored, a payload field named like a credential is refused); `GET /v1/record?day=` reads a day back, filtered by app, kind, symbol or account; the `record` stream carries events as they arrive. Contracts 0.9.0: `RecordEvent`, `RecordAppend`, `RecordAppendResult`, `RecordStreamEvent`.
+- **A token that opens nothing else**: apps append with `token.record` (OS credential store, made by the master); it is refused on every other route.
+- **The desk writes it**: the order engine sends each line of its journal (requests, sends, acknowledgements, refusals, broker updates, lots and pairs) as the desk's, through a local spool, in the background. If the master is down, the lines wait in the spool and arrive when it is back; no order waits.
+- `RecordWriter` (`@tp/client/record`) is the writer the tutor and the agent will use.
+- Trader v01 is not modified.
+
+### Observe it
+
+- Place an order from the desk, then open `~/trader-platform-data/record/dev/<today>/events.jsonl`, or `GET /v1/record?day=<today>`.
+
 ## [0.13.1] — 2026-12-22 — trendstat reads compacted days
 
 ### Delivers

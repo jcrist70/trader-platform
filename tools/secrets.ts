@@ -3,7 +3,7 @@
  * Never prints a credential value.
  *
  *   pnpm secrets list   [--mode dev|prod]
- *   pnpm secrets import <path to .env> [--mode dev|prod] [--broker <profile id>] [--data alpaca]
+ *   pnpm secrets import <path to .env> [--mode dev|prod] [--broker <profile id>] [--data alpaca] [--account 2]
  *   pnpm secrets set    <broker.<id>|data.<provider>> [--mode dev|prod]
  *   pnpm secrets delete <name> [--mode dev|prod]
  *
@@ -136,16 +136,20 @@ switch (command) {
   }
 
   case 'import': {
-    if (!arg) fail('usage: pnpm secrets import <path to .env> [--mode dev|prod] [--broker <profile id>] [--data alpaca]', 2);
+    if (!arg) fail('usage: pnpm secrets import <path to .env> [--mode dev|prod] [--broker <profile id>] [--data alpaca] [--account 2]', 2);
     if (!existsSync(arg)) fail(`no such file: ${arg}`);
     const broker = flag('broker');
     const data = flag('data');
     if (!broker && !data) fail('say where the keys go: --broker <profile id> (trading, order engine) and/or --data alpaca (market data, master)', 2);
     if (data && data !== 'alpaca') fail('only --data alpaca is supported so far', 2);
     const env = readEnv(arg);
-    const keyId = env.ALPACA_KEY ?? env.APCA_API_KEY_ID;
-    const secret = env.ALPACA_SECRET ?? env.APCA_API_SECRET_KEY;
-    if (!keyId || !secret) fail(`${arg} has no ALPACA_KEY and ALPACA_SECRET (or APCA_API_KEY_ID and APCA_API_SECRET_KEY) with values`);
+    // --account N reads Trader v01's second (or Nth) account: ALPACA_KEY_N and ALPACA_SECRET_N.
+    const n = flag('account');
+    if (n !== undefined && !/^[2-9]$/.test(n)) fail('--account is the number of a further account in the .env (2 for ALPACA_KEY_2 and ALPACA_SECRET_2)', 2);
+    const sfx = n ? `_${n}` : '';
+    const keyId = n ? env[`ALPACA_KEY${sfx}`] : (env.ALPACA_KEY ?? env.APCA_API_KEY_ID);
+    const secret = n ? env[`ALPACA_SECRET${sfx}`] : (env.ALPACA_SECRET ?? env.APCA_API_SECRET_KEY);
+    if (!keyId || !secret) fail(n ? `${arg} has no ALPACA_KEY${sfx} and ALPACA_SECRET${sfx} with values` : `${arg} has no ALPACA_KEY and ALPACA_SECRET (or APCA_API_KEY_ID and APCA_API_SECRET_KEY) with values`);
     console.log(where);
     if (broker) {
       const name = `broker.${broker}`;
@@ -160,7 +164,7 @@ switch (command) {
       remember(`data.${data}`, true);
       console.log(`  stored  data.${data}  (read only by the master)`);
     }
-    const used = new Set(['ALPACA_KEY', 'ALPACA_SECRET', 'APCA_API_KEY_ID', 'APCA_API_SECRET_KEY']);
+    const used = new Set(n ? [`ALPACA_KEY${sfx}`, `ALPACA_SECRET${sfx}`] : ['ALPACA_KEY', 'ALPACA_SECRET', 'APCA_API_KEY_ID', 'APCA_API_SECRET_KEY']);
     const others = Object.keys(env).filter((k) => !used.has(k) && /(KEY|SECRET|TOKEN|PASSWORD)$/.test(k) && env[k]);
     if (others.length) console.log(`  not imported (no home yet): ${others.join(', ')}`);
     break;

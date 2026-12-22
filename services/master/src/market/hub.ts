@@ -17,6 +17,8 @@ import { etDay, listTapes, Recorder } from './recorder.ts';
 import { goldenDir, listGolden, verifyGolden } from './golden.ts';
 import { History } from './history.ts';
 import { Replay, replayAllowed, replayDays } from './replay.ts';
+import { readTape } from './tape.ts';
+import { dualVolFromAggressor, dualVolFromLeeReady, dualVolFromTrades } from '../../../../apps/trader/src/shared/dualVolume.ts';
 import { ALPACA_DATA_URL, ALPACA_STREAM_URL, AlpacaRestError, AlpacaStream, type DataKeys, type Feed, fetchBars, fetchSnapshot, isNoSip } from './alpaca.ts';
 
 const QUOTE_INTERVAL_MS = 100;
@@ -528,6 +530,31 @@ export class MarketHub {
           let used: Feed = this.feed;
           const bars = await rest((feed) => ((used = feed), fetchBars(ALPACA_DATA_URL(this.env), requireKeys(), symbol, feed, date)));
           return { status: 200, body: MarketBars.parse({ symbol, feed: used, bars }) };
+        },
+      },
+      {
+        // Buy and sell volume per minute (tick rule, Lee–Ready, aggressor), computed with Trader v01's own code
+        // (apps/trader/src/shared/dualVolume.ts) from the day's recorded trades and quotes, so nothing is
+        // fetched again (0.15.0). Bars are the same ones /v1/market/bars gives.
+        method: 'GET',
+        path: '/v1/market/dualvol',
+        auth: true,
+        handler: async (req) => {
+          const symbol = symbolParam(req);
+          const day = this.replay ? this.replay.day : etDay(new Date().toISOString());
+          const feed = this.replay ? this.replay.feed : this.feed;
+          const dir = this.replay?.golden ? join(goldenDir(this.recorder.status().store, this.replay.golden), symbol) : join(this.recorder.status().store, 'tapes', feed, day, symbol);
+          const marketBars = this.replay ? await this.replayBars(symbol) : await rest((f) => fetchBars(ALPACA_DATA_URL(this.env), requireKeys(), symbol, f, undefined));
+          const bars = marketBars.map((b) => ({ time: Math.floor(Date.parse(b.t) / 1000), open: b.o, high: b.h, low: b.l, close: b.c, volume: b.v }));
+          const trades = (await readTape(dir, 'trades')).map((t) => ({ tMs: Date.parse(String(t.ts)), p: Number(t.price), s: Number(t.size) }));
+          const quotes = (await readTape(dir, 'quotes')).map((q) => ({ tMs: Date.parse(String(q.ts)), bid: Number(q.bid), ask: Number(q.ask) }));
+          const tick = dualVolFromTrades(bars, trades);
+          const lr = dualVolFromLeeReady(bars, trades, quotes);
+          const agg = dualVolFromAggressor(bars, trades);
+          return {
+            status: 200,
+            body: { tick, leeReady: lr.bars, aggressor: agg.bars, trades: trades.length, quotes: quotes.length, lrClassified: lr.classified, lrUnclassified: lr.unclassified, aggressorSided: agg.sided, aggressorUnsigned: agg.unsigned, quotesTruncated: false },
+          };
         },
       },
       {

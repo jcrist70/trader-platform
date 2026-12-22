@@ -6,7 +6,7 @@
   "milestone": "A0",
   "rev": "0.5.0",
   "home": "services/order-engine/src/trading.ts",
-  "summary": "Append-only JSONL per New York trading date in <instance>/journal, written only by the order engine: request (with the client's click time), refused (with the reason), sent, accepted (with acknowledgement latency), every broker update and fill, cancel requests, and broker errors. The master's record ingests it in R1. From 0.7.0 also lot_opened, lot_filled, pair_closed, unmatched_exit, reconcile_state, and every notice shown to the user.",
+  "summary": "Append-only JSONL per New York trading date in <instance>/journal, written only by the order engine: request (with the client's click time), refused (with the reason), sent, accepted (with acknowledgement latency), every broker update and fill, cancel requests, and broker errors. From 0.14.0 every line also goes to the master's record (comp.record). From 0.7.0 also lot_opened, lot_filled, pair_closed, unmatched_exit, reconcile_state, and every notice shown to the user.",
   "dependsOn": [
     "svc.order-engine"
   ],

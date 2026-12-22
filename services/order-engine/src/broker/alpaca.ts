@@ -3,7 +3,7 @@
  * Paper and live accounts differ only in their base URLs. Only the order engine loads this (ADR-0001);
  * its keys come from the profile's `broker.<id>` item (ADR-0010).
  */
-import type { Account, AccountKind, Order, Position } from '@tp/contracts';
+import type { Account, AccountKind, MarketClock, Order, Position } from '@tp/contracts';
 
 export interface BrokerKeys {
   keyId: string;
@@ -120,11 +120,18 @@ export class AlpacaTrading {
       account: this.account,
       status: String(a.status ?? ''),
       equity: n(a.equity) ?? 0,
+      ...(a.last_equity != null ? { lastEquity: n(a.last_equity)! } : {}),
       cash: n(a.cash) ?? 0,
       buyingPower: n(a.buying_power) ?? 0,
       ...(a.daytrade_count != null ? { daytradeCount: n(a.daytrade_count)! } : {}),
       ...(a.pattern_day_trader != null ? { patternDayTrader: Boolean(a.pattern_day_trader) } : {}),
     };
+  }
+
+  /** The broker's market clock (GET /v2/clock). */
+  async getClock(): Promise<MarketClock> {
+    const c = await this.call<Json>('GET', '/v2/clock');
+    return { isOpen: Boolean(c.is_open), nextOpen: c.next_open ? String(c.next_open) : null, nextClose: c.next_close ? String(c.next_close) : null, timestamp: String(c.timestamp ?? new Date().toISOString()) };
   }
 
   /**

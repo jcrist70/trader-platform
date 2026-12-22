@@ -70,8 +70,12 @@ export interface Reply {
 export interface Route {
   method: 'GET' | 'POST' | 'PUT' | 'DELETE';
   path: string;
-  /** false only for /health, /, and published specs. Everything else needs the bearer token. */
-  auth: boolean;
+  /**
+   * false only for /health, /, and published specs. Everything else needs the bearer token. `{ or: name }`
+   * also accepts the token stored under that name, for a route an outside app may call with a narrower token
+   * (the record, R1).
+   */
+  auth: boolean | { or: string };
   handler: (req: IncomingMessage, ctx: ServiceContext) => Reply | Promise<Reply>;
 }
 
@@ -257,7 +261,11 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     }
     const route = routes.find((r) => r.method === req.method && r.path === url.pathname);
     if (!route) return json(res, 404, { error: 'not_found', detail: `${req.method} ${url.pathname}` });
-    if (route.auth && !tokenMatches(token, bearer(req))) return json(res, 401, { error: 'unauthorized' });
+    if (route.auth) {
+      const presented = bearer(req);
+      const alt = typeof route.auth === 'object' ? ctx.store.get(route.auth.or) : undefined;
+      if (!tokenMatches(token, presented) && !(alt && tokenMatches(alt, presented))) return json(res, 401, { error: 'unauthorized' });
+    }
     try {
       const reply = await route.handler(req, ctx);
       json(res, reply.status, reply.body, reply.contentType);

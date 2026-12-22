@@ -119,7 +119,10 @@ export async function startMockTrading(): Promise<MockTrading> {
     const body = chunks.length ? (JSON.parse(Buffer.concat(chunks).toString()) as Json) : {};
 
     if (req.method === 'GET' && url.pathname === '/v2/account') {
-      return reply(200, { status: 'ACTIVE', equity: '100000', cash: '100000', buying_power: '400000', daytrade_count: 0, pattern_day_trader: false });
+      return reply(200, { status: 'ACTIVE', equity: '100000', last_equity: '99500', cash: '100000', buying_power: '400000', daytrade_count: 0, pattern_day_trader: false });
+    }
+    if (req.method === 'GET' && url.pathname === '/v2/clock') {
+      return reply(200, { timestamp: new Date().toISOString(), is_open: true, next_open: '2026-12-23T14:30:00Z', next_close: '2026-12-22T21:00:00Z' });
     }
     if (req.method === 'GET' && url.pathname === '/v2/positions') {
       return reply(200, [...positions].map(([symbol, p]) => ({ symbol, qty: String(p.qty), avg_entry_price: String(p.avg), market_value: String(p.qty * 10.5), unrealized_pl: String((10.5 - p.avg) * p.qty), current_price: '10.5', side: p.qty >= 0 ? 'long' : 'short' })));

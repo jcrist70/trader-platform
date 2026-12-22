@@ -1,6 +1,6 @@
 {
   "name": "trader-platform",
-  "version": "0.13.1",
+  "version": "0.15.4",
   "private": true,
   "description": "Trader platform rev2: order engine and master services, shared contracts, PROD/DEV/TEST instances.",
   "type": "module",
@@ -24,6 +24,7 @@
     "secrets": "node --import tsx tools/secrets.ts",
     "profiles": "node --import tsx tools/profiles.ts",
     "desk": "node --import tsx tools/desk.ts",
+    "trader": "node --import tsx tools/desk.ts --app trader",
     "tapes": "node --import tsx tools/tapes.ts",
     "data": "node --import tsx tools/data.ts",
     "stats": "node --import tsx tools/stats.ts",
@@ -40,7 +41,11 @@
     "@tp/instance": "workspace:*",
     "@tp/service-kit": "workspace:*",
     "hyparquet": "^1.35.3",
-    "hyparquet-writer": "^0.18.12"
+    "hyparquet-writer": "^0.18.12",
+    "lightweight-charts": "~5.2.1",
+    "react": "~19.1.10",
+    "react-dom": "~19.1.10",
+    "zustand": "^5.1.1"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

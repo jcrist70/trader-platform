@@ -127,6 +127,15 @@ test('pnpm secrets imports a v01 .env into the right items and never prints a va
   assert.notEqual(run('import', envFile).status, 0, 'refuses without saying where the keys go');
   assert.notEqual(run('set', 'token.master').status, 0, 'service tokens are not set by hand');
   assert.ok(!readFileSync(join(home, 'dev', 'secrets', 'store.json'), 'utf8').includes('llm-secret-999'));
+
+  // v01's second account (0.15.3): --account 2 reads ALPACA_KEY_2 and ALPACA_SECRET_2.
+  assert.notEqual(run('import', envFile, '--broker', 'paper-2', '--account', '2').status, 0, 'no second account in this file: refused');
+  writeFileSync(envFile, ['ALPACA_KEY=PKTESTKEYID123', 'ALPACA_SECRET=s3cr3t-value-xyz', 'ALPACA_KEY_2=PKSECONDKEY456', 'ALPACA_SECRET_2=second-secret-789', ''].join('\n'));
+  const two = run('import', envFile, '--broker', 'paper-2', '--account', '2');
+  assert.equal(two.status, 0, two.stderr);
+  assert.ok(!(two.stdout + two.stderr).includes('second-secret-789') && !(two.stdout + two.stderr).includes('PKSECONDKEY456'));
+  assert.deepEqual(JSON.parse(openSecretStore('dev', join(home, 'dev'), { TP_SECRET_STORE: 'file' }).get('broker.paper-2')!), { keyId: 'PKSECONDKEY456', secret: 'second-secret-789' });
+  assert.notEqual(run('import', envFile, '--broker', 'paper-2', '--account', 'x').status, 0);
 });
 
 const osKeyring = moduleState;

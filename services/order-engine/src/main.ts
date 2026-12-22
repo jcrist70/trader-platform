@@ -8,10 +8,10 @@ import { OrderEngineStatus } from '@tp/contracts';
 import { readServiceRecord } from '@tp/instance';
 import { PLATFORM_VERSION, runAsMain } from '@tp/service-kit';
 import { guardProfiles, loadProfiles } from './profiles.ts';
-import { Trading } from './trading.ts';
+import { Accounts } from './trading.ts';
 
 const VERSION = PLATFORM_VERSION;
-let trading: Trading | undefined;
+let trading: Accounts | undefined;
 
 await runAsMain({
   service: 'order-engine',
@@ -23,7 +23,7 @@ await runAsMain({
     return !!master && (origin === `http://127.0.0.1:${master.port}` || origin === `http://localhost:${master.port}`);
   },
   routes: (ctx) => {
-    trading = new Trading(ctx);
+    trading = new Accounts(ctx);
     return [
       {
         method: 'GET',

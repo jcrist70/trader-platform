@@ -2,6 +2,7 @@
  * `pnpm desk` — open the desk in your browser, signed in (0.4.0).
  *
  *   pnpm desk [--mode dev|prod] [--print]
+ *   pnpm trader [--mode dev|prod] [--print]     Trader v01's screens on the platform (0.15.0)
  *
  * Reads the master's token from the instance's credential store and opens
  * http://127.0.0.1:<port>/desk#t=<token>, plus the order engine's port and token when it runs. The token travels only in the URL fragment, which browsers never
@@ -37,7 +38,8 @@ if (!token) {
 const engine = readServiceRecord(root, 'order-engine');
 const engineToken = engine ? openSecretStore(mode, root, process.env).get('token.order-engine') : undefined;
 const frag = new URLSearchParams({ t: token, ...(engine && engineToken ? { op: String(engine.port), ot: engineToken } : {}) });
-const url = `http://127.0.0.1:${rec.port}/desk#${frag}`;
+const page = argv.includes('--app') ? argv[argv.indexOf('--app') + 1] === 'trader' ? 'trader' : 'desk' : 'desk';
+const url = `http://127.0.0.1:${rec.port}/${page}#${frag}`;
 if (argv.includes('--print')) {
   console.log(url);
   process.exit(0);
@@ -50,4 +52,4 @@ child.on('error', () => {
   process.exit(1);
 });
 child.unref();
-console.log(`Opened the ${mode.toUpperCase()} desk at http://127.0.0.1:${rec.port}/desk${engine ? '' : '  (the order engine is not running, so trading is off)'}`);
+console.log(`Opened the ${mode.toUpperCase()} ${page === 'trader' ? 'Trader screens' : 'desk'} at http://127.0.0.1:${rec.port}/${page}${engine ? '' : '  (the order engine is not running, so the account and ledger are empty)'}`);

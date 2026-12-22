@@ -864,6 +864,9 @@ function connectOrders() {
     if (m.kind === 'reset') { oBoot = m.bootId; oSeq = m.firstSeq - 1; loadTrading(); return; }
     oBoot = m.bootId; oSeq = m.seq;
     const d = m.data;
+    // 0.15.4: the order engine can hold several accounts; the desk trades the first, so it skips the others' events.
+    const mine = S.broker && S.broker.profile && S.broker.profile.id;
+    if (d.profileId && mine && d.profileId !== mine) return;
     if (d.type === 'broker') { S.broker = { ...(S.broker || {}), state: d.state, message: d.message }; if (d.state === 'live') loadTrading(); else renderBroker(); }
     else if (d.type === 'account') { S.broker = { ...(S.broker || {}), account: d.account }; renderBroker(); }
     else if (d.type === 'lots') applyLots(d.view);
