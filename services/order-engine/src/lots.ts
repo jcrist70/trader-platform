@@ -48,6 +48,8 @@ export interface Link {
   /** Up to this filled total the order was brought from its totals (no pieces known); later reports inside it are duplicates. */
   coveredTo?: number;
   clientTs?: string;
+  /** The screen that sent the order (0.16.7), so its fills are recorded under that screen. */
+  screen?: 'desk' | 'trader' | 'tutor';
   done: boolean;
 }
 
@@ -103,6 +105,21 @@ export class LotBook {
 
   snapshot(): BookState {
     return { lots: this.lots, pairs: this.pairs, links: [...this.links.values()], unmatched: this.unmatched };
+  }
+
+  setScreen(clientOrderId: string, screen: 'desk' | 'trader' | 'tutor'): void {
+    const l = this.links.get(clientOrderId);
+    if (l) l.screen = screen;
+  }
+
+  /** Put the book back to an earlier copy (0.16.7: the simulator account's rewind). */
+  restore(state: BookState): void {
+    const s = structuredClone(state);
+    this.lots = s.lots.map((l) => ({ ...l, fills: l.fills ?? [] }));
+    this.pairs = s.pairs.map((p) => ({ ...p, entryFills: p.entryFills ?? [], exitFills: p.exitFills ?? [] }));
+    this.unmatched = s.unmatched ?? [];
+    this.links.clear();
+    for (const l of s.links ?? []) this.links.set(l.clientOrderId, l);
   }
 
   // ------------------------------------------------------------ reading

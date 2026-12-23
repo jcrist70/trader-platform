@@ -115,13 +115,7 @@ export function SessionAssistHud({ assist, visible }: SessionAssistHudProps) {
         </div>
       )}
 
-      <div className="assistHud__row">
-        <span className="assistHud__k">DV</span>
-        <span className="assistHud__v">
-          {fmtDelta(assist.dualVol.open)}
-          {assist.dualVol.bounce ? ` / ${fmtDelta(assist.dualVol.bounce)}` : ""}
-        </span>
-      </div>
+      {/* Platform 0.16.7: the DV (Lee–Ready DualVol) row removed (owner). */}
 
       <div className={`assistHud__inv ${validClass}`}>
         <div className="assistHud__invRule">{assist.invalidationState.toUpperCase()}</div>

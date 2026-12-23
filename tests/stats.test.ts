@@ -146,6 +146,30 @@ test('the stats service builds trendstat’s bars from the platform’s recordin
     const built = await finish(((await call('POST', '/v1/stats/jobs', { kind: 'module', module: 'qflow.build', feed: 'iex', args: ['--symbols', 'RGTI'] })).body as unknown as StatsJob).id);
     assert.equal(built.state, 'done', built.tail.join('\n'));
     assert.ok(built.tail.some((l) => /RGTI/.test(l)), built.tail.join('\n'));
+
+    // tradeStat's Studies (0.17.0). The day as trendstat sees it: its indicators, walks and bounces, as a result.
+    const marks = await finish(((await call('POST', '/v1/stats/jobs', { kind: 'module', module: 'tpstats.marks', feed: 'iex', args: ['--symbol', 'RGTI', '--day', '2026-12-17'] })).body as unknown as StatsJob).id);
+    assert.equal(marks.state, 'done', marks.tail.join('\n'));
+    const md = (marks.result as { days: { day: string; bars: { t: string; ema9: number | null }[]; walks: unknown[]; lines: string[] }[] }).days;
+    assert.deepEqual([md.length, md[0]!.day, md[0]!.bars.length, md[0]!.bars[0]!.t], [1, '2026-12-17', 390, '2026-12-17T14:30:00Z'], 'one day, labelled by the minute’s start like the platform’s candles');
+    assert.ok(md[0]!.lines.includes('ema9') && md[0]!.lines.includes('vwap') && Array.isArray(md[0]!.walks));
+    assert.ok(!marks.tail.some((l) => l.startsWith('RESULT ')), 'the result line is kept out of the output tail');
+    const out = await fetch(`${svc.base}/v1/stats/output?id=${marks.id}`, { headers: { authorization: `Bearer ${token}` } });
+    assert.match(await out.text(), /RGTI 2026-12-17: 390 bars/);
+    // Walk-forward on one made-up day: trendstat cannot test it, and the result never says it passed (even when the run fails).
+    const train = await finish(((await call('POST', '/v1/stats/jobs', { kind: 'module', module: 'qflow.train', feed: 'iex' })).body as unknown as StatsJob).id);
+    assert.equal((train.result as { train: { passed: boolean } }).train.passed, false, train.tail.join('\n'));
+    assert.equal((await call('POST', '/v1/stats/jobs', { kind: 'module', module: 'tpstats.tapes', feed: 'iex' })).status, 403, 'only tpstats.marks runs as a module');
+    // Every module with its options, read from the source; trendstat's documents.
+    const mods = (await call('GET', '/v1/stats/modules')).body as { modules: { module: string; runnable: boolean; options: { names: string[]; default?: unknown }[]; refused?: string }[] };
+    const walks = mods.modules.find((m) => m.module === 'qflow.walks')!;
+    assert.ok(walks.runnable && walks.options.some((o) => o.names.includes('--min-len') && o.default === 5));
+    assert.ok(mods.modules.find((m) => m.module === 'qflow.pull')!.refused);
+    const docs = (await call('GET', '/v1/stats/docs')).body as { docs: { name: string; title: string }[] };
+    assert.ok(docs.docs.some((d) => d.name === 'trendstat-FINDINGS.md'));
+    const reports = (await call('GET', '/v1/stats/reports')).body as { files: unknown[] };
+    assert.ok(Array.isArray(reports.files));
+    assert.equal((await fetch(`${svc.base}/v1/stats/report?path=../jobs`, { headers: { authorization: `Bearer ${token}` } })).status, 400, 'only files inside the reports folder');
   } finally {
     await svc.stop();
   }

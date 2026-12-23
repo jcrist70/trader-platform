@@ -48,7 +48,7 @@ export function platformTutor(w: Wiring): TradeTutorApi & { close(): void } {
   const master = createClient({ baseUrl: w.master.base, token: w.master.token });
   const engine = w.engine ? createClient({ baseUrl: w.engine.base, token: w.engine.token }) : undefined;
   const call = async <T>(base: { base: string; token: string }, method: string, path: string, body?: unknown): Promise<T> => {
-    const r = await fetch(base.base + path, { method, headers: { authorization: `Bearer ${base.token}`, ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    const r = await fetch(base.base + path, { method, headers: { authorization: `Bearer ${base.token}`, 'x-tp-screen': 'tutor', ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
     const out = (await r.json().catch(() => ({}))) as T & { detail?: string; error?: string };
     if (!r.ok) throw new Error(out.detail ?? out.error ?? `HTTP ${r.status}`);
     return out;
@@ -243,6 +243,16 @@ export function platformTutor(w: Wiring): TradeTutorApi & { close(): void } {
     }
     emit(subs.reveal, { bars: revealed, ...(footprints ? { footprints } : {}) });
   };
+  // Select Bar and Reset rewind the practice account too (0.16.7, owner): fills made since this Load whose
+  // replay time is after the new position are undone, and orders still working are canceled.
+  let loadedAt = new Date().toISOString();
+  const rewind = async (toMs: number) => {
+    if (!w.engine) return;
+    const r = await call<{ undone: string[]; canceled: string[]; view: LotsView }>(w.engine, 'POST', sim('/v1/lots/rewind'), { to: new Date(toMs).toISOString(), since: loadedAt });
+    lots = r.view;
+    emit(subs.ledger, rows());
+    if (r.undone.length) notice('info', `Rewound: ${r.undone.length} trade${r.undone.length === 1 ? '' : 's'} after this bar undone${r.canceled.length ? `, ${r.canceled.length} working order${r.canceled.length === 1 ? '' : 's'} canceled` : ''}.`);
+  };
   const ok = async (f: () => Promise<unknown>) => {
     try {
       await f();
@@ -317,6 +327,7 @@ export function platformTutor(w: Wiring): TradeTutorApi & { close(): void } {
       lastQuote = null;
       lastTrade = undefined;
       await start(open * 1000, []);
+      loadedAt = new Date().toISOString();
       return {
         ok: true,
         symbol,
@@ -392,12 +403,18 @@ export function platformTutor(w: Wiring): TradeTutorApi & { close(): void } {
         await call(w.master, 'POST', '/v1/replay/control', { action: 'pause' }).catch(() => undefined);
         return { ok: true };
       },
-      reset: () => ok(() => start(rth.length ? rth[0]!.time * 1000 : null, [])),
+      reset: () =>
+        ok(async () => {
+          const at = rth.length ? rth[0]!.time * 1000 : null;
+          await start(at, []);
+          if (at != null) await rewind(at - 1);
+        }),
       seek: (barIndex: number) =>
         ok(async () => {
           const i = Math.max(0, Math.min(barIndex, rth.length));
           const at = i < rth.length ? rth[i]!.time * 1000 : rth[rth.length - 1]!.time * 1000 + 59_000;
           await start(at, rth.slice(0, i));
+          await rewind(at);
         }),
       revealAll: () =>
         ok(async () => {

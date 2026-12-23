@@ -1,0 +1,24 @@
+{
+  "id": "comp.catalog",
+  "kind": "component",
+  "title": "Store catalog",
+  "status": "is",
+  "milestone": "R1",
+  "rev": "0.17.0",
+  "home": "services/master/src/catalog/catalog.ts",
+  "summary": "One row per feed, day and symbol of the store: records per kind (live and from history), first and last times, session minutes held, gaps by kind (the history planner's own reckoning), golden tapes, size. Built in and incremental (a file is read again only when it changed), kept in the instance's state/catalog.json, behind the CatalogEngine interface; GET /v1/catalog. DuckDB (@duckdb/node-api) slots in behind the same interface once installed (owner: built-in index now, DuckDB later).",
+  "dependsOn": [
+    "comp.tape",
+    "comp.history",
+    "comp.golden"
+  ],
+  "adr": [
+    "0011",
+    "0019",
+    "0024"
+  ],
+  "evidence": [
+    "services/master/src/catalog/catalog.ts",
+    "tests/stat-app.test.ts"
+  ]
+}

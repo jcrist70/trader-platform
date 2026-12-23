@@ -125,6 +125,17 @@ test('Trader’s order buttons go through the order engine’s own path (0.15.1)
     assert.deepEqual(fills.map((f) => [f.kind, f.side, f.filledQty, f.clickPrice, f.fillPrice, f.edgeCents]), [['entry', 'long', 100, 12.42, 12.42, 0], ['exit', 'long', 100, null, 10.5, null]]);
     assert.equal(fills[1]!.pl, Math.round((10.5 - 12.42) * 100 * 100) / 100, 'the exit carries the P/L of the pair it closed');
 
+    // Each line names its screen (0.16.7): Live Trader's orders are `trader`; an order with no x-tp-screen is `desk`.
+    const appsOf = async () => ((await (await fetch(`${master.base}/v1/record?day=${day}`, { headers: { authorization: `Bearer ${mTok}` } })).json()) as { events: { app: string; payload: { kind: string; clientOrderId?: string } }[] }).events;
+    assert.deepEqual([...new Set((await appsOf()).filter((e) => ['request', 'sent', 'update'].includes(e.payload.kind)).map((e) => e.app))], ['trader']);
+    const desk = await fetch(`${engine.base}/v1/orders`, { method: 'POST', headers: { authorization: `Bearer ${eTok}`, 'content-type': 'application/json' }, body: JSON.stringify({ symbol: 'RGTI', side: 'buy', qty: 1, type: 'limit', limitPrice: 12.42 }) });
+    assert.equal(desk.status, 201, await desk.clone().text());
+    const deskOrder = ((await desk.json()) as { order: { id: string; clientOrderId: string } }).order;
+    const deskCid = deskOrder.clientOrderId;
+    await until(async () => ((await appsOf()).some((e) => e.payload.clientOrderId === deskCid && e.payload.kind === 'sent' && e.app === 'desk') ? true : undefined), 'the desk order recorded as desk');
+    assert.equal((await fetch(`${engine.base}/v1/orders/cancel`, { method: 'POST', headers: { authorization: `Bearer ${eTok}`, 'content-type': 'application/json' }, body: JSON.stringify({ id: deskOrder.id }) })).status, 202);
+    await until(async () => ((await appsOf()).some((e) => e.payload.kind === 'update' && (e.payload as { orderId?: string; event?: string }).orderId === deskOrder.id && (e.payload as { event?: string }).event === 'canceled') ? true : undefined), 'desk order canceled');
+
     const before = mock.ordersReceived();
     assert.match((await api.orderBracketLong({ ...req, stopLoss: { enabled: true, mode: 'delta', value: 0.1 }, takeProfit: { enabled: false, mode: 'delta', value: 0 } })).error!, /Stop loss and take profit are not in/);
     assert.equal((await api.orderSell('not-a-lot')).ok, false);

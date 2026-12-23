@@ -1,6 +1,6 @@
 {
   "name": "trader-platform",
-  "version": "0.16.6",
+  "version": "0.17.0",
   "private": true,
   "description": "Trader platform rev2: order engine and master services, shared contracts, PROD/DEV/TEST instances.",
   "type": "module",
@@ -26,6 +26,7 @@
     "desk": "node --import tsx tools/desk.ts",
     "trader": "node --import tsx tools/desk.ts --app trader",
     "tutor": "node --import tsx tools/desk.ts --app tutor",
+    "stat": "node --import tsx tools/desk.ts --app stat",
     "tapes": "node --import tsx tools/tapes.ts",
     "data": "node --import tsx tools/data.ts",
     "stats": "node --import tsx tools/stats.ts",

@@ -2,19 +2,31 @@
   "id": "app.stat",
   "kind": "app",
   "title": "tradeStat (apps/stat)",
-  "status": "will",
+  "status": "is",
   "milestone": "R1",
   "home": "apps/stat",
-  "summary": "Explore what the platform records: the recorded candles, trades, and quotes, and the user's own decisions and performance from the record and journal (click, send, fill, lots, pairs, P/L, timing). trendstat's studies run through the stats service and come back with sample sizes and confidence intervals. v0 in R1 (store browser, trades on their candles, decision and timing measures, first trendstat study on RGTI); the full tradeStat-v01 specification (plain-English questions planned as StudySpecs, multiple-comparison correction, surrogate nulls) and trendstat's whole harness in R2. Shows what happened and what the statistics say, with their uncertainty; never predicts results or rates the trader.",
+  "summary": "tradeStat's screens (the platform's own; tradeStat v01 is a specification) served by the master at /stat and opened with pnpm stat. Data: every stored feed, day and symbol from the catalog (comp.catalog), its coverage of the session and its candles. Trades: the record's closed trades by day, each with click to fill, slippage against the quote at the click (recorded quote for live trades, replayed quote for practice trades), against its limit, hold time, P/L per lot and per share, and best and worst while held, on its candles; rewound practice trades shown, not counted. Studies: trendstat through the stats service: build its bars from the store or a golden tape, see a day as trendstat sees it (its indicators, walks and bounces), its model against the shuffled null and the synthetic proof, every module with its options, every run's output and reports. Findings: trendstat's documents and reports. Shows what happened and what trendstat's own tests say, with sample sizes; never predicts results or rates the trader. The tradeStat-v01 specification (plain-English questions as StudySpecs, confidence intervals, multiple-comparison correction, surrogate nulls) is R2.",
   "dependsOn": [
     "comp.stats",
     "comp.recorder",
     "comp.record",
-    "comp.journal"
+    "comp.catalog"
   ],
   "adr": [
     "0007",
-    "0008"
+    "0008",
+    "0024"
   ],
-  "evidence": []
+  "evidence": [
+    "apps/stat/build.ts",
+    "apps/stat/src/App.tsx",
+    "apps/stat/src/api.ts",
+    "services/master/src/stat/trades.ts",
+    "services/master/src/stat/routes.ts",
+    "python/stats/tpstats/marks.py",
+    "python/stats/tpstats/modules.py",
+    "tests/stat-app.test.ts",
+    "tests/stats.test.ts"
+  ],
+  "rev": "0.17.0"
 }

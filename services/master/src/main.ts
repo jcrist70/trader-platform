@@ -8,6 +8,8 @@ import { Health, ServicesView, type ServiceName, type ServicesView as ServicesVi
 import { readFileSync } from 'node:fs';
 import { ensureToken, readServiceRecord, recordRoot } from '@tp/instance';
 import { RecordStore, recordRoutes } from './record/record.ts';
+import { statRoutes } from './stat/routes.ts';
+import { buildStat, statHtml } from '../../../apps/stat/build.ts';
 import { buildTrader, traderHtml } from '../../../apps/trader/build.ts';
 import { buildTutor, tutorHtml } from '../../../apps/tutor/build.ts';
 import { MarketHub } from './market/hub.ts';
@@ -78,6 +80,7 @@ await runAsMain({
     return [
       { method: 'GET', path: '/v1/sim', auth: true, handler: () => (sim ? { status: 200, body: sim.view() } : { status: 404, body: { error: 'not_found', detail: 'The simulator runs in DEV and TEST only.' } }) },
       ...recordRoutes(ctx, record),
+      ...statRoutes(ctx, record),
       { method: 'GET', path: '/v1/services', auth: true, handler: async () => ({ status: 200, body: await servicesView(ctx) }) },
       // Browsers ask every page's server for an icon; answer instead of logging a 404 on every page load.
       { method: 'GET', path: '/favicon.ico', auth: false, handler: () => ({ status: 204, body: '', contentType: 'image/x-icon' }) },
@@ -92,6 +95,10 @@ await runAsMain({
       { method: 'GET', path: '/tutor', auth: false, handler: () => ({ status: 200, body: tutorHtml(), contentType: 'text/html; charset=utf-8' }) },
       { method: 'GET', path: '/tutor/app.js', auth: false, handler: async () => ({ status: 200, body: (await buildTutor()).js, contentType: 'text/javascript; charset=utf-8' }) },
       { method: 'GET', path: '/tutor/app.css', auth: false, handler: async () => ({ status: 200, body: (await buildTutor()).css, contentType: 'text/css; charset=utf-8' }) },
+      // tradeStat (0.17.0): the stored days, the record's trades on their candles, and trendstat's studies (pnpm stat).
+      { method: 'GET', path: '/stat', auth: false, handler: () => ({ status: 200, body: statHtml(), contentType: 'text/html; charset=utf-8' }) },
+      { method: 'GET', path: '/stat/app.js', auth: false, handler: async () => ({ status: 200, body: (await buildStat()).js, contentType: 'text/javascript; charset=utf-8' }) },
+      { method: 'GET', path: '/stat/app.css', auth: false, handler: async () => ({ status: 200, body: (await buildStat()).css, contentType: 'text/css; charset=utf-8' }) },
       ...hub.routes(),
       {
         method: 'GET',

@@ -129,6 +129,11 @@ export class AlpacaTrading {
   }
 
   /** The broker's market clock (GET /v2/clock). */
+  /** The simulator only (0.16.7): undo its fills after the replay time `to` (see the master's sim.ts). */
+  async simRewind(to: string, since: string): Promise<{ undone: string[]; canceled: string[] }> {
+    return this.call('POST', '/v2/rewind', { to, since });
+  }
+
   async getClock(): Promise<MarketClock> {
     const c = await this.call<Json>('GET', '/v2/clock');
     return { isOpen: Boolean(c.is_open), nextOpen: c.next_open ? String(c.next_open) : null, nextClose: c.next_close ? String(c.next_close) : null, timestamp: String(c.timestamp ?? new Date().toISOString()) };
@@ -241,6 +246,8 @@ export interface TradeUpdate {
   price?: number;
   qty?: number;
   positionQty?: number;
+  /** The simulator only (0.17.0): the replay's clock when it happened, so a practice trade can be placed on its day's candles. */
+  sessionTime?: string;
   timestamp: string;
 }
 
@@ -319,6 +326,7 @@ export class TradeUpdatesStream {
           ...(d.price != null ? { price: Number(d.price) } : {}),
           ...(d.qty != null ? { qty: Number(d.qty) } : {}),
           ...(d.position_qty != null ? { positionQty: Number(d.position_qty) } : {}),
+          ...(typeof d.session_time === 'string' ? { sessionTime: d.session_time } : typeof (d.order as Json | undefined)?.session_time === 'string' ? { sessionTime: String((d.order as Json).session_time) } : {}),
           timestamp: String(d.timestamp ?? new Date().toISOString()),
         });
       }

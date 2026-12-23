@@ -2,6 +2,45 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.17.0] — 2026-12-23 — tradeStat v0: the store, your trades on their candles, trendstat with a UI
+
+### Added
+
+- **tradeStat** (`pnpm stat`, ADR-0024): the platform's own screens at `/stat`, four pages.
+  - **Data:** every stored feed, day and symbol from the new catalog: trades, quotes and bars, how many came from history, how much of the 09:30–16:00 session is held, gaps, first and last times, size, golden tapes. Click a row for the day's candles.
+  - **Trades:** the record's closed trades by day, from every screen, with tiles (P/L, median click to fill, mean slippage, median hold, best and worst while held) and per trade: click to send, broker acknowledgement, click to fill, the quote at the click (recorded for live trades, replayed for practice trades), slippage against it and against the limit, hold time, P/L per lot and per share. Click a trade for its candles with the entry, the exit and the hold shaded. Orders that did not fill are listed too. Rewound practice trades are shown, marked, and not counted.
+  - **Studies:** trendstat through the stats service. Choose the data (a golden tape, or every stored day of a feed) and build trendstat's bars from it; see a day as trendstat sees it: its EMA9/20/50, Bollinger bands and VWAP, with its walks and bounces shaded and listed; build, train and train the shuffled null, with the verdicts in trendstat's own words beside the synthetic proof; every trendstat module (49 runnable) with its description and options as a form; every run with its full output and the reports it wrote.
+  - **Findings:** trendstat's documents (findings, claims, preregistration, review) and every report its runs wrote.
+- **First study on RGTI**, on the frozen Dec 22 tape (`sip-2026-12-22-55fb3522a8cf`): trendstat finds 12 walks (3 up, 9 down) and 10 bounces in the 390 bars. One day: trendstat's own validate calls it "thin for the sample size you need", and walk-forward has no folds; the screens say so.
+- **Store catalog** (`GET /v1/catalog`): built in and incremental, behind an interface DuckDB can take over (owner: "Built-in index now, DuckDB later").
+- **Trade measures** (`GET /v1/stat/trades?day=`), **record days** (`GET /v1/stat/days`).
+- **Stats service:** `GET /v1/stats/modules`, `/v1/stats/docs`, `/v1/stats/reports`, `/v1/stats/report?path=`, `/v1/stats/output?id=`; any run's `RESULT` line becomes its result, `qflow.train` runs carry their verdict, every run lists its reports (failed runs too); `tpstats.marks` runs as a study.
+- **Practice fills carry the replay's clock** in the record (`sessionTime`), so a practice trade is placed on the replayed day's candles.
+
+### Changed
+
+- Contracts 0.12.0: `RecordApp` adds `trader`; `Screen`; `StatsJob.reports`; a study module may be `tpstats.marks`.
+- The ROADMAP's stage column: R0 done, R1 under way with its revs.
+
+### See it
+
+`pnpm stat` (with `pnpm dev` running). Studies → Build trendstat bars on the Dec 22 golden tape → Run under "A day as trendstat sees it".
+
+## [0.16.7] — 2026-12-23 — Tutor: Select Bar rewinds the practice account; record lines name their screen
+
+### Added
+
+- **Select Bar and Reset rewind the practice account** (owner: "select bar is important"). Going back to a bar undoes every practice trade made after it since the Load: the ledger, the positions and the cash are as they were at that bar, and orders still working are canceled. The record keeps every line (it is permanent) and adds a `rewound to …` note naming the undone orders, so studies can leave them out. Clear forgets the rewind points, so a rewind never brings cleared trades back. New: `POST /v1/lots/rewind` on the order engine (simulator account only).
+- **Each record line names its screen:** `desk`, `trader` (Live Trader) or `tutor`. The screens send an `x-tp-screen` header; each order keeps its screen, so its fills, lots and pairs are labelled the same even when they arrive later. Anything without the header is `desk`.
+
+### Changed
+
+- **Tutor:** Fill delay removed; Exit $ / Arm exit and Stop loss / Take profit hidden (shelved, as for Live Trader); the DV (Lee–Ready DualVol) row is gone from session assist. Decisions in `apps/tutor/REVIEW.md` and `apps/trader/REVIEW.md`.
+
+### See it
+
+`pnpm tutor`, Load a day, Play, trade, then Select Bar on a bar before the trade: the row disappears and the notice says how many trades were undone. `GET /v1/record?day=<today>&app=tutor` lists the tutor's lines.
+
 ## [0.16.6] — 2026-12-23 — Tutor: indicators right, ΔVol, recording switch, Clear
 
 ### Fixes

@@ -162,8 +162,13 @@ test('the tutor on the platform: Load, Play at 30×, FIRE Short fills on the sim
     assert.ok(footprints.length > 0 && footprints.every((f) => f.sideMethod === 'tick-rule'));
 
     // Recording off (0.16.6): practice trades no longer reach the record; the switch itself is noted.
-    const recCount = async () => ((await (await fetch(`${master.base}/v1/record?day=${new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())}&account=sim`, { headers: { authorization: `Bearer ${mTok}` } })).json()) as { events: { payload: { kind: string; note?: string } }[] }).events;
+    const recCount = async () => ((await (await fetch(`${master.base}/v1/record?day=${new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())}&account=sim`, { headers: { authorization: `Bearer ${mTok}` } })).json()) as { events: { app: string; payload: { kind: string; note?: string } }[] }).events;
     await until(async () => ((await recCount()).some((e) => e.payload.kind === 'pair_closed') ? true : undefined), 'the first round trip recorded');
+    // Practice fills carry the replay's clock (0.17.0), so tradeStat can put them on their day's candles.
+    const fillLine = (await recCount()).find((e) => e.payload.kind === 'update' && (e.payload as { event?: string }).event === 'fill') as { payload: { sessionTime?: string } } | undefined;
+    assert.match(fillLine?.payload.sessionTime ?? '', new RegExp(`^${DAY}T`), 'the fill is stamped with the replayed day’s time');
+    // Every line names the screen that sent it (0.16.7): here, the tutor.
+    assert.deepEqual([...new Set((await recCount()).filter((e) => ['request', 'sent', 'update', 'pair_closed'].includes(e.payload.kind)).map((e) => e.app))], ['tutor']);
     assert.equal(await tt.recording!.get(), true);
     assert.deepEqual(await tt.recording!.set(false), { ok: true, recording: false });
     await until(async () => ((await recCount()).some((e) => e.payload.note === 'recording off') ? true : undefined), 'the switch noted');
@@ -193,6 +198,19 @@ test('the tutor on the platform: Load, Play at 30×, FIRE Short fills on the sim
     assert.ok((await tt.replay.seek(5)).ok);
     assert.equal(revealed.at(-1), 5);
     await until(() => replay.find((s) => !s.playing && s.index === 5), 'paused at bar 5');
+
+    // Select Bar rewinds the practice account (0.16.7): a trade made after bar 5 is undone when the replay goes
+    // back to bar 5; the record keeps its lines and notes the rewind.
+    assert.ok((await tt.replay.play()).ok);
+    await until(() => replay.find((s) => s.playing && s.index >= 6), 'playing past bar 5', 15_000);
+    assert.ok((await tt.orders.placeShort({ symbol: 'RGTI', qty: 100, tol: 0.01, allowPartialFill: true })).ok);
+    await until(() => rows.find((x) => x.status === 'open'), 'open row after bar 5');
+    const simView = async () => (await (await fetch(`${master.base}/v1/sim`, { headers: { authorization: `Bearer ${mTok}` } })).json()) as { positions: { symbol: string; qty: number }[] };
+    await until(async () => ((await simView()).positions.length === 1 ? true : undefined), 'the sim holds the short');
+    assert.ok((await tt.replay.seek(5)).ok);
+    await until(() => (rows.some((x) => x.status === 'open') ? undefined : true), 'the open row is gone');
+    assert.deepEqual((await simView()).positions, [], 'the sim account is back to flat');
+    await until(async () => ((await recCount()).some((e) => /^rewound to /.test(e.payload.note ?? '')) ? true : undefined), 'the rewind noted in the record');
     assert.equal((await tt.orders.placeBracketLong({ symbol: 'RGTI', qty: 1, tol: 0, allowPartialFill: true, stopLoss: { enabled: true, mode: 'delta', value: 0.1 }, takeProfit: { enabled: false, mode: 'delta', value: 0 } })).ok, false);
   } finally {
     close?.();

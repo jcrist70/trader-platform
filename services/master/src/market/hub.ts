@@ -18,6 +18,7 @@ import { goldenDir, listGolden, verifyGolden } from './golden.ts';
 import { History } from './history.ts';
 import { Replay, replayAllowed, replayDays } from './replay.ts';
 import { readTape } from './tape.ts';
+import { dayBars } from './daybars.ts';
 import { dualVolFromAggressor, dualVolFromLeeReady, dualVolFromTrades } from '../../../../apps/trader/src/shared/dualVolume.ts';
 import { ALPACA_DATA_URL, ALPACA_STREAM_URL, AlpacaRestError, AlpacaStream, type DataKeys, type Feed, fetchBars, fetchSnapshot, isNoSip } from './alpaca.ts';
 
@@ -514,25 +515,9 @@ export class MarketHub {
           const day = q.get('day') ?? '';
           const symbol = (q.get('symbol') ?? '').toUpperCase();
           if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !symbol) throw new HttpError(400, 'day (YYYY-MM-DD) and symbol are required');
-          const store = this.recorder.status().store;
-          const feed = q.get('feed') ?? replayDays(store).find((d) => d.day === day && d.symbols.includes(symbol))?.feed;
-          if (!feed) throw new HttpError(404, `nothing recorded for ${symbol} on ${day}`);
-          const dir = join(store, 'tapes', feed, day, symbol);
-          const byT = new Map<string, { t: string; o: number; h: number; l: number; c: number; v: number }>();
-          for (const b of (await readTape(dir, 'bars')) as unknown as MarketBar[]) byT.set(b.t, { t: b.t, o: b.o, h: b.h, l: b.l, c: b.c, v: b.v });
-          let source = 'recorded bars';
-          if (!byT.size) {
-            source = 'built from recorded trades';
-            for (const t of (await readTape(dir, 'trades')) as unknown as MarketTrade[]) {
-              const ms = Date.parse(t.ts.replace(/(\.\d{3})\d+/, '$1'));
-              const key = new Date(Math.floor(ms / 60_000) * 60_000).toISOString().replace('.000Z', 'Z');
-              const b = byT.get(key);
-              if (!b) byT.set(key, { t: key, o: t.price, h: t.price, l: t.price, c: t.price, v: t.size });
-              else Object.assign(b, { h: Math.max(b.h, t.price), l: Math.min(b.l, t.price), c: t.price, v: b.v + t.size });
-            }
-          }
-          const bars = [...byT.values()].sort((a, b) => Date.parse(a.t) - Date.parse(b.t));
-          return { status: 200, body: { day, symbol, feed, source, bars } };
+          const got = await dayBars(this.recorder.status().store, day, symbol, q.get('feed'));
+          if (!got) throw new HttpError(404, `nothing recorded for ${symbol} on ${day}`);
+          return { status: 200, body: { day, symbol, ...got } };
         },
       },
       {

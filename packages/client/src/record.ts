@@ -66,11 +66,12 @@ export class RecordWriter {
     return this.queue.length;
   }
 
-  send(kind: RecordKind, symbol: string | undefined, payload: Record<string, unknown>, id = `${this.opts.app}-${randomUUID()}`): void {
+  /** `app` names the screen for this one line when it differs from the writer's (0.16.7: the order engine's lines). */
+  send(kind: RecordKind, symbol: string | undefined, payload: Record<string, unknown>, id?: string, app: RecordEvent['app'] = this.opts.app): void {
     try {
       const event: RecordEvent = {
-        id,
-        app: this.opts.app,
+        id: id ?? `${app}-${randomUUID()}`,
+        app,
         appVersion: this.opts.appVersion,
         account: this.opts.account(),
         kind,

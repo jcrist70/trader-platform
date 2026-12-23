@@ -4,6 +4,7 @@
  *   pnpm desk [--mode dev|prod] [--print]
  *   pnpm trader [--mode dev|prod] [--print]     Live Trader: Trader v01's screens on the platform (0.15.0)
  *   pnpm tutor  [--mode dev] [--print]          Tutor: tradeTutor v01's screens on the replay and the simulator (0.16.1)
+ *   pnpm stat   [--mode dev|prod] [--print]     tradeStat: the stored days, the record's trades, trendstat's studies (0.17.0)
  *
  * Reads the master's token from the instance's credential store and opens
  * http://127.0.0.1:<port>/desk#t=<token>, plus the order engine's port and token when it runs. The token travels only in the URL fragment, which browsers never
@@ -38,9 +39,13 @@ if (!token) {
 // The order engine is reached directly by the page (ADR-0001); pass its port and token too when it runs.
 const engine = readServiceRecord(root, 'order-engine');
 const engineToken = engine ? openSecretStore(mode, root, process.env).get('token.order-engine') : undefined;
-const frag = new URLSearchParams({ t: token, ...(engine && engineToken ? { op: String(engine.port), ot: engineToken } : {}) });
+// tradeStat also calls the stats service (its port and token.stats) for trendstat's studies.
+const stats = readServiceRecord(root, 'stats');
+const statsToken = stats ? openSecretStore(mode, root, process.env).get('token.stats') : undefined;
+const app0 = argv.includes('--app') ? argv[argv.indexOf('--app') + 1] : undefined;
+const frag = new URLSearchParams({ t: token, ...(engine && engineToken ? { op: String(engine.port), ot: engineToken } : {}), ...(app0 === 'stat' && stats && statsToken ? { sp: String(stats.port), st: statsToken } : {}) });
 const app = argv.includes('--app') ? argv[argv.indexOf('--app') + 1] : undefined;
-const page = app === 'trader' || app === 'tutor' ? app : 'desk';
+const page = app === 'trader' || app === 'tutor' || app === 'stat' ? app : 'desk';
 if (page === 'tutor' && mode === 'prod') {
   console.error('The tutor practises on replayed sessions, which run in DEV only: pnpm tutor (without --mode prod).');
   process.exit(2);
@@ -58,4 +63,5 @@ child.on('error', () => {
   process.exit(1);
 });
 child.unref();
-console.log(`Opened the ${mode.toUpperCase()} ${page === 'trader' ? 'Live Trader' : page === 'tutor' ? 'Tutor' : 'desk'} at http://127.0.0.1:${rec.port}/${page}${engine ? '' : '  (the order engine is not running, so the account and ledger are empty)'}`);
+const missing = page === 'stat' ? (stats ? '' : '  (the stats service is not running, so Studies are off: pnpm dev starts it)') : engine ? '' : '  (the order engine is not running, so the account and ledger are empty)';
+console.log(`Opened the ${mode.toUpperCase()} ${page === 'trader' ? 'Live Trader' : page === 'tutor' ? 'Tutor' : page === 'stat' ? 'tradeStat' : 'desk'} at http://127.0.0.1:${rec.port}/${page}${missing}`);

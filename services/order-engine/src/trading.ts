@@ -33,6 +33,15 @@ import { RecordWriter, type RecordKind } from '@tp/client/record';
 import { HttpError, queryOf, readJson, type Route, type ServiceContext } from '@tp/service-kit';
 import { AlpacaTrading, BrokerError, type BrokerKeys, type FillActivity, normOrder, type TradeUpdate, TradeUpdatesStream, tradingStreamUrl } from './broker/alpaca.ts';
 import { type BookState, type Change, LotBook } from './lots.ts';
+import { AsyncLocalStorage } from 'node:async_hooks';
+
+type ScreenName = 'desk' | 'trader' | 'tutor';
+/** The screen behind the request being handled (0.16.7): the x-tp-screen header, desk when absent. */
+const screenNow = new AsyncLocalStorage<ScreenName>();
+const screenOf = (req: { headers: Record<string, string | string[] | undefined> }): ScreenName => {
+  const h = String(req.headers['x-tp-screen'] ?? '').toLowerCase();
+  return h === 'trader' || h === 'tutor' ? h : 'desk';
+};
 import { guardProfiles, loadProfiles, withSim } from './profiles.ts';
 
 interface Risk {
@@ -98,6 +107,8 @@ export class Trading {
   private stopped = false;
   private readonly sentAt = new Map<string, { clientTs?: string; sentTs: string }>();
   private readonly book: LotBook;
+  /** The simulator account's rewind points (0.16.7): the lot book just before each order's first fill. */
+  private marks: { orderId: string; state: BookState }[] = [];
   private readonly stateFile: string;
   private reconcile: ReconcileState = { state: 'in-sync', checkedAt: new Date().toISOString(), symbols: [] };
   private bootstrapped: boolean;
@@ -299,6 +310,38 @@ export class Trading {
     this.publish({ type: 'notice', level, text, ts: new Date().toISOString() });
   }
 
+  private mark(orderId: string): void {
+    if (this.active?.profile.broker !== 'sim' || this.marks.some((m) => m.orderId === orderId)) return;
+    this.marks.push({ orderId, state: structuredClone(this.book.snapshot()) });
+    if (this.marks.length > 2000) this.marks.shift();
+  }
+
+  /**
+   * Rewind the simulator account to the replay time `to` (0.16.7): the simulator undoes its fills after `to`
+   * (since `since`, the tutor's Load), and the lot book goes back to just before the earliest of them. The
+   * record keeps every line (it is permanent); a `rewind` note names the undone orders so studies can leave
+   * them out.
+   */
+  private async rewind(to: string, since: string): Promise<{ undone: string[]; canceled: string[]; view: LotsView }> {
+    const a = this.active;
+    if (a?.profile.broker !== 'sim') throw new HttpError(409, 'Only the simulator account can be rewound.');
+    const r = await a.broker.simRewind(to, since);
+    if (r.undone.length) {
+      const i = this.marks.findIndex((m) => r.undone.includes(m.orderId));
+      if (i >= 0) {
+        this.book.restore(this.marks[i]!.state);
+        this.marks = this.marks.slice(0, i);
+      }
+    }
+    for (const id of [...r.undone, ...r.canceled]) {
+      const l = this.book.linkByOrderId(id);
+      if (l && !l.done) this.book.finish(l.clientOrderId);
+    }
+    this.journal('note', { note: `rewound to ${to}: ${r.undone.length} order${r.undone.length === 1 ? '' : 's'} undone, ${r.canceled.length} canceled`, rewind: { to, undone: r.undone, canceled: r.canceled } });
+    this.lotsChanged();
+    return { ...r, view: this.lotsView() };
+  }
+
   private lotsChanged(): void {
     this.save();
     this.publish({ type: 'lots', view: this.lotsView() });
@@ -312,7 +355,11 @@ export class Trading {
     appendFileSync(join(dir, `${etDate()}.jsonl`), JSON.stringify({ ts: new Date().toISOString(), kind, account: this.active?.profile.id, ...(this.recording() ? {} : { unrecorded: true }), ...fields }) + '\n');
     if (!this.recording()) return;
     const request = fields.request as { symbol?: string } | undefined;
-    this.record.send(RECORD_KIND[kind] ?? 'note', (fields.symbol as string | undefined) ?? request?.symbol, { kind, ...fields });
+    // Which screen: the order's (its link keeps it for fills that come later), else the request's, else desk.
+    const cid = fields.clientOrderId as string | undefined;
+    const oid = fields.orderId as string | undefined;
+    const screen = (cid ? this.book.link(cid)?.screen : undefined) ?? (oid ? this.book.linkByOrderId(oid)?.screen : undefined) ?? screenNow.getStore() ?? 'desk';
+    this.record.send(RECORD_KIND[kind] ?? 'note', (fields.symbol as string | undefined) ?? request?.symbol, { kind, ...fields }, undefined, screen);
   }
 
   // ------------------------------------------------------------ recording switch (0.16.6)
@@ -375,12 +422,14 @@ export class Trading {
       ...(u.qty != null ? { qty: u.qty } : {}),
       ...(u.price != null ? { price: u.price } : {}),
       ...(u.positionQty != null ? { positionQty: u.positionQty } : {}),
+      ...(u.sessionTime ? { sessionTime: u.sessionTime } : {}),
       ...(sent ? { clientTs: sent.clientTs, sentTs: sent.sentTs } : {}),
     });
     this.publish({ type: 'order', event: u.event, order, ts: u.timestamp });
 
     let changed = false;
     if ((u.event === 'fill' || u.event === 'partial_fill') && u.qty != null && u.price != null) {
+      this.mark(order.id);
       const ch = this.book.applyFill({
         clientOrderId: order.clientOrderId,
         orderId: order.id,
@@ -537,6 +586,7 @@ export class Trading {
     let cum = 0;
     for (const f of list) {
       cum += f.qty;
+      this.mark(o.id);
       const ch = this.book.applyFill({ clientOrderId, orderId: o.id, symbol: o.symbol, side: o.side, qty: f.qty, price: f.price, ts: f.ts, cumQty: cum });
       if (!ch) continue;
       prices.push(f.price);
@@ -713,6 +763,7 @@ export class Trading {
     clientOrderId = newClientOrderId(),
   ): Promise<Order> {
     register(clientOrderId); // before sending: a fill can arrive on the stream before the HTTP reply
+    this.book.setScreen(clientOrderId, screenNow.getStore() ?? 'desk');
     const sentTs = new Date().toISOString();
     this.sentAt.set(clientOrderId, { ...(o.clientTs ? { clientTs: o.clientTs } : {}), sentTs });
     if (this.sentAt.size > 5000) this.sentAt.delete(this.sentAt.keys().next().value as string);
@@ -956,9 +1007,21 @@ export class Trading {
         handler: () => {
           if (this.active?.profile.broker !== 'sim') throw new HttpError(409, 'Only the simulator account’s ledger can be cleared; a broker account’s lots and pairs follow its fills.');
           const n = this.book.clearClosed();
+          this.marks = []; // a rewind never brings cleared trades back
           this.journal('note', { note: `ledger cleared: ${n} closed pair${n === 1 ? '' : 's'}` });
           this.lotsChanged();
           return { status: 200, body: { cleared: n, view: this.lotsView() } };
+        },
+      },
+      {
+        // Rewind the simulator account to a replay time (0.16.7): the tutor's Select Bar and Reset.
+        method: 'POST',
+        path: '/v1/lots/rewind',
+        auth: true,
+        handler: async (req) => {
+          const { to, since } = await readJson<{ to?: string; since?: string }>(req);
+          if (!to || Number.isNaN(Date.parse(to))) throw new HttpError(400, 'to is the replay time to rewind to (ISO)');
+          return { status: 200, body: await this.rewind(new Date(to).toISOString(), since && !Number.isNaN(Date.parse(since)) ? new Date(since).toISOString() : new Date(0).toISOString()) };
         },
       },
       {
@@ -1058,7 +1121,7 @@ export class Accounts {
   }
 
   routes(): Route[] {
-    return this.routesOf(this.first).map((r, i) => ({ ...r, handler: (req, ctx) => this.routesOf(this.choose(req))[i]!.handler(req, ctx) }));
+    return this.routesOf(this.first).map((r, i) => ({ ...r, handler: (req, ctx) => screenNow.run(screenOf(req), () => this.routesOf(this.choose(req))[i]!.handler(req, ctx)) }));
   }
 
   start(): () => void {

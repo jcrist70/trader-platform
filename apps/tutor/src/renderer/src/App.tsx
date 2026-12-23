@@ -1065,20 +1065,7 @@ export function App() {
           </div>
 
           <div className="fieldPair">
-            <label className="field" htmlFor="fillDelayMax">
-              <span className="muted">Fill delay</span>
-              <select
-                id="fillDelayMax"
-                value={fillDelayMax}
-                onChange={(e) => void onFillDelayChange(Number(e.target.value))}
-              >
-                {FILL_DELAY_MAX_OPTIONS.map((sec) => (
-                  <option key={sec} value={sec}>
-                    {sec === 0 ? "0s" : `${sec}s`}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {/* Platform 0.16.7: fill delay removed (owner); the simulator fills on arrival (ADR-0023). */}
             <div className="field">
               <label htmlFor="tol">Tol ($)</label>
               <input
@@ -1146,57 +1133,7 @@ export function App() {
               Flatten
             </button>
           </div>
-          <div className="armOpenZone">
-            <label className="armOpenZone__price" htmlFor="exit-price">
-              <span>Exit $</span>
-              <input
-                id="exit-price"
-                ref={exitPriceInputRef}
-                type="number"
-                min={0}
-                step={0.01}
-                value={exitPrice}
-                placeholder={quote ? String(quote.bid) : "price"}
-                aria-label="Absolute exit price — flatten when crossed"
-                title="Enabled before FIRE. ⌥/Alt+click stamps a draft. Empty at fill → defaults to fill price. Arm after fill."
-                onChange={(e) => setExitPrice(e.target.value)}
-              />
-            </label>
-            <button
-              type="button"
-              className="armOpen"
-              disabled={
-                summary.openCount === 0 ||
-                !(Number(exitPrice) > 0) ||
-                !Number.isFinite(Number(exitPrice))
-              }
-              title={
-                summary.openCount === 0
-                  ? "FIRE first — then Arm this draft"
-                  : "Arm this price on the open position (does not FIRE)"
-              }
-              onClick={() => void onArmOpen()}
-            >
-              Arm exit
-            </button>
-            <span className="armOpenZone__hint">
-              {summary.openCount === 0
-                ? "Draft before FIRE. Empty at fill → Exit $ = fill. Arm after fill."
-                : (postFillExitHint(
-                    summary.openLegs[0]?.side,
-                    Number(exitPrice),
-                    quote?.bid,
-                    quote?.ask,
-                  ) ??
-                  `Open ${summary.posLabel} · bid ${quote?.bid?.toFixed(2) ?? "—"} / ask ${quote?.ask?.toFixed(2) ?? "—"}`)}
-            </span>
-          </div>
-          <ProtectiveLegsPanel
-            stopLoss={stopLoss}
-            takeProfit={takeProfit}
-            onStopLoss={setStopLoss}
-            onTakeProfit={setTakeProfit}
-          />
+          {/* Platform 0.16.7: Exit $ / Arm exit and Stop loss / Take profit shelved (owner); apps/tutor/REVIEW.md items 4–5. */}
           <div className="status-line">{status}</div>
           {notice ? <div className="notice">{notice}</div> : null}
         </aside>

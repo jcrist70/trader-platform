@@ -14,7 +14,7 @@
  */
 import { type ChildProcess, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { SmokeVerdict, StatsJob, StatsRunRequest } from '@tp/contracts';
 import type { Interpreter } from './python.ts';
@@ -25,6 +25,7 @@ const TAIL = 40;
 export function refuse(req: StatsRunRequest): string | undefined {
   if (req.kind === 'module') {
     if (!req.module) return 'module is required, e.g. "qflow.train"';
+    if (req.module.startsWith('tpstats.') && req.module !== 'tpstats.marks') return `${req.module} is not a study: run tapes to build bars`;
     if (DENIED_MODULES.has(req.module)) return `${req.module} fetches market data itself; inside the platform the data comes from the store (ADR-0008)`;
     if (req.module === 'qflow.intrabar' && req.args?.[0] === 'pull') return 'qflow.intrabar pull fetches market data itself; inside the platform the data comes from the store (ADR-0008)';
   }
@@ -42,6 +43,17 @@ export function readTrain(out: string): SmokeVerdict['signal'] & { raw?: string 
     ...(verdict ? { verdict: verdict[0].replace(/^->\s*/, '').trim() } : {}),
     passed: false,
   };
+}
+
+/** Files under a folder (relative paths) with their modification times. */
+export function listFiles(dir: string, base = dir, out = new Map<string, number>()): Map<string, number> {
+  if (!existsSync(dir)) return out;
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const p = join(dir, e.name);
+    if (e.isDirectory()) listFiles(p, base, out);
+    else out.set(p.slice(base.length + 1), statSync(p).mtimeMs);
+  }
+  return out;
 }
 
 export class Jobs {
@@ -73,6 +85,16 @@ export class Jobs {
         /* a folder without a readable job */
       }
     }
+  }
+
+  get reportsDir(): string {
+    return join(this.dir, 'reports');
+  }
+
+  /** The whole output of a run (the job keeps only its last lines). */
+  output(id: string): string | undefined {
+    const f = join(this.dir, 'jobs', id, 'output.log');
+    return existsSync(f) ? readFileSync(f, 'utf8') : this.get(id) ? '' : undefined;
   }
 
   get dataDir(): string {
@@ -221,6 +243,7 @@ export class Jobs {
         ? [{ name: 'bars', args: ['-m', 'tpstats.tapes', ...(job.golden ? ['--golden', join(this.store, 'golden', job.golden)] : ['--store', this.store, '--feed', job.feed!]), ...(job.args ?? [])] }]
         : [{ name: job.module!, args: ['-m', job.module!, ...(job.args ?? [])] }];
     Object.assign(job, { state: 'running', startedAt: new Date().toISOString() });
+    const before = smoke ? new Map<string, number>() : listFiles(reports);
     this.log('stats_job_start', { id: job.id, kind: job.kind, module: job.module });
     const outputs: Record<string, string> = {};
     for (const step of steps) {
@@ -229,23 +252,14 @@ export class Jobs {
       const { code, out } = await this.exec(py, step.args, own, data, reports, job);
       outputs[step.name] = out;
       if (code !== 0 || this.stopping) {
+        this.collect(job, outputs, before, reports, smoke);
         Object.assign(job, { state: 'failed', exitCode: code ?? -1, error: this.stopping ? 'the stats service stopped' : `${step.name} exited with ${code}`, endedAt: new Date().toISOString() });
         this.changed(job, true);
         this.log('stats_job_end', { id: job.id, state: job.state, error: job.error });
         return this.next();
       }
     }
-    if (job.kind === 'tapes') {
-      const line = (outputs.bars ?? '').split(/\r?\n/).reverse().find((l) => l.startsWith('RESULT '));
-      if (line) {
-        try {
-          job.result = JSON.parse(line.slice(7)) as Record<string, unknown>;
-        } catch {
-          /* no result line */
-        }
-      }
-      job.tail = job.tail.filter((l) => !l.startsWith('RESULT '));
-    }
+    this.collect(job, outputs, before, reports, smoke);
     if (smoke) {
       const signal = readTrain(outputs.train ?? '');
       const nul = readTrain(outputs.null ?? '');
@@ -258,6 +272,31 @@ export class Jobs {
     this.changed(job, true);
     this.log('stats_job_end', { id: job.id, state: job.state, smoke: job.smoke });
     this.next();
+  }
+
+  /** What a run leaves besides its output: its RESULT line, trendstat's train verdict, the reports it wrote. */
+  private collect(job: StatsJob, outputs: Record<string, string>, before: Map<string, number>, reports: string, smoke: boolean): void {
+    // A run may end with one `RESULT {json}` line (tpstats.tapes, tpstats.marks): kept as the job's result.
+    const all = Object.values(outputs).join('\n');
+    const line = all.split(/\r?\n/).reverse().find((l) => l.startsWith('RESULT '));
+    if (line) {
+      try {
+        job.result = JSON.parse(line.slice(7)) as Record<string, unknown>;
+      } catch {
+        /* no result line */
+      }
+    }
+    job.tail = job.tail.filter((l) => !l.startsWith('RESULT '));
+    if (job.module === 'qflow.train') {
+      const t = readTrain(all);
+      delete t.raw;
+      job.result = { ...(job.result ?? {}), train: { ...t, passed: (t.verdict ?? '').startsWith('survives walk-forward'), noFolds: /no usable folds/.test(all) } };
+    }
+    if (!smoke) {
+      const after = listFiles(reports);
+      const changed = [...after].filter(([f, m]) => before.get(f) !== m).map(([f]) => f).sort();
+      if (changed.length) job.reports = changed;
+    }
   }
 
   private exec(py: Interpreter, args: string[], own: string, data: string, reports: string, job: StatsJob): Promise<{ code: number | null; out: string }> {

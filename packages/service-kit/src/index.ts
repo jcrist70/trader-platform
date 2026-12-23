@@ -150,7 +150,8 @@ interface ChannelState {
 }
 
 function json(res: ServerResponse, status: number, body: unknown, contentType = 'application/json'): void {
-  const payload = contentType === 'application/json' ? JSON.stringify(body) : String(body);
+  // A Buffer goes out as bytes (0.17.0: report images); anything else as JSON or text.
+  const payload = Buffer.isBuffer(body) ? body : contentType === 'application/json' ? JSON.stringify(body) : String(body);
   res.writeHead(status, { 'content-type': contentType, 'cache-control': 'no-store' });
   res.end(payload);
 }
@@ -263,7 +264,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     if (req.method === 'OPTIONS') {
       if (!origin || !originAllowed(origin)) return json(res, 403, { error: 'origin_not_allowed' });
       res.writeHead(204, {
-        'access-control-allow-headers': 'authorization, content-type',
+        'access-control-allow-headers': 'authorization, content-type, x-tp-screen',
         'access-control-allow-methods': 'GET, POST, DELETE',
         'access-control-max-age': '600',
       });
