@@ -69,10 +69,21 @@ export function platformApi(w: Wiring): TraderApi & { close(): void } {
   const pushTotals = () => emit(subs.totals, map.totals(lots, lastQuote, acct, pnl));
   const notice = (kind: Notification['kind'], message: string) => emit(subs.notify, { id: crypto.randomUUID(), kind, message, ts: Date.now() });
 
+  // While the master replays a recorded day (the tutor, the desk), its market channel carries the replay, not the
+  // live market (ADR-0013): the prices on this screen are then the replay's, so entries are refused (0.16.2).
+  let replaying = false;
+  const REPLAYING = 'A recorded session is replaying on this instance (the tutor or the desk), so the prices on this screen are the replay’s, not the market’s. Nothing was sent. Stop the replay to trade.';
+
   // Market data: the master's market channel, filtered to the symbol on screen.
   const marketSub = master.subscribe('market', {
     onEvent: (e: StreamEvent) => {
-      const m = e.data as MarketEvent;
+      const m = e.data as MarketEvent | { type: 'replay'; state: string };
+      if (m.type === 'replay') {
+        const was = replaying;
+        replaying = m.state !== 'off';
+        if (replaying && !was) notice('error', REPLAYING);
+        return;
+      }
       if (m.type === 'quote' && m.symbol === symbol) {
         lastQuote = map.quote(m);
         emit(subs.quote, lastQuote);
@@ -89,8 +100,9 @@ export function platformApi(w: Wiring): TraderApi & { close(): void } {
   const loadIds = async () => {
     if (!w.engine) return;
     try {
-      const st = await get<{ profiles: { id: string; accepted: boolean; keys: string }[] }>(w.engine, '/v1/status');
-      ids = st.profiles.filter((p) => p.accepted && p.keys === 'present').map((p) => p.id);
+      const st = await get<{ profiles: { id: string; broker?: string; accepted: boolean; keys: string }[] }>(w.engine, '/v1/status');
+      // Live Trader trades broker accounts; the simulator's account is the tutor's (0.16.0).
+      ids = st.profiles.filter((p) => p.accepted && p.keys === 'present' && p.broker !== 'sim').map((p) => p.id);
       if (!cur || !ids.includes(cur)) cur = ids[0];
     } catch {
       /* no profiles yet */
@@ -174,6 +186,7 @@ export function platformApi(w: Wiring): TraderApi & { close(): void } {
   const send = async (body: Record<string, unknown>): Promise<Order> => (await post<{ order: Order }>(w.engine!, ep('/v1/orders'), { ...body, clientTs: new Date().toISOString() })).order;
   const entry = async (side: Side, req: TraderOrder): Promise<OrderResult> => {
     if (!w.engine) return NO_ENGINE;
+    if (replaying) return { ok: false, error: REPLAYING };
     const limitPrice = side === 'long' ? req.clickAsk : req.clickBid;
     if (!(limitPrice > 0)) return { ok: false, error: 'No quote at the click. Nothing was sent.' };
     try {
@@ -284,7 +297,8 @@ export function platformApi(w: Wiring): TraderApi & { close(): void } {
     journalExport: async () => {
       try {
         const day = etToday();
-        const rec = await get<{ events: map.RecordLine[] }>(w.master, `/v1/record?day=${day}`);
+        // This account's events only: the record holds every account's, the simulator's included (0.16.5).
+        const rec = await get<{ events: map.RecordLine[] }>(w.master, `/v1/record?day=${day}${cur ? `&account=${encodeURIComponent(cur)}` : ''}`);
         await refreshLots();
         const entries = map.fillJournal(rec.events, lots.pairs);
         fileDownload(`trader-fills-${day}.csv`, buildFillJournalCsv(entries), 'text/csv');
@@ -331,7 +345,8 @@ export function platformApi(w: Wiring): TraderApi & { close(): void } {
       emit(subs.quote, null);
       // The master records and streams what is watched; the symbol on screen is always watched.
       await post(w.master, '/v1/market/watch', { symbol, watch: true }).catch((err: Error) => notice('error', `Could not watch ${symbol}: ${err.message}`));
-      const m = await get<{ latest: Record<string, { quote?: Parameters<typeof map.quote>[0] }> }>(w.master, '/v1/market').catch(() => undefined);
+      const m = await get<{ latest: Record<string, { quote?: Parameters<typeof map.quote>[0] }>; replay?: { state: string } }>(w.master, '/v1/market').catch(() => undefined);
+      if (m?.replay) replaying = m.replay.state !== 'off';
       const q = m?.latest[symbol]?.quote;
       if (q && symbol === next.toUpperCase().trim()) {
         lastQuote = map.quote(q);

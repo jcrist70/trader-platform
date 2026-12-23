@@ -1,18 +1,30 @@
 {
   "id": "app.tutor",
   "kind": "app",
-  "title": "tradeTutor (apps/tutor)",
-  "status": "will",
-  "milestone": "R2",
+  "title": "Tutor (apps/tutor)",
+  "status": "is",
+  "milestone": "R1",
   "home": "apps/tutor",
-  "summary": "Practice on recorded sessions: replay at 1\u00d7, 2\u00d7, 5\u00d7, 10\u00d7, 30\u00d7 (1\u00d7 for new users) on the session clock, simulated fills on replayed quotes, fire long or short mid-bar, flatten, ledger with quote source, trade rail. Parity measured against tradeTutor-v01's 01-FUNCTIONAL-SPEC.md and 01b-REQUIREMENTS-TRACEABILITY.md. Simulator and session clock are built in R1.",
+  "summary": "tradeTutor v01's own screens (renderer and the two packages it imports, copied from ~/Downloads/CURSOR-2026-B/tradeTutor-v01 at 53d3fca, now the platform's own, titled \"Tutor <version>\") served by the master at /tutor and opened with pnpm tutor (DEV). Its window.tt runs on the platform: Load starts the master's replay of the recorded day paused at 09:30 ET, Play/Pause/Speed (1\u00d7\u201330\u00d7) drive it, Reset/Select Bar/Reveal All restart it at the chosen bar; candles form from the replayed trades; FIRE Long/Short send a limit at the replayed touch to the order engine's sim account, which fills against the replay (comp.sim); Flatten closes at market; the ledger is the sim account's lots and pairs, with row tags in the record. v01 controls not honoured yet are in apps/tutor/REVIEW.md. Parity is measured against tradeTutor-v01's specification.",
   "dependsOn": [
+    "comp.record",
     "comp.replay",
-    "comp.record"
+    "comp.sim"
   ],
   "adr": [
     "0007",
-    "0013"
+    "0013",
+    "0021",
+    "0023"
   ],
-  "evidence": []
+  "evidence": [
+    "apps/tutor/SOURCE.json",
+    "apps/tutor/REVIEW.md",
+    "apps/tutor/build.ts",
+    "apps/tutor/src/platform/api.ts",
+    "apps/tutor/src/platform/mapping.ts",
+    "apps/tutor/src/platform/web.tsx",
+    "tests/tutor-app.test.ts"
+  ],
+  "rev": "0.16.1"
 }

@@ -7,7 +7,7 @@
 import { z } from 'zod/v4';
 
 /** Version of the contract set. Bumped when any schema changes shape. */
-export const CONTRACTS_VERSION = '0.10.0';
+export const CONTRACTS_VERSION = '0.11.0';
 
 // ---------------------------------------------------------------- identity
 
@@ -101,7 +101,7 @@ export type AccountKind = z.infer<typeof AccountKind>;
 export const BrokerProfile = z
   .strictObject({
     id: z.string().min(1),
-    broker: z.literal('alpaca'),
+    broker: z.enum(['alpaca', 'sim']).describe('alpaca: a real Alpaca account. sim (0.16.0): the master\'s simulator, filling against the replay; DEV and TEST only, built in, never configured.'),
     account: AccountKind,
     credentialRef: z
       .string()
@@ -115,6 +115,7 @@ export const ProfileStatus = z
   .object({
     id: z.string(),
     account: AccountKind,
+    broker: z.enum(['alpaca', 'sim']).optional(),
     accepted: z.boolean(),
     reason: z.string().optional(),
     keys: z.enum(['present', 'missing']).describe('Whether the credential item named by credentialRef holds keys.'),

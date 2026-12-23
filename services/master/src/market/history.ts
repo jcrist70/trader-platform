@@ -179,17 +179,28 @@ export class History {
     return this.jobs.find((j) => j.id === id);
   }
 
-  /** The gaps of a day for the given symbols: what a fill would fetch. */
-  plan(feed: Feed, day: string, symbols?: string[]): { symbols: string[]; gaps: (Span & { kinds: Kind[] })[]; recordedBefore: boolean } {
+  /**
+   * The gaps of a day for the given symbols: what a fill would fetch. With `warmup` (0.16.6, the tutor), also
+   * the 1-minute bars of 04:00–09:30 ET that are neither recorded nor filled: the indicators' warm-up.
+   */
+  plan(feed: Feed, day: string, symbols?: string[], opts: { warmup?: boolean } = {}): { symbols: string[]; gaps: (Span & { kinds: Kind[] })[]; recordedBefore: boolean } {
     const dir = join(this.store, 'tapes', feed, day);
     const recorded = existsSync(dir) ? readdirSync(dir).filter((s) => statSync(join(dir, s)).isDirectory()) : [];
     const syms = (symbols?.length ? symbols.map((s) => s.toUpperCase()) : recorded).sort();
     const filled = filledSpans(dir).filter((f) => syms.every((s) => f.symbols.includes(s)));
-    return { symbols: syms, gaps: kindGaps(sessionOf(day), liveSpans(dir), filled), recordedBefore: recorded.length > 0 };
+    const gaps = kindGaps(sessionOf(day), liveSpans(dir), filled);
+    if (opts.warmup) {
+      const pre = { from: etToEpoch(day, '04:00'), to: etToEpoch(day, '09:30') };
+      const preGaps = kindGaps(pre, liveSpans(dir), filled)
+        .map((g) => ({ ...g, kinds: g.kinds.filter((k) => k === 'bars') }))
+        .filter((g) => g.kinds.length && g.to - g.from >= 60_000);
+      gaps.unshift(...preGaps);
+    }
+    return { symbols: syms, gaps, recordedBefore: recorded.length > 0 };
   }
 
-  fill(feed: Feed, day: string, symbols: string[] | undefined, reason: 'manual' | 'after-close'): HistoryJob {
-    const p = this.plan(feed, day, symbols);
+  fill(feed: Feed, day: string, symbols: string[] | undefined, reason: 'manual' | 'after-close', opts: { warmup?: boolean } = {}): HistoryJob {
+    const p = this.plan(feed, day, symbols, opts);
     if (!p.symbols.length) throw new Error(`nothing recorded on ${day} (${feed.toUpperCase()}): name the symbols to fetch`);
     const job: HistoryJob = {
       id: `${Date.now()}-${randomUUID().slice(0, 8)}`,

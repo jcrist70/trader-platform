@@ -9,7 +9,10 @@ import { readFileSync } from 'node:fs';
 import { ensureToken, readServiceRecord, recordRoot } from '@tp/instance';
 import { RecordStore, recordRoutes } from './record/record.ts';
 import { buildTrader, traderHtml } from '../../../apps/trader/build.ts';
+import { buildTutor, tutorHtml } from '../../../apps/tutor/build.ts';
 import { MarketHub } from './market/hub.ts';
+import { replayAllowed } from './market/replay.ts';
+import { Simulator } from './sim/sim.ts';
 import { PLATFORM_VERSION, runAsMain, type ServiceContext } from '@tp/service-kit';
 
 const VERSION = PLATFORM_VERSION;
@@ -54,6 +57,8 @@ table{border-collapse:collapse;margin-top:16px}td,th{padding:6px 14px;border-bot
 }
 
 let hub: MarketHub | undefined;
+/** The broker simulator (0.16.0, ADR-0023), DEV and TEST only: fills against the replay. */
+let sim: Simulator | undefined;
 const deskHtml = readFileSync(new URL('./desk/desk.html', import.meta.url), 'utf8');
 
 await runAsMain({
@@ -65,9 +70,17 @@ await runAsMain({
     // The record (R1): the narrow token apps append with, kept in the OS credential store like every token.
     ensureToken(ctx.store, 'token.record');
     const record = new RecordStore(recordRoot(ctx.mode, ctx.root));
+    if (replayAllowed(ctx.mode)) {
+      const s = new Simulator({ secret: () => ctx.store.get('token.record'), root: ctx.root, log: ctx.log });
+      sim = s;
+      hub.tapReplay({ quote: (q) => s.quote(q), trade: (t) => s.trade(t), status: (st) => s.status(st) });
+    }
     return [
+      { method: 'GET', path: '/v1/sim', auth: true, handler: () => (sim ? { status: 200, body: sim.view() } : { status: 404, body: { error: 'not_found', detail: 'The simulator runs in DEV and TEST only.' } }) },
       ...recordRoutes(ctx, record),
       { method: 'GET', path: '/v1/services', auth: true, handler: async () => ({ status: 200, body: await servicesView(ctx) }) },
+      // Browsers ask every page's server for an icon; answer instead of logging a 404 on every page load.
+      { method: 'GET', path: '/favicon.ico', auth: false, handler: () => ({ status: 204, body: '', contentType: 'image/x-icon' }) },
       { method: 'GET', path: '/', auth: false, handler: async () => ({ status: 200, body: statusPage(ctx, await servicesView(ctx)), contentType: 'text/html; charset=utf-8' }) },
       // The desk page carries no data; it reads the token from its URL fragment (pnpm desk) and calls /v1 like any client.
       { method: 'GET', path: '/desk', auth: false, handler: () => ({ status: 200, body: deskHtml, contentType: 'text/html; charset=utf-8' }) },
@@ -75,6 +88,10 @@ await runAsMain({
       { method: 'GET', path: '/trader', auth: false, handler: () => ({ status: 200, body: traderHtml(), contentType: 'text/html; charset=utf-8' }) },
       { method: 'GET', path: '/trader/app.js', auth: false, handler: async () => ({ status: 200, body: (await buildTrader()).js, contentType: 'text/javascript; charset=utf-8' }) },
       { method: 'GET', path: '/trader/app.css', auth: false, handler: async () => ({ status: 200, body: (await buildTrader()).css, contentType: 'text/css; charset=utf-8' }) },
+      // The tutor's screens (0.16.1): tradeTutor v01's, on the replay and the simulator account (pnpm tutor).
+      { method: 'GET', path: '/tutor', auth: false, handler: () => ({ status: 200, body: tutorHtml(), contentType: 'text/html; charset=utf-8' }) },
+      { method: 'GET', path: '/tutor/app.js', auth: false, handler: async () => ({ status: 200, body: (await buildTutor()).js, contentType: 'text/javascript; charset=utf-8' }) },
+      { method: 'GET', path: '/tutor/app.css', auth: false, handler: async () => ({ status: 200, body: (await buildTutor()).css, contentType: 'text/css; charset=utf-8' }) },
       ...hub.routes(),
       {
         method: 'GET',
@@ -84,5 +101,15 @@ await runAsMain({
       },
     ];
   },
-  onStart: () => hub?.start(),
+  raw: () => ({
+    http: (req, res) => (sim ? sim.http(req, res) : Promise.resolve(false)),
+    upgrade: (req, socket, head) => sim?.upgrade(req, socket, head) ?? false,
+  }),
+  onStart: async () => {
+    const stopHub = await hub?.start();
+    return async () => {
+      sim?.stop();
+      if (typeof stopHub === 'function') await stopHub();
+    };
+  },
 });

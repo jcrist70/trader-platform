@@ -61,6 +61,7 @@ switch (command) {
   case 'add': {
     const account = flag('account');
     if (!id || (account !== 'paper' && account !== 'live')) fail('usage: pnpm profiles add <id> --account paper|live [--mode dev|prod]', 2);
+    if (id === 'sim') fail('"sim" is the simulator\'s account, built into DEV and TEST; choose another id', 2);
     const parsed = BrokerProfile.safeParse({ id, broker: 'alpaca', account, credentialRef: `broker.${id}` });
     if (!parsed.success) fail(`"${id}" is not a valid profile id (lowercase letters, digits, dashes)`, 2);
     const all = read();

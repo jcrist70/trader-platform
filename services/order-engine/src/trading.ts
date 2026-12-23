@@ -33,7 +33,7 @@ import { RecordWriter, type RecordKind } from '@tp/client/record';
 import { HttpError, queryOf, readJson, type Route, type ServiceContext } from '@tp/service-kit';
 import { AlpacaTrading, BrokerError, type BrokerKeys, type FillActivity, normOrder, type TradeUpdate, TradeUpdatesStream, tradingStreamUrl } from './broker/alpaca.ts';
 import { type BookState, type Change, LotBook } from './lots.ts';
-import { guardProfiles, loadProfiles } from './profiles.ts';
+import { guardProfiles, loadProfiles, withSim } from './profiles.ts';
 
 interface Risk {
   maxQty: number;
@@ -204,6 +204,10 @@ export class Trading {
   // ------------------------------------------------------------ profile
 
   private keysFor(p: BrokerProfile): BrokerKeys | undefined {
+    if (p.broker === 'sim') {
+      const token = this.ctx.store.get('token.record');
+      return token ? { keyId: 'sim', secret: token } : undefined;
+    }
     const raw = this.ctx.store.get(p.credentialRef);
     if (!raw) return undefined;
     try {
@@ -219,13 +223,18 @@ export class Trading {
     return this.active?.profile.id;
   }
 
-  /** Ids of the profiles this mode accepts and has keys for, in profiles.json order. */
+  /** Ids of the profiles this mode accepts and has keys for, in profiles.json order (the simulator last). */
   usableIds(): string[] {
     return this.usable().map((u) => u.profile.id);
   }
 
+  /** The profile an unpinned account takes: the first usable one that is not the simulator. */
+  firstCandidate(): string | undefined {
+    return this.usable().find((u) => u.profile.broker !== 'sim')?.profile.id;
+  }
+
   private usable(): { profile: BrokerProfile; keys: BrokerKeys }[] {
-    const profiles = loadProfiles(this.ctx.root);
+    const profiles = withSim(this.ctx.mode, loadProfiles(this.ctx.root));
     const status = guardProfiles(this.ctx.mode, profiles, (ref) => this.ctx.store.get(ref) !== undefined);
     return profiles
       .filter((p, i) => status[i]!.accepted)
@@ -234,7 +243,8 @@ export class Trading {
   }
 
   private pick(): void {
-    const first = this.usable().find((u) => !this.pin || u.profile.id === this.pin);
+    // The first account never takes the simulator: it is the desk's, and the desk trades a real account.
+    const first = this.usable().find((u) => (this.pin ? u.profile.id === this.pin : u.profile.broker !== 'sim'));
     if (!first && this.pin) {
       this.setState('idle', `Profile ${this.pin} is not usable in ${this.ctx.mode.toUpperCase()} (pnpm profiles list).`);
       return;
@@ -244,10 +254,21 @@ export class Trading {
       return;
     }
     if (this.active?.profile.id === first.profile.id) return;
+    // The simulator (0.16.0) is the master's, at its port, in Alpaca's own format.
+    let env = this.env;
+    if (first.profile.broker === 'sim') {
+      const master = readServiceRecord(this.ctx.root, 'master');
+      if (!master) {
+        this.setState('idle', 'The simulator runs in the master; it is not running.');
+        return;
+      }
+      const base = `http://127.0.0.1:${master.port}/sim`;
+      env = { ...this.env, TP_ALPACA_TRADING_URL: base, TP_ALPACA_DATA_URL: base, TP_ALPACA_TRADING_STREAM_URL: `ws://127.0.0.1:${master.port}/sim/stream` };
+    }
     this.active?.stream.stop();
-    const broker = new AlpacaTrading(first.profile.id, first.profile.account, first.keys, this.env);
+    const broker = new AlpacaTrading(first.profile.id, first.profile.account, first.keys, env);
     const stream = new TradeUpdatesStream(
-      tradingStreamUrl(first.profile.account, this.env),
+      tradingStreamUrl(first.profile.account, env),
       first.keys,
       (u) => this.onUpdate(u),
       (state, message) => {
@@ -288,9 +309,44 @@ export class Trading {
   private journal(kind: string, fields: Record<string, unknown>): void {
     const dir = join(this.ctx.root, 'journal');
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-    appendFileSync(join(dir, `${etDate()}.jsonl`), JSON.stringify({ ts: new Date().toISOString(), kind, account: this.active?.profile.id, ...fields }) + '\n');
+    appendFileSync(join(dir, `${etDate()}.jsonl`), JSON.stringify({ ts: new Date().toISOString(), kind, account: this.active?.profile.id, ...(this.recording() ? {} : { unrecorded: true }), ...fields }) + '\n');
+    if (!this.recording()) return;
     const request = fields.request as { symbol?: string } | undefined;
     this.record.send(RECORD_KIND[kind] ?? 'note', (fields.symbol as string | undefined) ?? request?.symbol, { kind, ...fields });
+  }
+
+  // ------------------------------------------------------------ recording switch (0.16.6)
+
+  /**
+   * Whether this account's orders and fills go to the platform's record. Always on for a broker account; the
+   * simulator's account can turn it off for experiments (owner: "i dont always want to record my
+   * experimentations"). Kept in state/record.<id>.json. The order engine's own journal (its operating log,
+   * in the instance's journal folder) still gets every line, marked unrecorded.
+   */
+  private recordingOn: boolean | undefined;
+
+  private recordingFile(): string {
+    return join(this.ctx.root, 'state', `record.${this.active?.profile.id ?? this.pin ?? 'first'}.json`);
+  }
+
+  recording(): boolean {
+    if (this.active?.profile.broker !== 'sim') return true;
+    if (this.recordingOn === undefined) {
+      try {
+        this.recordingOn = (JSON.parse(readFileSync(this.recordingFile(), 'utf8')) as { on?: boolean }).on !== false;
+      } catch {
+        this.recordingOn = true;
+      }
+    }
+    return this.recordingOn;
+  }
+
+  private setRecording(on: boolean): void {
+    this.recordingOn = on;
+    mkdirSync(join(this.ctx.root, 'state'), { recursive: true });
+    const tmp = `${this.recordingFile()}.${process.pid}.tmp`;
+    writeFileSync(tmp, JSON.stringify({ on, at: new Date().toISOString() }));
+    replaceFile(tmp, this.recordingFile());
   }
 
   private journalChange(cause: string, ch: Change, extra: Record<string, unknown> = {}): void {
@@ -868,6 +924,44 @@ export class Trading {
       },
       // Flatten: closing reduces risk, so it is not limited by the risk gate, only journaled.
       {
+        // Recording on or off (0.16.6): the simulator's account only; a broker account is always recorded.
+        method: 'GET',
+        path: '/v1/record-mode',
+        auth: true,
+        handler: () => ({ status: 200, body: { account: this.active?.profile.id ?? null, recording: this.recording(), switchable: this.active?.profile.broker === 'sim' } }),
+      },
+      {
+        method: 'POST',
+        path: '/v1/record-mode',
+        auth: true,
+        handler: async (req) => {
+          const body = await readJson<{ recording?: unknown }>(req);
+          if (typeof body.recording !== 'boolean') throw new HttpError(400, 'recording is true or false');
+          if (this.active?.profile.broker !== 'sim') throw new HttpError(409, 'Only the simulator account can stop recording; a broker account is always recorded.');
+          if (body.recording !== this.recording()) {
+            // The switch itself is recorded either way, so the record says when a gap in it began and ended.
+            this.recordingOn = true;
+            this.journal('note', { note: body.recording ? 'recording on' : 'recording off' });
+            this.setRecording(body.recording);
+          }
+          return { status: 200, body: { account: this.active.profile.id, recording: this.recording(), switchable: true } };
+        },
+      },
+      {
+        // Clear the ledger (0.16.6): the simulator's account only. Its closed pairs go; open lots stay. The
+        // record is not touched (it is permanent); with recording off, the cleared trades were never in it.
+        method: 'POST',
+        path: '/v1/lots/clear',
+        auth: true,
+        handler: () => {
+          if (this.active?.profile.broker !== 'sim') throw new HttpError(409, 'Only the simulator account’s ledger can be cleared; a broker account’s lots and pairs follow its fills.');
+          const n = this.book.clearClosed();
+          this.journal('note', { note: `ledger cleared: ${n} closed pair${n === 1 ? '' : 's'}` });
+          this.lotsChanged();
+          return { status: 200, body: { cleared: n, view: this.lotsView() } };
+        },
+      },
+      {
         method: 'POST',
         path: '/v1/lots/flatten',
         auth: true,
@@ -935,8 +1029,7 @@ export class Accounts {
   }
 
   private ensure(): void {
-    const firstId = this.first.activeId;
-    if (!firstId) return;
+    const firstId = this.first.activeId ?? this.first.firstCandidate();
     for (const id of this.first.usableIds()) {
       if (id === firstId || this.more.has(id)) continue;
       const t = new Trading(this.ctx, this.env, { profileId: id });

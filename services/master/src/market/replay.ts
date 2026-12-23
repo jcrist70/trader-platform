@@ -155,6 +155,13 @@ export class Replay {
     this.sink.status(this.status());
   }
 
+  /** Loaded but not started (0.16.1, the tutor's Load): paused at the start time, ready to play. */
+  hold(): void {
+    if (this.state !== 'off') return;
+    this.state = 'paused';
+    this.sink.status(this.status());
+  }
+
   pause(): void {
     if (this.state !== 'playing') return;
     this.tick();

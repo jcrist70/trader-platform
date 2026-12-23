@@ -14,5 +14,5 @@
     "verbatimModuleSyntax": true,
     "isolatedModules": true
   },
-  "include": ["packages/*/src/**/*.ts", "services/*/src/**/*.ts", "tests/**/*.ts", "tools/**/*.ts", "drift/engines/**/*.ts", "apps/trader/build.ts", "apps/trader/src/platform/api.ts", "apps/trader/src/platform/mapping.ts"]
+  "include": ["packages/*/src/**/*.ts", "services/*/src/**/*.ts", "tests/**/*.ts", "tools/**/*.ts", "drift/engines/**/*.ts", "apps/trader/build.ts", "apps/trader/src/platform/api.ts", "apps/trader/src/platform/mapping.ts", "apps/tutor/build.ts", "apps/tutor/src/platform/api.ts", "apps/tutor/src/platform/mapping.ts"]
 }

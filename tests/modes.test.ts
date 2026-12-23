@@ -58,8 +58,10 @@ describe('PROD and DEV side by side on one machine', () => {
       return OrderEngineStatus.parse(await r.json());
     };
     assert.deepEqual((await status('prod')).profiles.map((p) => p.accepted), [true, true]);
-    assert.deepEqual((await status('dev')).profiles.map((p) => p.accepted), [true, false]);
-    assert.deepEqual((await status('dev')).profiles.map((p) => p.keys), ['present', 'missing'], 'the order engine sees which profiles have keys');
+    assert.deepEqual((await status('dev')).profiles.map((p) => [p.id, p.accepted]).slice(0, 2).map((x) => x[1]), [true, false]);
+    assert.deepEqual((await status('dev')).profiles.map((p) => p.id).at(-1), 'sim', 'DEV adds the simulator account (0.16.0)');
+    assert.ok(!(await status('prod')).profiles.some((p) => p.id === 'sim'), 'PROD has none');
+    assert.deepEqual((await status('dev')).profiles.map((p) => p.keys).slice(0, 2), ['present', 'missing'], 'the order engine sees which profiles have keys');
     assert.doesNotMatch(JSON.stringify(await status('dev')), /PK-TEST|not-a-real-secret/, 'and never returns them');
   });
 

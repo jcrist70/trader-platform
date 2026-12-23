@@ -2,6 +2,74 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.16.6] — 2026-12-23 — Tutor: indicators right, ΔVol, recording switch, Clear
+
+### Fixes
+
+- **EMA9 (yellow), EMA20 (dashed light blue), EMA50, BB20 and MACD now follow their own lengths.** When a minute finished, the platform sent the finished candle and the next minute's first tick at the same instant; the tutor's screen kept only the second, so its indicators never committed a finished bar and every EMA restarted from the price (a day with pre-market bars hid it). The next minute's ticks now wait a moment.
+- **Buy Vol, Sell Vol and Δ Vol panes draw:** each candle carries its tick-rule buy/sell split from the replayed trades (as tradeTutor did); bars revealed by Select Bar or Reveal All get theirs from the master.
+- **Warm-up:** a day with no pre-market bars (a day fetched from history, or recorded from a late start) gets its 04:00–09:30 ET 1-minute bars from history at Load, stored for good, so the indicators start warmed up. tradeTutor's indicator code also no longer restarts when there is no warm-up at all.
+
+### Delivers
+
+- **Recording switch** in the tutor's ledger bar (owner: "i dont always want to record my experimentations"): "● Recording" / "○ Not recording". Off, the simulator account's orders and fills do not reach the platform's record; the switch itself is recorded. It is kept across restarts. Broker accounts are always recorded.
+- **Clear ledger works** (asks first): it clears the simulator account's closed trades; open positions stay, and so does anything already recorded. Broker accounts' ledgers cannot be cleared.
+- Order engine: `GET/POST /v1/record-mode`, `POST /v1/lots/clear` (simulator account only). History fills take `warmup` (the pre-market bars).
+
+## [0.16.5] — 2026-12-23 — Live Trader's Export Fills: this account only
+
+### Fixes
+
+- Live Trader's **Export Fills** read every account's executions in today's record, so practice fills on the simulator account (and the other paper account's) could appear in it. It now reads only the account the screen is trading.
+
+## [0.16.4] — 2026-12-23 — Tutor: fetch and load a day that is not stored
+
+### Delivers
+
+- **Load on a day the store does not hold opens a popup** (owner: "the user needs a popup giving a choice to fetch and load"): it says the day is not recorded, lists the days that are, and offers **Fetch and load** or **Cancel**. Fetch and load asks Alpaca's history for the symbol's trades, quotes and 1-minute bars of the regular session (09:30–16:00 ET) on the master's feed, shows progress, stores the day permanently in the data folder as a history fill (the same files `pnpm tapes fill` writes, so it is never fetched again and every reader uses it), then loads it. A weekend or holiday, a missing market-data key, or a failed fetch is said plainly in the popup.
+- A fetched day has no pre-market bars, so its indicators start unseeded at the open (apps/tutor/REVIEW.md item 13).
+
+## [0.16.3] — 2026-12-23 — Tutor: Load says which days can be loaded
+
+### Delivers
+
+- **Tutor Load on a day with no recording** now says so and lists the recorded days for the symbol, newest first, with their feed (for example "Recorded days for RGTI: 2026-12-22 (SIP), 2026-12-21 (IEX), 2026-08-11 (SIP), …"). It used to show only "Load failed".
+- `pnpm tapes freeze` on today's date names the flag that allows it (`--allow-today`).
+
+## [0.16.2] — 2026-12-22 — Live Trader refuses entries while a session replays
+
+### Delivers
+
+- **Safety:** while the master replays a recorded day (the tutor's Load, or the desk), its market channel carries the replay, so Live Trader's prices are the replay's. Live Trader now refuses Long and Short then, with a notice saying why; nothing is sent. Sell, Cover and Flatten stay available (they close real positions at market). Stop the replay to trade.
+
+## [0.16.1] — 2026-12-22 — Tutor: tradeTutor's screens on the replay and the simulator
+
+### Delivers
+
+- **`pnpm tutor`** (DEV) opens **Tutor <version>**: tradeTutor v01's own screens, copied unchanged from `~/Downloads/CURSOR-2026-B/tradeTutor-v01` (53d3fca) into `apps/tutor` with `@tt/shared` and `@tt/csip` (every file's SHA-256 in `apps/tutor/SOURCE.json`), served by the master at `/tutor`. The original is only read.
+- **Rewired, no Electron:** Load starts the master's replay of the recorded day, paused at 09:30 ET, and seeds the indicators with the day's bars; Play, Pause and Speed (1×, 2×, 5×, 10×, 30×) drive the replay; Reset, Select Bar and Reveal All start it again, paused, at the chosen bar. Candles form from the replayed trades; quotes are the recorded NBBO.
+- **Orders on the simulator account:** FIRE Long / Short send a limit at the replayed touch at the click (the ask, the bid) to the order engine's `sim` account, which fills against the replay (0.16.0); Flatten closes the symbol at market; the order panel shows submitted, filled, canceled. The ledger is the sim account's lots and pairs, with the session time of each fill; row tags (urgency, against, lockout) are written to the platform's record.
+- **Not honoured yet** (listed in `apps/tutor/REVIEW.md`, to be decided one at a time): intra ticks, fill delay, Tol, stop loss / take profit, Arm exit, Clear ledger, Lee–Ready DualVol and footprint panes.
+- Master: `GET /v1/replay/bars` (a recorded day's 1-minute bars, or bars built from its recorded trades), `paused` on `POST /v1/replay/start`, and `/favicon.ico` (no more 404 in the browser console).
+
+### Observe it
+
+- `pnpm tutor`: choose a recorded day, Load, Play at 30×, FIRE Long, Flatten; the ledger shows the closed pair.
+
+## [0.16.0] — 2026-12-22 — The simulator: fills against the replay
+
+### Delivers
+
+- **The tutor's simulator (R1):** a stand-in broker in the master that fills orders against the session being replayed, on the replay's clock at 1×, 2×, 5×, 10×, 30× (ADR-0023). It speaks Alpaca's API to the order engine, so practice goes through the same order engine, rules, risk gate, lots, P/L, reconcile and record as live trading.
+- **Built-in `sim` account** in DEV and TEST (never PROD), after your accounts; requests name it with `?profile=sim`. No keys: the order engine presents the platform's record token. The desk keeps your first real account; Live Trader does not list `sim`.
+- **Fill rules, stated in the source:** market at the replayed touch; a limit that can trade on arrival at the touch; a resting day limit at its limit when the replay reaches it; fill-or-kill canceled; no replayed quote, no fill; whole fills only. Orders and fills carry `session_time`, the replay clock.
+- A replay started part-way through a day gives the simulator the book as it stood at that time.
+- `GET /v1/sim` on the master: the simulator at a glance (open, session time, quotes, cash, positions, working orders). Contracts 0.11.0: `BrokerProfile.broker` is `alpaca` or `sim`; profile status carries `broker`.
+
+### Observe it
+
+- `pnpm desk`, start a replay; then `/v1/orders?profile=sim` on the order engine fills at the replayed prices, and `/v1/lots?profile=sim` holds the lot.
+
 ## [0.15.4] — 2026-12-22 — Live Trader, two accounts with a switch
 
 ### Delivers

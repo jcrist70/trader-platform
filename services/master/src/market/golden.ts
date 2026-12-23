@@ -55,7 +55,7 @@ export function freezeGolden(store: string, feed: 'iex' | 'sip', day: string, op
   const src = join(store, 'tapes', feed, day);
   if (!existsSync(src)) throw new Error(`nothing recorded on ${day} (${feed.toUpperCase()})`);
   // Today's tape may still be growing: freezing it would freeze half a day.
-  if (day === etToday() && !opts.allowToday) throw new Error(`${day} is today and the recorder may still be writing it; freeze it after the session (or pass allowToday)`);
+  if (day === etToday() && !opts.allowToday) throw new Error(`${day} is today and the recorder may still be writing it; freeze it after the session, or now with --allow-today (the regular session is complete after 16:00 ET)`);
   const available = readdirSync(src).filter((s) => statSync(join(src, s)).isDirectory());
   const symbols = (opts.symbols?.length ? opts.symbols.map((s) => s.toUpperCase()).filter((s) => available.includes(s)) : available).sort();
   if (!symbols.length) throw new Error(`none of ${opts.symbols?.join(', ')} was recorded on ${day}`);

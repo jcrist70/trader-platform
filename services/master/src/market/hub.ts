@@ -45,6 +45,12 @@ export class MarketHub {
   private readonly recorder: Recorder;
   /** A recorded session playing back (DEV and TEST). While set, it, not the live stream, feeds the channel. */
   private replay: Replay | undefined;
+  /** What else hears the replay as it plays (0.16.0: the simulator fills against it). */
+  private replayTap: { quote: (q: MarketQuote) => void; trade: (t: MarketTrade) => void; status: (s: ReplayStatus) => void } | undefined;
+
+  tapReplay(tap: NonNullable<MarketHub['replayTap']>): void {
+    this.replayTap = tap;
+  }
   /** Fills from Alpaca history (0.9.4): the master holds the data key, so the master fetches. */
   readonly history: History;
   private afterCloseTimer: NodeJS.Timeout | undefined;
@@ -400,7 +406,7 @@ export class MarketHub {
           const day = q.get('day');
           // With feed and day: what a fill would fetch now.
           if ((feed === 'iex' || feed === 'sip') && day && /^\d{4}-\d{2}-\d{2}$/.test(day)) {
-            const p = this.history.plan(feed, day, q.get('symbols')?.split(',').filter(Boolean));
+            const p = this.history.plan(feed, day, q.get('symbols')?.split(',').filter(Boolean), { warmup: q.get('warmup') === '1' });
             return { status: 200, body: { feed, day, symbols: p.symbols, recordedBefore: p.recordedBefore, gaps: p.gaps.map((g) => ({ from: new Date(g.from).toISOString(), to: new Date(g.to).toISOString(), seconds: Math.round((g.to - g.from) / 1000), kinds: g.kinds })) } };
           }
           return { status: 200, body: { jobs: this.history.list() } };
@@ -411,14 +417,14 @@ export class MarketHub {
         path: '/v1/history/fill',
         auth: true,
         handler: async (req) => {
-          const body = await readJson<{ feed?: string; day?: string; symbols?: string[] }>(req);
+          const body = await readJson<{ feed?: string; day?: string; symbols?: string[]; warmup?: boolean }>(req);
           if (body.feed !== 'iex' && body.feed !== 'sip') throw new HttpError(400, 'feed is "iex" or "sip"');
           if (!/^\d{4}-\d{2}-\d{2}$/.test(String(body.day ?? ''))) throw new HttpError(400, 'day is required, e.g. "2026-12-21"');
           if (body.symbols && !body.symbols.every((s) => /^[A-Za-z.]{1,10}$/.test(String(s)))) throw new HttpError(400, 'symbols are tickers, e.g. ["RGTI"]');
           if (!this.keys()) throw new HttpError(409, 'no market-data key: pnpm secrets import');
           if (body.day! > etDay(new Date().toISOString())) throw new HttpError(400, 'that day has not happened yet');
           try {
-            return { status: 201, body: this.history.fill(body.feed, body.day!, body.symbols, 'manual') };
+            return { status: 201, body: this.history.fill(body.feed, body.day!, body.symbols, 'manual', { warmup: body.warmup === true }) };
           } catch (err) {
             throw new HttpError(400, (err as Error).message);
           }
@@ -439,7 +445,7 @@ export class MarketHub {
         auth: true,
         handler: async (req) => {
           if (!replayAllowed(this.ctx.mode)) throw new HttpError(403, 'Replay runs in DEV and TEST only; PROD trades the live market.');
-          const body = await readJson<{ day?: string; feed?: string; golden?: string; symbols?: string[]; speed?: number; from?: string }>(req);
+          const body = await readJson<{ day?: string; feed?: string; golden?: string; symbols?: string[]; speed?: number; from?: string; paused?: boolean }>(req);
           // A golden tape is checked against its hashes before a single event plays.
           let golden: { dir: string; id: string } | undefined;
           if (body.golden) {
@@ -463,10 +469,19 @@ export class MarketHub {
               this.recorder.status().store,
               { day: body.day!, feed, ...(golden ? { golden } : {}), ...(body.symbols ? { symbols: body.symbols.map((x) => String(x).toUpperCase()) } : {}), ...(body.speed != null ? { speed: Number(body.speed) } : {}), ...(body.from ? { from: body.from } : {}) },
               {
-                trade: (t) => this.ctx.publish('market', t),
-                quote: (q) => this.pendingQuotes.set(q.symbol, q),
+                trade: (t) => {
+                  this.replayTap?.trade(t);
+                  this.ctx.publish('market', t);
+                },
+                quote: (q) => {
+                  this.replayTap?.quote(q);
+                  this.pendingQuotes.set(q.symbol, q);
+                },
                 bar: (b) => this.ctx.publish('market', b),
-                status: (st) => this.ctx.publish('market', st),
+                status: (st) => {
+                  this.replayTap?.status(st);
+                  this.ctx.publish('market', st);
+                },
               },
             );
           } catch (err) {
@@ -475,10 +490,49 @@ export class MarketHub {
           this.replay?.stop();
           this.pendingQuotes.clear();
           this.replay = replay;
+          this.replayTap?.status(replay.status());
+          // A replay started part-way through the day: the book as it stood at that time.
+          for (const t of replay.lastTrade.values()) this.replayTap?.trade(t);
+          for (const q of replay.lastQuote.values()) this.replayTap?.quote(q);
           this.ctx.log('replay_start', { day: replay.day, feed: replay.feed, golden: replay.golden, symbols: replay.symbols, from: body.from });
           this.ctx.publish('market', this.view());
-          replay.play();
+          // paused (0.16.1): loaded and ready, as the tutor's Load does; Play starts it.
+          if (body.paused) replay.hold();
+          else replay.play();
           return { status: 201, body: replay.status() };
+        },
+      },
+      {
+        // A recorded day's 1-minute bars for one symbol, the whole day (0.16.1): the tutor seeds its indicators
+        // and maps Select Bar with them. The recorded bars, or, where none were recorded, bars built from the
+        // recorded trades. Never past what was recorded; nothing invented.
+        method: 'GET',
+        path: '/v1/replay/bars',
+        auth: true,
+        handler: async (req) => {
+          const q = queryOf(req);
+          const day = q.get('day') ?? '';
+          const symbol = (q.get('symbol') ?? '').toUpperCase();
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !symbol) throw new HttpError(400, 'day (YYYY-MM-DD) and symbol are required');
+          const store = this.recorder.status().store;
+          const feed = q.get('feed') ?? replayDays(store).find((d) => d.day === day && d.symbols.includes(symbol))?.feed;
+          if (!feed) throw new HttpError(404, `nothing recorded for ${symbol} on ${day}`);
+          const dir = join(store, 'tapes', feed, day, symbol);
+          const byT = new Map<string, { t: string; o: number; h: number; l: number; c: number; v: number }>();
+          for (const b of (await readTape(dir, 'bars')) as unknown as MarketBar[]) byT.set(b.t, { t: b.t, o: b.o, h: b.h, l: b.l, c: b.c, v: b.v });
+          let source = 'recorded bars';
+          if (!byT.size) {
+            source = 'built from recorded trades';
+            for (const t of (await readTape(dir, 'trades')) as unknown as MarketTrade[]) {
+              const ms = Date.parse(t.ts.replace(/(\.\d{3})\d+/, '$1'));
+              const key = new Date(Math.floor(ms / 60_000) * 60_000).toISOString().replace('.000Z', 'Z');
+              const b = byT.get(key);
+              if (!b) byT.set(key, { t: key, o: t.price, h: t.price, l: t.price, c: t.price, v: t.size });
+              else Object.assign(b, { h: Math.max(b.h, t.price), l: Math.min(b.l, t.price), c: t.price, v: b.v + t.size });
+            }
+          }
+          const bars = [...byT.values()].sort((a, b) => Date.parse(a.t) - Date.parse(b.t));
+          return { status: 200, body: { day, symbol, feed, source, bars } };
         },
       },
       {
@@ -497,6 +551,7 @@ export class MarketHub {
               r.stop();
               this.replay = undefined;
               this.pendingQuotes.clear();
+              this.replayTap?.status({ type: 'replay', state: 'off' });
               this.ctx.log('replay_stop', { day: r.day });
               this.ctx.publish('market', this.replayStatus());
               this.ctx.publish('market', this.view());
@@ -505,6 +560,7 @@ export class MarketHub {
             if (err instanceof HttpError) throw err;
             throw new HttpError(400, (err as Error).message);
           }
+          this.replayTap?.status(this.replayStatus());
           return { status: 200, body: this.replayStatus() };
         },
       },

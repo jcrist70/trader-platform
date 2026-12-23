@@ -125,6 +125,15 @@ export interface ServiceOptions {
   /** Channels clients may subscribe to besides `health`. */
   channels?: string[];
   routes?: (ctx: ServiceContext) => Route[];
+  /**
+   * Requests this service answers outside its routes and channels, in another protocol (0.16.0: the master's
+   * broker simulator speaks Alpaca's API under /sim/). Each returns true when it took the request; it does its
+   * own authentication.
+   */
+  raw?: (ctx: ServiceContext) => {
+    http?: (req: IncomingMessage, res: ServerResponse) => Promise<boolean>;
+    upgrade?: (req: IncomingMessage, socket: import('node:stream').Duplex, head: Buffer) => boolean;
+  };
 }
 
 export interface RunningService {
@@ -239,6 +248,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     },
   ];
   const routes = [...builtins, ...(opts.routes?.(ctx) ?? [])];
+  const raw = opts.raw?.(ctx);
 
   const ownOrigin = (origin: string) => origin === `http://${LOOPBACK}:${port}` || origin === `http://localhost:${port}`;
   const originAllowed = (origin: string | undefined) => !origin || ownOrigin(origin) || (opts.allowOrigin?.(origin, ctx) ?? false);
@@ -258,6 +268,15 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
         'access-control-max-age': '600',
       });
       return res.end();
+    }
+    if (raw?.http) {
+      try {
+        if (await raw.http(req, res)) return;
+      } catch (err) {
+        log('raw_error', { path: url.pathname, message: (err as Error).message });
+        if (!res.headersSent) return json(res, 500, { error: 'internal', detail: (err as Error).message });
+        return;
+      }
     }
     const route = routes.find((r) => r.method === req.method && r.path === url.pathname);
     if (!route) return json(res, 404, { error: 'not_found', detail: `${req.method} ${url.pathname}` });
@@ -279,6 +298,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
   // ------------------------------------------------------------ WSS
   const wss = new WebSocketServer({ noServer: true });
   server.on('upgrade', (req, socket, head) => {
+    if (raw?.upgrade?.(req, socket, head)) return;
     const url = new URL(req.url ?? '/', `http://${LOOPBACK}`);
     const presented = bearer(req) ?? url.searchParams.get('token');
     const channel = url.searchParams.get('channel') ?? '';

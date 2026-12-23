@@ -394,6 +394,18 @@ export class LotBook {
     return change;
   }
 
+  /**
+   * Clear the closed side of the book (0.16.6, the simulator account's Clear): its pairs, closed lots and
+   * unmatched exits. Open lots and order links stay, so a fill the broker reports again is still known.
+   */
+  clearClosed(): number {
+    const n = this.pairs.length;
+    this.pairs = [];
+    this.unmatched = [];
+    this.lots = this.lots.filter((l) => l.qty > 0);
+    return n;
+  }
+
   /** Forget closed lots and pairs from before `day` (they stay in the journal). */
   rollDay(day: string, dayOf: (iso: string) => string): void {
     this.pairs = this.pairs.filter((p) => dayOf(p.closedAt) >= day);

@@ -7,7 +7,7 @@
 import { OrderEngineStatus } from '@tp/contracts';
 import { readServiceRecord } from '@tp/instance';
 import { PLATFORM_VERSION, runAsMain } from '@tp/service-kit';
-import { guardProfiles, loadProfiles } from './profiles.ts';
+import { guardProfiles, loadProfiles, withSim } from './profiles.ts';
 import { Accounts } from './trading.ts';
 
 const VERSION = PLATFORM_VERSION;
@@ -29,7 +29,7 @@ await runAsMain({
         method: 'GET',
         path: '/v1/status',
         auth: true,
-        handler: () => ({ status: 200, body: OrderEngineStatus.parse({ profiles: guardProfiles(ctx.mode, loadProfiles(ctx.root), (ref) => ctx.store.get(ref) !== undefined) }) }),
+        handler: () => ({ status: 200, body: OrderEngineStatus.parse({ profiles: guardProfiles(ctx.mode, withSim(ctx.mode, loadProfiles(ctx.root)), (ref) => ctx.store.get(ref) !== undefined) }) }),
       },
       ...trading.routes(),
       {

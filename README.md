@@ -106,6 +106,14 @@ A day counts as whole when the recording covers 09:30–16:00 ET with at most tw
 
 `pnpm trader` opens **Live Trader** (with the platform's version),  Trader v01's own screens, copied into `apps/trader` and running on the platform (ADR-0021): quotes, tape, chart and buy/sell volume from the master, account, clock, lots and P/L from the order engine. The originals are never changed. Orders go through the order engine's own order path, as the desk's do: Long and Short send a limit at the price on the button (Full only: fill-or-kill), Sell, Cover and Flatten close the lot at market. Trader v01's own order rules (tolerance, smart entry, advantage pricing, stop loss / take profit, …) are not applied yet; each is reviewed before it is adopted. IMM, Smart entry, Stop / Take profit and Arm exit are removed from the screen for now; [apps/trader/REVIEW.md](apps/trader/REVIEW.md) lists every v01 feature under review and its decision. The ledger's Export downloads the ledger (v01's JSON format); Export Fills downloads today's executions as CSV, from the platform's record.
 
+## The tutor
+
+`pnpm tutor` (DEV) opens **Tutor**, tradeTutor v01's own screens on the platform (ADR-0021): pick a symbol and a day, Load (a day not in the store is offered for fetching from Alpaca history; it is then stored permanently), Play at 1×–30×; FIRE Long or Short and Flatten trade the simulator account, which fills against the replay; the ledger is that account's lots and pairs. Controls the platform does not honour yet are listed in [apps/tutor/REVIEW.md](apps/tutor/REVIEW.md). While a session replays, Live Trader on the same instance shows the replay's prices and refuses entries (exits stay available); stop the replay to trade.
+
+## The simulator
+
+In DEV, the order engine has a built-in account, `sim`, that fills against the session the master is replaying (ADR-0023): market orders at the replayed touch, limits when the replay reaches them, fill-or-kill canceled, nothing without a replay. Practice orders go through the same order engine, rules, lots, P/L and record as live ones. Start a replay from the desk, then trade with `?profile=sim`; the tutor's screens use it.
+
 ## The record
 
 Every decision, order state and fill the desk makes goes into the record (ADR-0020): the order engine sends each line of its journal to the master, which keeps it per New York day in `~/trader-platform-data/record/<mode>/`. `GET /v1/record?day=2026-12-22` reads a day back. Apps append with a token that can do nothing else, and nothing on the order path waits for the record.
