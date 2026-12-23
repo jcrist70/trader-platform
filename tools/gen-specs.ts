@@ -20,7 +20,7 @@ for (const [name, schema] of Object.entries(jsonSchemas())) {
   write(`schemas/${name}.json`, schema);
   written.push(`schemas/${name}.json`);
 }
-for (const svc of ['master', 'order-engine'] as ServiceName[]) {
+for (const svc of ['master', 'order-engine', 'stats'] as ServiceName[]) {
   write(`openapi.${svc}.json`, openApi(svc, PLATFORM_VERSION));
   write(`asyncapi.${svc}.json`, asyncApi(svc, PLATFORM_VERSION));
   written.push(`openapi.${svc}.json`, `asyncapi.${svc}.json`);

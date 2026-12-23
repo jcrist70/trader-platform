@@ -5,6 +5,7 @@
   "type": "string",
   "enum": [
     "master",
-    "order-engine"
+    "order-engine",
+    "stats"
   ]
 }

@@ -1,0 +1,24 @@
+{
+  "id": "cfg.broker-profiles",
+  "kind": "config",
+  "title": "Broker profiles",
+  "status": "is",
+  "milestone": "A0",
+  "rev": "0.3.1",
+  "home": "services/order-engine/src/profiles.ts",
+  "summary": "The broker accounts an instance's order engine may trade, in <instance>/config/profiles.json. Each names its credential item (broker.<id>). Managed with pnpm profiles; the order engine reports per profile whether it is accepted in this mode and whether its keys are present.",
+  "dependsOn": [
+    "svc.order-engine",
+    "cap.live-guard",
+    "cap.keychain"
+  ],
+  "adr": [
+    "0002",
+    "0010"
+  ],
+  "evidence": [
+    "tools/profiles.ts",
+    "tests/profiles.test.ts",
+    "tests/modes.test.ts"
+  ]
+}

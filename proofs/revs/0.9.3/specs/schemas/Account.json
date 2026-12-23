@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "id": "Account",
+  "type": "object",
+  "properties": {
+    "profileId": {
+      "type": "string"
+    },
+    "account": {
+      "$ref": "#/$defs/AccountKind"
+    },
+    "status": {
+      "type": "string"
+    },
+    "equity": {
+      "type": "number"
+    },
+    "cash": {
+      "type": "number"
+    },
+    "buyingPower": {
+      "type": "number"
+    },
+    "daytradeCount": {
+      "type": "number"
+    },
+    "patternDayTrader": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "profileId",
+    "account",
+    "status",
+    "equity",
+    "cash",
+    "buyingPower"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "AccountKind": {
+      "id": "AccountKind",
+      "type": "string",
+      "enum": [
+        "paper",
+        "live"
+      ]
+    }
+  }
+}

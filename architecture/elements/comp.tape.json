@@ -1,0 +1,24 @@
+{
+  "id": "comp.tape",
+  "kind": "component",
+  "title": "Day tape reader and Parquet compaction",
+  "status": "is",
+  "milestone": "R0",
+  "rev": "0.13.0",
+  "home": "services/master/src/market/tape.ts",
+  "summary": "One reader for a symbol-day (Parquet, a compaction cut short, live and fill JSON lines; seam records counted once) used by replay, gap planning, golden tapes and the drift tools; pnpm tapes compact turns finished days into ZSTD Parquet, checked row for row before the JSON lines are deleted.",
+  "dependsOn": [
+    "comp.recorder"
+  ],
+  "adr": [
+    "0011",
+    "0019"
+  ],
+  "evidence": [
+    "services/master/src/market/tape.ts",
+    "services/master/src/market/parquet.ts",
+    "tools/tapes.ts",
+    "python/stats/tpstats/tapes.py",
+    "tests/compact.test.ts"
+  ]
+}

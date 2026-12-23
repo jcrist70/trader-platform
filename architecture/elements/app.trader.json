@@ -1,0 +1,30 @@
+{
+  "id": "app.trader",
+  "kind": "app",
+  "title": "Trader (apps/trader)",
+  "status": "is",
+  "milestone": "R1",
+  "rev": "0.15.4",
+  "home": "apps/trader",
+  "summary": "Trader v01's own screens (renderer and the shared code it imports, copied from ~/Downloads/CURSOR-2026/TRADER-v01 at 8dd3987, now the platform's own, titled TRADER PLATFORM) served by the master at /trader and opened with pnpm trader. Its window.api runs on the platform: quotes, tape, bars and the buy/sell volume split from the master; account, clock, lots, pairs and P/L from the order engine. Orders go through the order engine's own path (limit at the button price; whole-lot exits at market); Trader v01's order rules are reviewed one by one before any is adopted. Parity is measured against TRADER-v01. The quick-dev desk at /desk stays alongside.",
+  "dependsOn": [
+    "svc.master",
+    "svc.order-engine",
+    "comp.trading",
+    "comp.lots"
+  ],
+  "adr": [
+    "0007",
+    "0012",
+    "0021",
+    "0022"
+  ],
+  "evidence": [
+    "apps/trader/SOURCE.json",
+    "apps/trader/build.ts",
+    "apps/trader/src/platform/api.ts",
+    "apps/trader/src/platform/mapping.ts",
+    "apps/trader/src/platform/web.tsx",
+    "tests/trader-app.test.ts"
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "id": "MarketBars",
+  "description": "Today's 1-minute bars from 04:00 ET, oldest first.",
+  "type": "object",
+  "properties": {
+    "symbol": {
+      "type": "string"
+    },
+    "feed": {
+      "type": "string",
+      "enum": [
+        "sip",
+        "iex"
+      ]
+    },
+    "bars": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "t": {
+            "description": "Start of the minute (RFC 3339).",
+            "type": "string"
+          },
+          "o": {
+            "type": "number"
+          },
+          "h": {
+            "type": "number"
+          },
+          "l": {
+            "type": "number"
+          },
+          "c": {
+            "type": "number"
+          },
+          "v": {
+            "type": "number"
+          },
+          "vw": {
+            "type": "number"
+          },
+          "n": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "t",
+          "o",
+          "h",
+          "l",
+          "c",
+          "v"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "symbol",
+    "feed",
+    "bars"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,24 @@
+{
+  "id": "comp.golden",
+  "kind": "component",
+  "title": "Golden tapes",
+  "status": "is",
+  "milestone": "R0",
+  "rev": "0.9.2",
+  "home": "services/master/src/market/golden.ts",
+  "summary": "A recorded day frozen under its content hash (SHA-256 per file and for the tape; id <feed>-<day>-<hash12>), read-only, verified by every reader before use: the master's replay, the stats service's bar builder, pnpm tapes verify.",
+  "dependsOn": [
+    "comp.recorder"
+  ],
+  "adr": [
+    "0011",
+    "0014",
+    "0015"
+  ],
+  "evidence": [
+    "services/master/src/market/golden.ts",
+    "tools/tapes.ts",
+    "python/stats/tpstats/tapes.py",
+    "tests/golden.test.ts"
+  ]
+}

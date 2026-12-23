@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "id": "Order",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "clientOrderId": {
+      "type": "string"
+    },
+    "profileId": {
+      "type": "string"
+    },
+    "symbol": {
+      "type": "string"
+    },
+    "side": {
+      "$ref": "#/$defs/OrderSide"
+    },
+    "qty": {
+      "type": "number"
+    },
+    "filledQty": {
+      "type": "number"
+    },
+    "filledAvgPrice": {
+      "type": "number"
+    },
+    "type": {
+      "type": "string"
+    },
+    "limitPrice": {
+      "type": "number"
+    },
+    "timeInForce": {
+      "type": "string"
+    },
+    "extendedHours": {
+      "type": "boolean"
+    },
+    "status": {
+      "$ref": "#/$defs/OrderStatus"
+    },
+    "createdAt": {
+      "type": "string"
+    },
+    "updatedAt": {
+      "type": "string"
+    },
+    "filledAt": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "clientOrderId",
+    "profileId",
+    "symbol",
+    "side",
+    "qty",
+    "filledQty",
+    "type",
+    "timeInForce",
+    "extendedHours",
+    "status",
+    "createdAt"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "OrderSide": {
+      "id": "OrderSide",
+      "type": "string",
+      "enum": [
+        "buy",
+        "sell"
+      ]
+    },
+    "OrderStatus": {
+      "id": "OrderStatus",
+      "description": "The broker's order status (new, accepted, partially_filled, filled, canceled, rejected, expired, …).",
+      "type": "string"
+    }
+  }
+}

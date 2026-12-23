@@ -1,15 +1,22 @@
 /**
- * Master service (ADR-0001). Rev 0.1.0: the shell — health, instance, discovery of every service in its
- * instance, and a status page at `/` (the first web URL). Market hub, data, record, jobs, and stats
- * arrive as components in later revs. The master reads the order engine; it never places, changes,
+ * Master service (ADR-0001): health, instance, discovery of every service in its instance, the status
+ * page at `/`, the market hub (0.4.0) with its `market` channel, and the desk page at `/desk`. Data,
+ * record, jobs, and stats arrive as components in later revs. The master reads the order engine; it never places, changes,
  * or cancels orders, and it does not supervise the order engine.
  */
 import { Health, ServicesView, type ServiceName, type ServicesView as ServicesViewT } from '@tp/contracts';
-import { readServiceRecord } from '@tp/instance';
+import { readFileSync } from 'node:fs';
+import { ensureToken, readServiceRecord, recordRoot } from '@tp/instance';
+import { RecordStore, recordRoutes } from './record/record.ts';
+import { buildTrader, traderHtml } from '../../../apps/trader/build.ts';
+import { buildTutor, tutorHtml } from '../../../apps/tutor/build.ts';
+import { MarketHub } from './market/hub.ts';
+import { replayAllowed } from './market/replay.ts';
+import { Simulator } from './sim/sim.ts';
 import { PLATFORM_VERSION, runAsMain, type ServiceContext } from '@tp/service-kit';
 
 const VERSION = PLATFORM_VERSION;
-const SERVICES: ServiceName[] = ['master', 'order-engine'];
+const SERVICES: ServiceName[] = ['master', 'order-engine', 'stats'];
 
 async function servicesView(ctx: ServiceContext): Promise<ServicesViewT> {
   const services = await Promise.all(
@@ -43,21 +50,66 @@ function statusPage(ctx: ServiceContext, view: ServicesViewT): string {
 table{border-collapse:collapse;margin-top:16px}td,th{padding:6px 14px;border-bottom:1px solid #1f2937;text-align:left}.ok{color:#4ade80}.down{color:#f87171}code{color:#93c5fd}</style></head>
 <body><h1>trader-platform <span class="mode">${ctx.mode.toUpperCase()}</span></h1>
 <div>Instance root <code>${esc(ctx.root)}</code></div>
+<div>Credentials <code>${esc(ctx.store.description)}</code> · namespace <code>${esc(ctx.store.namespace)}</code></div>
 <table><tr><th>Service</th><th>State</th><th>Version</th><th>Uptime</th><th>Boot</th></tr>${rows}</table>
+<p>Desk: run <code>pnpm desk</code> to open it signed in.</p>
 <p><a style="color:#93c5fd" href="/health">/health</a> · <a style="color:#93c5fd" href="/openapi.json">/openapi.json</a></p></body></html>`;
 }
+
+let hub: MarketHub | undefined;
+/** The broker simulator (0.16.0, ADR-0023), DEV and TEST only: fills against the replay. */
+let sim: Simulator | undefined;
+const deskHtml = readFileSync(new URL('./desk/desk.html', import.meta.url), 'utf8');
 
 await runAsMain({
   service: 'master',
   version: VERSION,
-  routes: (ctx) => [
-    { method: 'GET', path: '/v1/services', auth: true, handler: async () => ({ status: 200, body: await servicesView(ctx) }) },
-    { method: 'GET', path: '/', auth: false, handler: async () => ({ status: 200, body: statusPage(ctx, await servicesView(ctx)), contentType: 'text/html; charset=utf-8' }) },
-    {
-      method: 'GET',
-      path: '/openapi.json',
-      auth: false,
-      handler: async () => ({ status: 200, body: (await import('@tp/contracts/specs')).openApi('master', VERSION) }),
-    },
-  ],
+  channels: ['market', 'record'],
+  routes: (ctx) => {
+    hub = new MarketHub(ctx);
+    // The record (R1): the narrow token apps append with, kept in the OS credential store like every token.
+    ensureToken(ctx.store, 'token.record');
+    const record = new RecordStore(recordRoot(ctx.mode, ctx.root));
+    if (replayAllowed(ctx.mode)) {
+      const s = new Simulator({ secret: () => ctx.store.get('token.record'), root: ctx.root, log: ctx.log });
+      sim = s;
+      hub.tapReplay({ quote: (q) => s.quote(q), trade: (t) => s.trade(t), status: (st) => s.status(st) });
+    }
+    return [
+      { method: 'GET', path: '/v1/sim', auth: true, handler: () => (sim ? { status: 200, body: sim.view() } : { status: 404, body: { error: 'not_found', detail: 'The simulator runs in DEV and TEST only.' } }) },
+      ...recordRoutes(ctx, record),
+      { method: 'GET', path: '/v1/services', auth: true, handler: async () => ({ status: 200, body: await servicesView(ctx) }) },
+      // Browsers ask every page's server for an icon; answer instead of logging a 404 on every page load.
+      { method: 'GET', path: '/favicon.ico', auth: false, handler: () => ({ status: 204, body: '', contentType: 'image/x-icon' }) },
+      { method: 'GET', path: '/', auth: false, handler: async () => ({ status: 200, body: statusPage(ctx, await servicesView(ctx)), contentType: 'text/html; charset=utf-8' }) },
+      // The desk page carries no data; it reads the token from its URL fragment (pnpm desk) and calls /v1 like any client.
+      { method: 'GET', path: '/desk', auth: false, handler: () => ({ status: 200, body: deskHtml, contentType: 'text/html; charset=utf-8' }) },
+      // Trader's screens on the platform (0.15.0, ADR-0021): like the desk, the page carries no data and signs in from its URL fragment (pnpm trader).
+      { method: 'GET', path: '/trader', auth: false, handler: () => ({ status: 200, body: traderHtml(), contentType: 'text/html; charset=utf-8' }) },
+      { method: 'GET', path: '/trader/app.js', auth: false, handler: async () => ({ status: 200, body: (await buildTrader()).js, contentType: 'text/javascript; charset=utf-8' }) },
+      { method: 'GET', path: '/trader/app.css', auth: false, handler: async () => ({ status: 200, body: (await buildTrader()).css, contentType: 'text/css; charset=utf-8' }) },
+      // The tutor's screens (0.16.1): tradeTutor v01's, on the replay and the simulator account (pnpm tutor).
+      { method: 'GET', path: '/tutor', auth: false, handler: () => ({ status: 200, body: tutorHtml(), contentType: 'text/html; charset=utf-8' }) },
+      { method: 'GET', path: '/tutor/app.js', auth: false, handler: async () => ({ status: 200, body: (await buildTutor()).js, contentType: 'text/javascript; charset=utf-8' }) },
+      { method: 'GET', path: '/tutor/app.css', auth: false, handler: async () => ({ status: 200, body: (await buildTutor()).css, contentType: 'text/css; charset=utf-8' }) },
+      ...hub.routes(),
+      {
+        method: 'GET',
+        path: '/openapi.json',
+        auth: false,
+        handler: async () => ({ status: 200, body: (await import('@tp/contracts/specs')).openApi('master', VERSION) }),
+      },
+    ];
+  },
+  raw: () => ({
+    http: (req, res) => (sim ? sim.http(req, res) : Promise.resolve(false)),
+    upgrade: (req, socket, head) => sim?.upgrade(req, socket, head) ?? false,
+  }),
+  onStart: async () => {
+    const stopHub = await hub?.start();
+    return async () => {
+      sim?.stop();
+      if (typeof stopHub === 'function') await stopHub();
+    };
+  },
 });

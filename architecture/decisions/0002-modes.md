@@ -26,7 +26,7 @@ Within an instance, one process per service: a lock file in `run/` refuses a sec
 
 Restarting is normal. Every boot gets a new boot id. Stream clients that see a new boot id get a reset and continue from the new boot (ADR-0004).
 
-Market data in DEV (later rev): the DEV hub subscribes to the PROD hub, uses its own data key, or plays back a recorded session. PROD writes the raw store; DEV reads it and writes only its own derived sets.
+Market data in DEV (later rev): the DEV hub subscribes to the PROD hub, uses its own data key, or plays back a recorded session. PROD writes the raw store; DEV reads it and writes only its own derived sets. (Refined by ADR-0011: the one writer is whichever master holds the key's live stream, decided by a lock.)
 
 Promotion (later rev): a release build from a tagged commit with all TEST gates green, installed as PROD; migrations run only on PROD start after an automatic backup; the previous release stays installed for rollback.
 

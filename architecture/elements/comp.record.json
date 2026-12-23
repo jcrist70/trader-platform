@@ -2,16 +2,24 @@
   "id": "comp.record",
   "kind": "component",
   "title": "Trade record",
-  "status": "will",
+  "status": "is",
   "milestone": "R1",
-  "home": "services/master",
-  "summary": "One record across Trader, tradeTutor, and tradeAgent, with click, fill, and exit times.",
+  "home": "services/master/src/record/record.ts",
+  "summary": "One record of every decision, order state and fill, across the platform's apps (the desk now; the tutor and the agent as they are built), appended through the master (POST /v1/record, idempotent by event id) with a token that opens nothing else, kept per New York day in ~/trader-platform-data/record/<mode>. The order engine writes the desk's entries from its journal through a spool, so nothing on the order path waits. Trader v01 is never modified.",
   "dependsOn": [
     "svc.master",
-    "comp.journal"
+    "comp.journal",
+    "comp.data-folder"
   ],
   "adr": [
-    "0001"
+    "0001",
+    "0020"
   ],
-  "evidence": []
+  "evidence": [
+    "services/master/src/record/record.ts",
+    "packages/client/src/record.ts",
+    "services/order-engine/src/trading.ts",
+    "tests/record.test.ts"
+  ],
+  "rev": "0.14.0"
 }

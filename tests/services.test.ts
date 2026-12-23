@@ -38,13 +38,14 @@ describe('two services in one TEST instance', () => {
     assert.equal((await fetch(`${master.base}/v1/instance`, { headers: { authorization: `Bearer ${wrong}` } })).status, 401, 'the order engine token does not open the master');
     const c = createClient({ baseUrl: master.base, token: tokenFor(master.root, 'test', 'master') });
     const info = InstanceInfo.parse(await c.instance());
-    assert.equal(info.keychainNamespace, 'trader-platform.test');
+    assert.match(info.credentials.namespace, /^trader-platform\.test\.[0-9a-f]{8}$/, 'a TP_HOME instance gets its own namespace');
+    assert.equal(info.credentials.backend, 'file');
   });
 
   test('the master sees both services; the status page (a web URL) shows them', async () => {
     const c = createClient({ baseUrl: master.base, token: tokenFor(master.root, 'test', 'master') });
     const view = ServicesView.parse(await c.get('/v1/services'));
-    assert.deepEqual(view.services.map((s) => [s.service, s.running]), [['master', true], ['order-engine', true]]);
+    assert.deepEqual(view.services.map((s) => [s.service, s.running]), [['master', true], ['order-engine', true], ['stats', false]], 'the stats service is listed, and not started by this test');
     const html = await (await fetch(`${master.base}/`)).text();
     assert.match(html, /order-engine/);
     assert.match(html, /TEST/);

@@ -2,16 +2,24 @@
   "id": "comp.market-hub",
   "kind": "component",
   "title": "Market hub",
-  "status": "will",
+  "status": "is",
   "milestone": "A0",
-  "home": "services/master",
-  "summary": "One SIP WebSocket per data key, fanned out to every client. The DEV hub reads PROD's hub, its own key, or a recorded session.",
+  "rev": "0.4.0",
+  "home": "services/master/src/market",
+  "summary": "One Alpaca stream (SIP or IEX) per data key, fanned out on the master's market channel: trades, quotes coalesced to 100 ms, 1-minute bars, and hub status in plain words (no key, refused by another program holding the key's one connection). A key without SIP falls back to IEX for stream, snapshots, and bars together, persistently flagged, and returns to SIP by itself when the plan allows (0.5.1). The watch list persists, so a restart resubscribes. REST for today's bars and snapshots. Next: the DEV hub reading PROD's hub or a recorded session.",
   "dependsOn": [
-    "svc.master"
+    "svc.master",
+    "cap.keychain"
   ],
   "adr": [
     "0001",
-    "0002"
+    "0002",
+    "0010"
   ],
-  "evidence": []
+  "evidence": [
+    "services/master/src/market/hub.ts",
+    "services/master/src/market/alpaca.ts",
+    "tests/market.test.ts",
+    "tests/mock-alpaca.ts"
+  ]
 }

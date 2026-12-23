@@ -1,0 +1,152 @@
+{
+  "generatedAt": "2026-12-22T17:17:45.722Z",
+  "tape": {
+    "source": "a seeded made-up December day",
+    "symbol": "SYNTH",
+    "day": "2026-12-17",
+    "barsSource": "made-up, odd lots excluded from OHLC as Alpaca does",
+    "bars": 450,
+    "trades": 18492,
+    "quotes": 18492
+  },
+  "builders": [
+    {
+      "name": "tape",
+      "note": "the day tape's own bars (made-up, odd lots excluded from OHLC as Alpaca does); the reference",
+      "sessionMinutes": 390,
+      "missing": 0,
+      "outside": 60,
+      "differ": {
+        "o": 0,
+        "h": 0,
+        "l": 0,
+        "c": 0,
+        "any": 0
+      },
+      "maxDiff": 0,
+      "volumePct": 0,
+      "firstLast": [
+        "08:30",
+        "15:59"
+      ],
+      "examples": []
+    },
+    {
+      "name": "all prints",
+      "note": "every trade, no condition filter",
+      "sessionMinutes": 390,
+      "missing": 0,
+      "outside": 60,
+      "differ": {
+        "o": 30,
+        "h": 193,
+        "l": 214,
+        "c": 28,
+        "any": 292
+      },
+      "maxDiff": 0.07,
+      "volumePct": 0,
+      "firstLast": [
+        "08:30",
+        "15:59"
+      ],
+      "examples": [
+        "09:30: 14.59/14.63/14.55/14.56 vs 14.59/14.61/14.55/14.56",
+        "09:31: 14.55/14.62/14.44/14.54 vs 14.55/14.56/14.50/14.54",
+        "09:33: 14.52/14.54/14.43/14.47 vs 14.52/14.52/14.45/14.47"
+      ]
+    },
+    {
+      "name": "mdx-embed",
+      "note": "trading-tools buildBars with its bar rules (numeric condition codes)",
+      "sessionMinutes": 390,
+      "missing": 0,
+      "outside": 60,
+      "differ": {
+        "o": 30,
+        "h": 193,
+        "l": 214,
+        "c": 28,
+        "any": 292
+      },
+      "maxDiff": 0.07,
+      "volumePct": 0,
+      "firstLast": [
+        "08:30",
+        "15:59"
+      ],
+      "examples": [
+        "09:30: 14.59/14.63/14.55/14.56 vs 14.59/14.61/14.55/14.56",
+        "09:31: 14.55/14.62/14.44/14.54 vs 14.55/14.56/14.50/14.54",
+        "09:33: 14.52/14.54/14.43/14.47 vs 14.52/14.52/14.45/14.47"
+      ]
+    },
+    {
+      "name": "Trader v01 chart",
+      "note": "live candle from quote mids merged with polled bars (chartBars.ts)",
+      "sessionMinutes": 390,
+      "missing": 0,
+      "outside": 60,
+      "differ": {
+        "o": 390,
+        "h": 21,
+        "l": 389,
+        "c": 1,
+        "any": 390
+      },
+      "maxDiff": 0.015,
+      "volumePct": -0.24,
+      "firstLast": [
+        "08:30",
+        "15:59"
+      ],
+      "examples": [
+        "09:30: 14.59/14.61/14.54/14.56 vs 14.59/14.61/14.55/14.56",
+        "09:31: 14.54/14.57/14.48/14.54 vs 14.55/14.56/14.50/14.54",
+        "09:32: 14.54/14.57/14.50/14.52 vs 14.54/14.57/14.51/14.52"
+      ]
+    },
+    {
+      "name": "tradeTutor v01 replay",
+      "note": "bars its replay loads for the day (alpacaBars.ts); asked Alpaca for 05:10–20:00 UTC",
+      "sessionMinutes": 330,
+      "missing": 60,
+      "outside": 60,
+      "differ": {
+        "o": 0,
+        "h": 0,
+        "l": 0,
+        "c": 0,
+        "any": 0
+      },
+      "maxDiff": 0,
+      "volumePct": 0,
+      "firstLast": [
+        "08:30",
+        "14:59"
+      ],
+      "examples": []
+    },
+    {
+      "name": "tradeAgent v01 replay",
+      "note": "bars its replay loads for the day (alpacaBars.ts); asked Alpaca for 05:10–20:00 UTC",
+      "sessionMinutes": 330,
+      "missing": 60,
+      "outside": 60,
+      "differ": {
+        "o": 0,
+        "h": 0,
+        "l": 0,
+        "c": 0,
+        "any": 0
+      },
+      "maxDiff": 0,
+      "volumePct": 0,
+      "firstLast": [
+        "08:30",
+        "14:59"
+      ],
+      "examples": []
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "python": {
+    "ok": false,
+    "path": "/Users/jcrist/.venv/bin/python3",
+    "version": "3.12.14",
+    "packages": {
+      "numpy": "missing",
+      "pandas": "missing",
+      "sklearn": "missing",
+      "pyarrow": "missing",
+      "scipy": "missing"
+    },
+    "tried": [
+      "/Users/jcrist/.venv/bin/python3",
+      "python3",
+      "python"
+    ],
+    "message": "missing numpy, pandas, sklearn (pip install -r python/stats/requirements.txt)"
+  },
+  "source": {
+    "repo": "trendstat",
+    "commit": "f4425f0"
+  },
+  "dataDir": "/var/folders/7v/sjhgm65n1bxdpcsm0b95w88c0000gn/T/tp-home-8AopWY/dev/stats/data",
+  "jobs": {
+    "running": 0,
+    "queued": 0,
+    "total": 0
+  }
+}

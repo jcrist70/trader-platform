@@ -1,0 +1,35 @@
+{
+  "mode": "dev",
+  "services": [
+    {
+      "service": "master",
+      "running": true,
+      "health": {
+        "ok": true,
+        "service": "master",
+        "mode": "dev",
+        "version": "0.5.1",
+        "contracts": "0.4.1",
+        "bootId": "eb807b1d-e475-4647-bf36-7384ecf2e01c",
+        "startedAt": "2026-12-21T17:08:32.126Z",
+        "uptimeMs": 314,
+        "pid": 24083
+      }
+    },
+    {
+      "service": "order-engine",
+      "running": true,
+      "health": {
+        "ok": true,
+        "service": "order-engine",
+        "mode": "dev",
+        "version": "0.5.1",
+        "contracts": "0.4.1",
+        "bootId": "01f69d2c-442c-4c16-8888-93fab75a28ca",
+        "startedAt": "2026-12-21T17:08:32.262Z",
+        "uptimeMs": 178,
+        "pid": 24085
+      }
+    }
+  ]
+}

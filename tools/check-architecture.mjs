@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const EL_DIR = join(ROOT, 'architecture', 'elements');
 const ADR_DIR = join(ROOT, 'architecture', 'decisions');
-const KINDS = ['service', 'component', 'package', 'capability', 'interface', 'config', 'policy'];
+const KINDS = ['app', 'service', 'component', 'package', 'capability', 'interface', 'config', 'policy'];
 const STATUSES = ['is', 'will', 'can'];
 const MILESTONES = ['A0', 'R0', 'R1', 'R2', 'R3', 'R4'];
 const args = new Set(process.argv.slice(2));

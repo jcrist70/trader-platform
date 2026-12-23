@@ -1,0 +1,889 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Desk · trader-platform</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+<style>
+  :root {
+    --bg: #0b0f17; --panel: #0f1520; --line: #1c2533; --text: #e2e8f0; --muted: #8b97a8;
+    --up: #22c55e; --down: #ef4444; --accent: #60a5fa; --warn: #f59e0b;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px system-ui, -apple-system, Segoe UI, sans-serif; }
+  .app { display: grid; grid-template-rows: 44px auto auto auto auto 1fr; grid-template-columns: 230px minmax(0, 1fr) 330px; grid-template-areas: "top top top" "replay replay replay" "banner banner banner" "recon recon recon" "msg msg msg" "watch main tape"; height: 100vh; }
+  #reconBanner { grid-area: recon; padding: 6px 14px; background: #3a0f12; color: #fecaca; border-bottom: 1px solid #7f1d1d; display: none; font-size: 12.5px; font-weight: 600; }
+  #reconBanner.show { display: block; }
+  /* Replay (0.8.0): a recorded session playing back through the desk. */
+  #replayBar { grid-area: replay; display: none; align-items: center; gap: 10px; padding: 5px 14px; background: #10233f; color: #bfdbfe; border-bottom: 1px solid #1e3a8a; font-size: 12.5px; flex-wrap: wrap; }
+  #replayBar.show { display: flex; }
+  #replayBar b { color: #fff; }
+  #replayBar .rclock { font-family: var(--mono); font-weight: 600; color: #fff; }
+  #replayBar button, #replayPanel button { background: #1e3a8a; color: #dbeafe; border: 1px solid #2c4c9a; border-radius: 5px; padding: 2px 8px; font: 600 11.5px system-ui, sans-serif; cursor: pointer; }
+  #replayBar button.on, #replayPanel button.on { background: #3b82f6; color: #fff; }
+  #replayBar .note { color: #93c5fd; margin-left: auto; }
+  #replayBtn { cursor: pointer; display: none; }
+  #replayBtn.on { border-color: #3b82f6; color: #93c5fd; }
+  #replayPanel { position: fixed; top: 44px; left: 14px; z-index: 30; display: none; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; width: 330px; box-shadow: 0 8px 24px #0008; font-size: 12.5px; }
+  #replayPanel.show { display: block; }
+  #replayPanel .line { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
+  #replayPanel label { width: 52px; color: var(--muted); }
+  #replayPanel select, #replayPanel input { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 4px 6px; font: 12px var(--mono); }
+  #replayPanel .hint { color: var(--muted); font-size: 11.5px; margin-top: 8px; }
+  body.replaying .lotx button, body.replaying #flatAll, body.replaying #closeSel { opacity: .35; pointer-events: none; }
+  #toasts { position: fixed; top: 52px; right: 344px; display: flex; flex-direction: column; gap: 6px; z-index: 20; max-width: 520px; }
+  .toast { padding: 8px 12px; border-radius: 7px; font-size: 12.5px; line-height: 1.4; box-shadow: 0 4px 14px rgba(0,0,0,.4); border: 1px solid; }
+  .toast.info { background: #0f2a1a; border-color: #166534; color: #bbf7d0; }
+  .toast.warn { background: #2b2108; border-color: #a16207; color: #fde68a; }
+  .toast.error { background: #3a0f12; border-color: #b91c1c; color: #fecaca; }
+  .pc { grid-column: 1 / -1; padding: 0 0 3px 14px; color: var(--muted); font-size: 11px; white-space: normal; border-bottom: none; }
+  .pc b { font-weight: 600; color: var(--text, #cbd5e1); margin-right: 6px; }
+  .pc .uf { color: #f59e0b; margin-left: 8px; }
+  .pc .rt { color: #f59e0b; cursor: help; }
+  .tag { font: 600 9.5px system-ui, sans-serif; padding: 1px 4px; border-radius: 3px; background: #1f2937; color: var(--muted); margin-left: 4px; text-transform: uppercase; }
+  .lotx { display: flex; gap: 4px; justify-content: flex-end; align-items: center; }
+  .lotx input { width: 46px; background: var(--bg); border: 1px solid var(--line); color: var(--text); padding: 2px 5px; border-radius: 5px; font: 11.5px var(--mono); }
+  .lotx .working { color: #fcd34d; font-size: 11px; white-space: nowrap; }
+  #recon { font: 600 11px system-ui, sans-serif; text-transform: none; letter-spacing: 0; cursor: help; }
+  #recon.ok { color: var(--up); } #recon.pending { color: #fcd34d; } #recon.bad { color: var(--down); }
+  #banner { grid-area: banner; padding: 5px 14px; background: #2b2108; color: #fcd34d; border-bottom: 1px solid #4a3a10; display: none; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: help; }
+  #banner .i { display: inline-block; margin-left: 6px; width: 15px; height: 15px; line-height: 15px; text-align: center; border-radius: 50%; border: 1px solid #a16207; font-size: 10px; font-weight: 700; }
+  #banner.show { display: block; }
+  #banner b { color: #fde68a; }
+  .pill.iex { border-color: #4a3a10; color: #fcd34d; }
+  .rec-on .dot { background: var(--down); animation: blink 1.4s infinite; } @keyframes blink { 50% { opacity: .25; } }
+  header { grid-area: top; display: flex; align-items: center; gap: 14px; padding: 0 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  header .brand { font-weight: 600; letter-spacing: .2px; }
+  .badge { padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 600; }
+  .mode-prod { background: #7f1d1d; } .mode-dev { background: #1e3a8a; } .mode-test { background: #374151; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); font-size: 12px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .st-live .dot { background: var(--up); box-shadow: 0 0 6px var(--up); }
+  .st-connecting .dot { background: var(--warn); }
+  .st-refused .dot, .st-error .dot, .st-no-keys .dot { background: var(--down); }
+  header .spacer { flex: 1; }
+  header .clock { font-family: var(--mono); color: var(--muted); }
+  #msg { grid-area: msg; padding: 8px 14px; background: #2a1414; color: #fecaca; border-bottom: 1px solid #4c1d1d; display: none; }
+  #msg.show { display: block; }
+  aside.watch { grid-area: watch; border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+  .watch form { padding: 10px; border-bottom: 1px solid var(--line); }
+  input[type=text] { width: 100%; background: var(--bg); border: 1px solid var(--line); color: var(--text); padding: 7px 9px; border-radius: 6px; font: 13px var(--mono); text-transform: uppercase; }
+  input[type=text]:focus { outline: none; border-color: var(--accent); }
+  .wl { overflow: auto; flex: 1; }
+  .wl .row { display: grid; grid-template-columns: 1fr auto auto 16px; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); cursor: pointer; align-items: center; }
+  .wl .row:hover { background: #121a27; } .wl .row.sel { background: #13213a; }
+  .wl .sym { font-weight: 600; font-family: var(--mono); }
+  .wl .px, .wl .ch { font-family: var(--mono); text-align: right; }
+  .wl .x { color: var(--muted); visibility: hidden; text-align: center; } .wl .row:hover .x { visibility: visible; }
+  .wl .x:hover { color: var(--down); }
+  .empty { color: var(--muted); padding: 14px 10px; line-height: 1.5; }
+  main { grid-area: main; display: grid; grid-template-rows: auto 1fr; grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; }
+  .quote { display: flex; align-items: baseline; gap: 22px; padding: 12px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .quote .sym { font: 600 22px var(--mono); }
+  .quote .last { font: 600 26px var(--mono); }
+  .quote .chg { font: 14px var(--mono); }
+  .quote .ba { font: 14px var(--mono); color: var(--muted); }
+  .quote .ba b { color: var(--text); font-weight: 600; }
+  .quote .day { font: 12px var(--mono); color: var(--muted); }
+  .up { color: var(--up); } .down { color: var(--down); }
+  #chart { position: relative; min-height: 0; }
+  #chart .note { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); text-align: center; padding: 20px; }
+  aside.tape { grid-area: tape; border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+  .tape h3 { margin: 0; padding: 10px 12px; font-size: 12px; color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--line); text-transform: uppercase; letter-spacing: .6px; }
+  .tape .rows { overflow: hidden; flex: 1; font: 12px var(--mono); }
+  .tape .t { display: grid; grid-template-columns: 1fr auto 70px; gap: 10px; padding: 2px 12px; }
+  .tape .t .tm { color: var(--muted); }
+  .tape .t .sz { text-align: right; }
+  .tape .t.big { font-weight: 700; background: #141d2c; }
+  main { grid-template-rows: auto 1fr 210px; }
+  .bottom { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border-top: 1px solid var(--line); min-height: 0; }
+  .bottom section { border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+  .bottom section:last-child { border-right: none; }
+  .ordbox { border-bottom: 1px solid var(--line); display: flex; flex-direction: column; max-height: 150px; min-height: 0; }
+  .ordbox .grid { flex: 1; }
+  .bottom h3, .ticket h3, .ordbox h3 { margin: 0; padding: 8px 12px; font-size: 11px; color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--line); text-transform: uppercase; letter-spacing: .6px; display: flex; justify-content: space-between; }
+  .grid { overflow: auto; flex: 1; font: 12px var(--mono); }
+  .grid .r { display: grid; gap: 8px; padding: 4px 12px; border-bottom: 1px solid #131a25; align-items: center; }
+  .grid .r.h { color: var(--muted); font-size: 11px; position: sticky; top: 0; background: var(--bg); }
+  .pos .r { grid-template-columns: minmax(0, 1fr) 5ch 4ch 6.5ch 9ch 100px; white-space: nowrap; gap: 6px; padding: 4px 8px; }
+  .trd .r { grid-template-columns: 8.5ch minmax(0, 1fr) 4ch 13.5ch 8.5ch; white-space: nowrap; gap: 6px; padding: 4px 8px; }
+  .flat { background: transparent; border: 1px solid #3b4558; color: var(--text); border-radius: 5px; padding: 2px 6px; font: 600 11px system-ui, sans-serif; cursor: pointer; }
+  .flat:hover { border-color: var(--warn); color: #fde68a; }
+  .flat.all { padding: 1px 7px; font-size: 10.5px; text-transform: none; letter-spacing: 0; }
+  #plTotal { text-transform: none; letter-spacing: 0; font: 600 12px var(--mono); }
+  .go .close { grid-column: 1 / span 2; background: #374151; } .go .close:hover { background: #4b5563; }
+  .ord .r { grid-template-columns: minmax(0, 1fr) 9ch 10ch 7.5ch 14px; white-space: nowrap; gap: 6px; padding: 4px 10px; }
+  .fil .r { grid-template-columns: 1fr .8fr .6fr .6fr 1fr; }
+  .grid .num { text-align: right; }
+  /* Cells shrink and clip instead of widening the column (narrow windows). */
+  .grid .r > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .pc { padding-left: 10px; }
+  @media (max-width: 1440px) { .app { grid-template-columns: 160px minmax(0, 1fr) 290px; } #toasts { right: 304px; } .bottom .grid { font-size: 11.5px; } }
+  @media (max-width: 1200px) { .app { grid-template-columns: 130px minmax(0, 1fr) 290px; } #toasts { right: 304px; } .bottom .grid { font-size: 11px; } }
+  .grid .cx { color: var(--muted); cursor: pointer; text-align: center; } .grid .cx:hover { color: var(--down); }
+  .grid .none { color: var(--muted); padding: 10px 12px; font-family: system-ui, sans-serif; }
+  .ticket { border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+  .ticket .acct { padding: 8px 12px; font-size: 12px; color: var(--muted); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .ticket .acct b { color: var(--text); font-weight: 600; }
+  .paper { background: #3b2f0b; color: #fcd34d; } .live { background: #7f1d1d; color: #fecaca; }
+  .ticket .line { display: flex; gap: 6px; padding: 4px 12px; align-items: center; }
+  .ticket label { color: var(--muted); font-size: 12px; width: 44px; }
+  .ticket input[type=number] { width: 92px; background: var(--bg); border: 1px solid var(--line); color: var(--text); padding: 6px 8px; border-radius: 6px; font: 13px var(--mono); }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .seg button, .chip { background: transparent; color: var(--muted); border: 0; padding: 5px 10px; font: 12px system-ui, sans-serif; cursor: pointer; }
+  .seg button.on { background: #1b2a44; color: var(--text); }
+  .chip { border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
+  .chip:hover { color: var(--text); border-color: var(--accent); }
+  .go { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 8px 12px 2px; }
+  .go button { border: 0; border-radius: 7px; padding: 10px 6px; font: 600 13px system-ui, sans-serif; color: #fff; cursor: pointer; }
+  .go .buy { background: #15803d; } .go .sell { background: #b91c1c; }
+  .go button:disabled { opacity: .35; cursor: not-allowed; }
+  .ticket .result { padding: 4px 12px 0; font-size: 12px; min-height: 18px; color: var(--muted); }
+  .ticket .result.err { color: #fca5a5; } .ticket .result.ok { color: #86efac; }
+  #signin { position: fixed; inset: 0; background: rgba(5,8,12,.92); display: none; align-items: center; justify-content: center; }
+  #signin.show { display: flex; }
+  #signin div { max-width: 420px; line-height: 1.6; background: var(--panel); border: 1px solid var(--line); padding: 22px 26px; border-radius: 10px; }
+  code { font-family: var(--mono); color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <span class="brand">trader-platform</span>
+    <span id="mode" class="badge">…</span>
+    <span id="state" class="pill st-idle"><span class="dot"></span><span id="stateText">connecting to master</span></span>
+    <span id="feed" class="pill" title="Market-data feed">feed …</span>
+    <span id="rec" class="pill" title="Session recorder">REC …</span>
+    <span id="replayBtn" class="pill" title="Play a recorded session back through the desk (DEV and TEST)">▶ Replay</span>
+    <span class="spacer"></span>
+    <span id="session" class="pill">…</span>
+    <span id="clock" class="clock">--:--:-- ET</span>
+  </header>
+  <div id="replayBar"></div>
+  <div id="replayPanel">
+    <div class="line"><label>Day</label><select id="rpDay"></select></div>
+    <div class="line"><label>From</label><input id="rpFrom" type="time" step="1" value="09:30"> <span style="color:var(--muted)">ET</span></div>
+    <div class="line"><label>Speed</label><span id="rpSpeeds"></span></div>
+    <div class="line"><label></label><button id="rpStart">Start replay</button><button id="rpClose">Close</button></div>
+    <div class="hint" id="rpHint">Plays a recorded day from the store through the chart, quotes, and time &amp; sales. Orders are off while it plays.</div>
+  </div>
+  <div id="banner"></div>
+  <div id="reconBanner"></div>
+  <div id="msg"></div>
+  <aside class="watch">
+    <form id="add" autocomplete="off"><input id="addSym" type="text" placeholder="Add symbol, e.g. RGTI" maxlength="10" spellcheck="false"></form>
+    <div id="wl" class="wl"></div>
+  </aside>
+  <main>
+    <div class="quote">
+      <span id="qSym" class="sym">—</span>
+      <span id="qLast" class="last">—</span>
+      <span id="qChg" class="chg"></span>
+      <span class="ba">Bid <b id="qBid">—</b> × <span id="qBidSz">—</span> · Ask <b id="qAsk">—</b> × <span id="qAskSz">—</span> · Spread <span id="qSpr">—</span></span>
+      <span id="qDay" class="day"></span>
+    </div>
+    <div id="chart"><div class="note" id="chartNote">Add a symbol on the left to start.</div></div>
+    <div class="bottom">
+      <section><h3>Lots <span><span id="recon"></span> <span id="plTotal"></span> <button id="flatAll" class="flat all" style="display:none" title="Cancel every working order and close every lot at market">Flatten all</button></span></h3><div id="pos" class="grid pos"></div></section>
+      <section><h3>Trades today</h3><div id="trd" class="grid trd"></div></section>
+    </div>
+  </main>
+  <aside class="tape">
+    <div class="ticket">
+      <h3>Order <span id="tkSym"></span></h3>
+      <div class="acct" id="acct">Order engine: not connected</div>
+      <div class="line"><label>Qty</label><input id="qty" type="number" min="1" step="1" value="100">
+        <button class="chip" data-q="1">1</button><button class="chip" data-q="10">10</button><button class="chip" data-q="100">100</button><button class="chip" data-q="500">500</button></div>
+      <div class="line"><label>Type</label><span class="seg"><button id="tMkt" class="on">Market</button><button id="tLmt">Limit</button></span></div>
+      <div class="line" id="lmtLine" style="display:none"><label>Limit</label><input id="lmt" type="number" min="0" step="0.01">
+        <button class="chip" id="atBid">Bid</button><button class="chip" id="atMid">Mid</button><button class="chip" id="atAsk">Ask</button></div>
+      <div class="line" id="extLine" style="display:none"><label></label><label style="width:auto"><input id="ext" type="checkbox"> extended hours</label></div>
+      <div class="line"><label></label><label style="width:auto" title="On: a day order that may fill in parts. Off: fill-or-kill (Full only). Applies to entries and lot exits."><input id="partial" type="checkbox" checked> allow partial fill</label></div>
+      <div class="go"><button id="buy" class="buy" disabled>Buy</button><button id="sell" class="sell" disabled>Sell</button>
+        <button id="closeSel" class="close" style="display:none"></button></div>
+      <div class="result" id="result"></div>
+    </div>
+    <section class="ordbox"><h3>Open orders</h3><div id="ord" class="grid ord"></div></section>
+    <h3>Time &amp; sales <span id="tapeSym"></span></h3>
+    <div id="tape" class="rows"></div>
+  </aside>
+</div>
+<div id="toasts"></div>
+<div id="signin"><div>
+  <b>Open the desk from your terminal</b><br>
+  This page needs the master's token, which stays in your OS credential store. In the repository folder run:<br><br>
+  <code>pnpm desk</code><br><br>
+  It opens this page signed in. The token lives only in this browser tab.
+</div></div>
+
+<script>
+'use strict';
+// ---------------------------------------------------------------- token (from pnpm desk, kept in this tab only)
+const hash = new URLSearchParams(location.hash.slice(1));
+if (hash.get('t')) { sessionStorage.setItem('tp.token', hash.get('t')); history.replaceState(null, '', location.pathname); }
+for (const k of ['op', 'ot']) if (hash.get(k)) sessionStorage.setItem('tp.' + k, hash.get(k));
+const TOKEN = sessionStorage.getItem('tp.token');
+const ENGINE = sessionStorage.getItem('tp.op') ? 'http://127.0.0.1:' + sessionStorage.getItem('tp.op') : null;
+const ENGINE_TOKEN = sessionStorage.getItem('tp.ot');
+const $ = (id) => document.getElementById(id);
+if (!TOKEN) $('signin').classList.add('show');
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, { ...opts, headers: { authorization: 'Bearer ' + TOKEN, 'content-type': 'application/json', ...(opts.headers || {}) } });
+  const body = await res.json().catch(() => ({}));
+  if (res.status === 401) { sessionStorage.removeItem('tp.token'); $('signin').classList.add('show'); throw new Error('signed out'); }
+  if (!res.ok) throw new Error(body.detail || body.error || ('HTTP ' + res.status));
+  return body;
+}
+
+async function eng(path, opts = {}) {
+  if (!ENGINE) throw new Error('the order engine was not running when the desk opened; start it, then run pnpm desk again');
+  const res = await fetch(ENGINE + path, { ...opts, headers: { authorization: 'Bearer ' + ENGINE_TOKEN, 'content-type': 'application/json', ...(opts.headers || {}) } });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.detail || body.error || ('HTTP ' + res.status));
+  return body;
+}
+
+// ---------------------------------------------------------------- formatting and time
+const fmt = (p, ref = p) => p == null || isNaN(p) ? '—' : (Math.abs(ref) >= 1 ? p.toFixed(2) : p.toFixed(4));
+const fmtSz = (n) => n == null ? '—' : n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : n >= 1e4 ? (n / 1e3).toFixed(1) + 'K' : String(n);
+const isoMs = (iso) => Date.parse(String(iso).replace(/(\.\d{3})\d+/, '$1'));
+const etParts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit', weekday: 'short' });
+const offCache = new Map();
+function etOffsetSec(ms) {
+  const day = Math.floor(ms / 86400000);
+  if (!offCache.has(day)) {
+    const name = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', timeZoneName: 'shortOffset' }).formatToParts(new Date(ms)).find((p) => p.type === 'timeZoneName').value;
+    offCache.set(day, Number(name.replace('GMT', '') || 0) * 3600);
+  }
+  return offCache.get(day);
+}
+// Chart times are ET wall-clock seconds, so the axis reads in New York time wherever the browser is.
+const chartTime = (iso) => { const ms = isoMs(iso); return Math.floor(ms / 1000) + etOffsetSec(ms); };
+const minuteOf = (iso) => Math.floor(chartTime(iso) / 60) * 60;
+function etClock(ms) {
+  const p = Object.fromEntries(etParts.formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  return { text: `${p.hour}:${p.minute}:${p.second}`, h: Number(p.hour) % 24, m: Number(p.minute), wd: p.weekday };
+}
+function tickClock() {
+  const replaying = S.replay && S.replay.state !== 'off';
+  const c = etClock(replaying ? replayNow() : Date.now());
+  $('clock').textContent = c.text + ' ET' + (replaying ? ' (replay)' : '');
+  const mins = c.h * 60 + c.m;
+  const weekend = c.wd === 'Sat' || c.wd === 'Sun';
+  $('session').textContent = weekend ? 'closed (weekend)' : mins >= 570 && mins < 960 ? 'regular session' : mins >= 240 && mins < 570 ? 'pre-market' : mins >= 960 && mins < 1200 ? 'after hours' : 'closed';
+}
+setInterval(tickClock, 1000);
+function showMsg(text) { const m = $('msg'); m.textContent = text || ''; m.classList.toggle('show', !!text); }
+
+// ---------------------------------------------------------------- state
+const S = { replay: { state: 'off' }, replayAt: 0, watch: [], sel: null, snap: {}, last: {}, quote: {}, hi: {}, lo: {}, bars: [], cur: null, tape: [], pendingTape: [], broker: null, lots: { lots: [], pairs: [], reconcile: { state: 'in-sync', symbols: [] } }, partialSet: false, orders: new Map(), fills: [], type: 'market' };
+tickClock();
+
+// ---------------------------------------------------------------- chart
+let chart, candles, vol;
+function chartFailed(err) {
+  console.error(err); candles = undefined; vol = undefined;
+  $('chartNote').style.display = 'flex'; $('chartNote').textContent = 'The chart stopped: ' + err.message + '. Quotes and time & sales still work; reload to retry.';
+}
+function initChart() {
+  try { initChartInner(); } catch (err) { chartFailed(err); }
+}
+function initChartInner() {
+  if (!window.LightweightCharts) { $('chartNote').textContent = 'The chart library could not load (no internet?). Quotes and time & sales still work.'; return; }
+  chart = LightweightCharts.createChart($('chart'), {
+    autoSize: true,
+    layout: { background: { color: '#0b0f17' }, textColor: '#8b97a8', fontFamily: 'ui-monospace, Menlo, Consolas, monospace' },
+    grid: { vertLines: { color: '#121a26' }, horzLines: { color: '#121a26' } },
+    rightPriceScale: { borderColor: '#1c2533' },
+    timeScale: { borderColor: '#1c2533', timeVisible: true, secondsVisible: false, rightOffset: 6 },
+    crosshair: { mode: 0 },
+  });
+  candles = chart.addCandlestickSeries({ upColor: '#22c55e', downColor: '#ef4444', borderVisible: false, wickUpColor: '#22c55e', wickDownColor: '#ef4444' });
+  candles.priceScale().applyOptions({ scaleMargins: { top: 0.06, bottom: 0.24 } });
+  vol = chart.addHistogramSeries({ priceFormat: { type: 'volume' }, priceScaleId: 'vol', lastValueVisible: false, priceLineVisible: false });
+  chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
+}
+const volBar = (b) => ({ time: b.time, value: b.v, color: b.c >= b.o ? 'rgba(34,197,94,.35)' : 'rgba(239,68,68,.35)' });
+function setBars(bars) {
+  S.bars = bars; S.cur = bars.length ? { ...bars[bars.length - 1] } : null;
+  if (!candles) return;
+  try {
+    candles.setData(bars.map(({ time, o, h, l, c }) => ({ time, open: o, high: h, low: l, close: c })));
+    vol.setData(bars.map(volBar));
+  } catch (err) { return chartFailed(err); }
+  $('chartNote').style.display = bars.length ? 'none' : 'flex';
+  if (!bars.length) $('chartNote').textContent = 'No bars yet today for ' + S.sel + '. The chart fills as trades arrive.';
+}
+function upsertBar(b) {
+  if (!candles) return;
+  try {
+    candles.update({ time: b.time, open: b.o, high: b.h, low: b.l, close: b.c });
+    vol.update(volBar(b));
+  } catch (err) { return chartFailed(err); }
+  $('chartNote').style.display = 'none';
+}
+function onTradeForChart(t) {
+  const time = minuteOf(t.ts);
+  if (!S.cur || time > S.cur.time) S.cur = { time, o: t.price, h: t.price, l: t.price, c: t.price, v: t.size };
+  else if (time === S.cur.time) { S.cur.h = Math.max(S.cur.h, t.price); S.cur.l = Math.min(S.cur.l, t.price); S.cur.c = t.price; S.cur.v += t.size; }
+  else return; // a late print for a minute already drawn
+  upsertBar(S.cur);
+}
+function onBarForChart(b) {
+  const time = chartTime(b.t);
+  const bar = { time, o: b.o, h: b.h, l: b.l, c: b.c, v: b.v };
+  // The chart can only change its last bar; a correction to an older minute shows on the next reload.
+  if (S.cur && time < S.cur.time) return;
+  S.cur = bar; upsertBar(bar);
+}
+
+// ---------------------------------------------------------------- header, watch list, tape
+function renderHeader() {
+  const s = S.sel; if (!s) return;
+  const last = S.last[s]?.price ?? S.snap[s]?.lastTrade?.price;
+  const prev = S.snap[s]?.prevClose;
+  const q = S.quote[s] || S.snap[s]?.quote;
+  $('qSym').textContent = s;
+  $('qLast').textContent = fmt(last);
+  const up = prev != null && last != null ? last >= prev : null;
+  $('qLast').className = 'last ' + (up == null ? '' : up ? 'up' : 'down');
+  $('qChg').textContent = prev != null && last != null ? `${last - prev >= 0 ? '+' : ''}${fmt(last - prev, last)}  (${((last / prev - 1) * 100).toFixed(2)}%)` : '';
+  $('qChg').className = 'chg ' + (up == null ? '' : up ? 'up' : 'down');
+  $('qBid').textContent = fmt(q?.bid); $('qBidSz').textContent = q ? fmtSz(q.bidSize) : '—';
+  $('qAsk').textContent = fmt(q?.ask); $('qAskSz').textContent = q ? fmtSz(q.askSize) : '—';
+  $('qSpr').textContent = q && q.ask && q.bid ? fmt(q.ask - q.bid, q.ask) : '—';
+  const d = S.snap[s];
+  const hi = Math.max(d?.dayHigh ?? -Infinity, S.hi[s] ?? -Infinity), lo = Math.min(d?.dayLow ?? Infinity, S.lo[s] ?? Infinity);
+  $('qDay').textContent = d && d.dayOpen != null ? `O ${fmt(d.dayOpen)}  H ${fmt(hi)}  L ${fmt(lo)}  Prev ${fmt(prev)}` : '';
+}
+function renderWatch() {
+  const wl = $('wl'); wl.textContent = '';
+  if (!S.watch.length) { wl.innerHTML = '<div class="empty">Your watch list is empty. Type a symbol above and press Enter.</div>'; return; }
+  for (const s of S.watch) {
+    const row = document.createElement('div'); row.className = 'row' + (s === S.sel ? ' sel' : '');
+    const last = S.last[s]?.price ?? S.snap[s]?.lastTrade?.price; const prev = S.snap[s]?.prevClose;
+    const pct = last != null && prev ? (last / prev - 1) * 100 : null;
+    row.innerHTML = '<span class="sym"></span><span class="px"></span><span class="ch"></span><span class="x" title="Remove">×</span>';
+    row.children[0].textContent = s; row.children[1].textContent = fmt(last);
+    row.children[2].textContent = pct == null ? '' : (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%';
+    row.children[2].className = 'ch ' + (pct == null ? '' : pct >= 0 ? 'up' : 'down');
+    row.onclick = (e) => { if (e.target.classList.contains('x')) unwatch(s); else select(s); };
+    wl.appendChild(row);
+  }
+}
+let tapeQueued = false;
+function pushTape(t) {
+  S.pendingTape.push(t);
+  if (!tapeQueued) { tapeQueued = true; requestAnimationFrame(flushTape); }
+}
+function flushTape() {
+  tapeQueued = false;
+  const box = $('tape');
+  const frag = document.createDocumentFragment();
+  for (const t of S.pendingTape.splice(0).reverse()) {
+    const q = S.quote[t.symbol];
+    const side = q ? (t.price >= q.ask ? 'up' : t.price <= q.bid ? 'down' : '') : '';
+    const row = document.createElement('div'); row.className = 't' + (t.size >= 1000 ? ' big' : '');
+    row.innerHTML = '<span class="tm"></span><span class="p"></span><span class="sz"></span>';
+    row.children[0].textContent = etClock(isoMs(t.ts)).text + '.' + String(isoMs(t.ts) % 1000).padStart(3, '0');
+    row.children[1].textContent = fmt(t.price); row.children[1].className = 'p ' + side;
+    row.children[2].textContent = fmtSz(t.size);
+    frag.appendChild(row);
+  }
+  box.insertBefore(frag, box.firstChild);
+  while (box.children.length > 250) box.removeChild(box.lastChild);
+}
+
+// ---------------------------------------------------------------- actions
+async function loadSnap(s) { try { S.snap[s] = await api('/v1/market/snapshot?symbol=' + s); } catch (e) { showMsg('Snapshot for ' + s + ': ' + e.message); } }
+async function select(s) {
+  S.sel = s; S.cur = null; $('tape').textContent = ''; $('tapeSym').textContent = '· ' + s; $('tkSym').textContent = s; renderTicket();
+  renderWatch(); renderHeader();
+  if (candles) { $('chartNote').style.display = 'flex'; $('chartNote').textContent = 'Loading today\'s bars for ' + s + '…'; }
+  await loadSnap(s); renderHeader(); renderWatch();
+  try {
+    const r = await api('/v1/market/bars?symbol=' + s);
+    if (S.sel !== s) return;
+    setBars(r.bars.map((b) => ({ time: chartTime(b.t), o: b.o, h: b.h, l: b.l, c: b.c, v: b.v })));
+    try { candles && chart.timeScale().scrollToRealTime(); } catch (err) { chartFailed(err); }
+    drawOverlays();
+  } catch (e) { $('chartNote').textContent = 'Bars for ' + s + ' could not load: ' + e.message; }
+}
+async function watch(s) {
+  s = s.trim().toUpperCase(); if (!s) return;
+  try { const st = await api('/v1/market/watch', { method: 'POST', body: JSON.stringify({ symbol: s, watch: true }) }); applyStatus(st); await select(s); }
+  catch (e) { showMsg(e.message); }
+}
+async function unwatch(s) {
+  try { const st = await api('/v1/market/watch', { method: 'POST', body: JSON.stringify({ symbol: s, watch: false }) }); applyStatus(st);
+    if (S.sel === s) { S.sel = null; if (S.watch.length) select(S.watch[0]); } }
+  catch (e) { showMsg(e.message); }
+}
+$('add').onsubmit = (e) => { e.preventDefault(); const v = $('addSym').value; $('addSym').value = ''; watch(v); };
+
+let lastFeed = null;
+function applyStatus(st) {
+  S.watch = st.symbols;
+  // Persistent while the hub falls back from SIP to IEX (0.5.1).
+  const fb = st.fallback;
+  $('banner').classList.toggle('show', !!fb);
+  if (fb) {
+    $('banner').innerHTML = '<b>IEX only:</b> this key has no SIP subscription, so volume reads low and some prints are missing.<span class="i">i</span>';
+    $('banner').title = 'Quotes, trades, candles, and volume come from the IEX exchange alone, a small share of all US trading, '
+      + 'so volume reads low and some prints and price levels are missing.\n\nFalling back from SIP since ' + new Date(fb.since).toLocaleTimeString() + ': ' + fb.reason
+      + '\n\nThe desk switches back to SIP by itself within 30 minutes of the key gaining SIP access.';
+  }
+  $('feed').className = 'pill' + (st.feed === 'iex' ? ' iex' : '');
+  $('feed').textContent = 'feed ' + st.feed.toUpperCase() + (fb ? ' (no SIP)' : '');
+  $('feed').title = fb ? 'Falling back from SIP since ' + new Date(fb.since).toLocaleTimeString() + ': ' + fb.reason : 'Market-data feed';
+  if (lastFeed && lastFeed !== st.feed) { S.snap = {}; S.last = {}; S.quote = {}; if (S.sel) select(S.sel); }
+  lastFeed = st.feed;
+  const el = $('state'); el.className = 'pill st-' + st.state;
+  const words = { idle: 'idle: no symbols', 'no-keys': 'no market-data key', connecting: 'connecting to Alpaca', live: 'live', refused: 'refused by Alpaca', error: 'error' };
+  $('stateText').textContent = 'Alpaca ' + (words[st.state] || st.state);
+  showMsg(st.state === 'live' || st.state === 'idle' ? '' : st.message || '');
+  renderWatch();
+}
+
+// ---------------------------------------------------------------- stream with resume
+let lastSeq = null, bootId = null, backoff = 500;
+function connect() {
+  const q = new URLSearchParams({ channel: 'market', token: TOKEN });
+  if (lastSeq != null && bootId) { q.set('from', String(lastSeq)); q.set('boot', bootId); }
+  const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws?' + q);
+  let ended = false;
+  const end = () => { if (ended) return; ended = true; $('stateText').textContent = 'reconnecting to master'; $('state').className = 'pill st-connecting'; setTimeout(connect, backoff); backoff = Math.min(backoff * 2, 8000); };
+  ws.onopen = () => { backoff = 500; };
+  ws.onerror = end; ws.onclose = end;
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.kind === 'reset') { bootId = m.bootId; lastSeq = m.firstSeq - 1; refresh(); return; }
+    bootId = m.bootId; lastSeq = m.seq;
+    const d = m.data;
+    if (d.type === 'status') return applyStatus(d);
+    if (d.type === 'replay') return applyReplay(d);
+    if (d.type === 'quote') { S.quote[d.symbol] = d; if (d.symbol === S.sel) renderHeader(); schedulePosRender(); return; }
+    if (d.type === 'trade') {
+      S.last[d.symbol] = d;
+      S.hi[d.symbol] = Math.max(S.hi[d.symbol] ?? -Infinity, d.price); S.lo[d.symbol] = Math.min(S.lo[d.symbol] ?? Infinity, d.price);
+      if (d.symbol === S.sel) { onTradeForChart(d); pushTape(d); renderHeader(); }
+      scheduleWatchRender(); schedulePosRender(); return;
+    }
+    if (d.type === 'bar' && d.symbol === S.sel) onBarForChart(d);
+  };
+}
+let watchQueued = false;
+function scheduleWatchRender() { if (!watchQueued) { watchQueued = true; setTimeout(() => { watchQueued = false; renderWatch(); }, 250); } }
+
+// Session recorder (0.6.0): how much of today is on tape.
+async function pollRecorder() {
+  try {
+    const r = await api('/v1/recorder');
+    const el = $('rec');
+    const words = { recording: 'REC ' + r.events.toLocaleString('en-US'), standby: 'REC standby', idle: 'REC idle', off: 'REC off' };
+    el.className = 'pill' + (r.state === 'recording' ? ' rec-on' : '');
+    el.innerHTML = '<span class="dot"></span><span></span>'; el.lastChild.textContent = words[r.state] || r.state;
+    const per = Object.entries(r.symbols).map(([s, c]) => `${s}: ${c.trades} trades, ${c.quotes} quotes, ${c.bars} bars`).join('\n');
+    el.title = `Session recorder: ${r.state}${r.message ? ' (' + r.message + ')' : ''}\n${r.day} · ${r.feed.toUpperCase()} · ${(r.bytes / 1e6).toFixed(1)} MB\n${per}\n\nStore: ${r.store}`;
+  } catch { /* the master is restarting */ }
+}
+setInterval(() => TOKEN && pollRecorder(), 3000);
+
+// ---------------------------------------------------------------- replay (0.8.0, DEV and TEST)
+const SPEEDS = [1, 2, 5, 10, 30];
+const replayOn = () => S.replay && S.replay.state !== 'off';
+// The replay clock between status events: the last clock plus elapsed wall time at the replay speed.
+function replayNow() {
+  const r = S.replay; if (!r.clock) return Date.now();
+  const base = isoMs(r.clock);
+  return r.state === 'playing' ? Math.min(base + (Date.now() - S.replayAt) * (r.speed || 1), isoMs(r.end || r.clock)) : base;
+}
+function applyReplay(r, initial) {
+  const was = replayOn();
+  S.replay = r; S.replayAt = Date.now();
+  const on = replayOn();
+  document.body.classList.toggle('replaying', on);
+  $('replayBtn').classList.toggle('on', on);
+  renderReplayBar(); tickClock(); renderTicket();
+  // Entering or leaving a replay: everything market-related reloads from the other source.
+  if (!initial && was !== on) { S.snap = {}; S.last = {}; S.quote = {}; S.hi = {}; S.lo = {}; S.sel = null; refresh(); }
+}
+function renderReplayBar() {
+  const r = S.replay, bar = $('replayBar');
+  bar.classList.toggle('show', replayOn());
+  if (!replayOn()) { bar.textContent = ''; return; }
+  bar.textContent = '';
+  const add = (html, cls) => { const e = document.createElement('span'); if (cls) e.className = cls; e.innerHTML = html; bar.appendChild(e); return e; };
+  const day = new Date(isoMs(r.clock)).toLocaleDateString('en-US', { timeZone: 'America/New_York', weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+  add(`<b>${r.state === 'ended' ? '■ Replay ended' : r.state === 'paused' ? '❚❚ Replay paused' : '▶ Replay'}</b>`);
+  const d = add('', ''); d.textContent = `${day} · ${String(r.feed || '').toUpperCase()} · ${(r.symbols || []).join(', ')}${r.golden ? ' · ★ golden ' + r.golden.slice(-12) : ''}`;
+  const c = add('', 'rclock'); c.id = 'rpClock'; c.textContent = etClock(replayNow()).text + ' ET';
+  const ctl = document.createElement('span'); ctl.style.display = 'inline-flex'; ctl.style.gap = '4px';
+  if (r.state !== 'ended') {
+    const pp = document.createElement('button'); pp.textContent = r.state === 'paused' ? 'Resume' : 'Pause';
+    pp.onclick = () => replayControl({ action: r.state === 'paused' ? 'resume' : 'pause' }); ctl.appendChild(pp);
+  }
+  for (const sp of SPEEDS) { const b = document.createElement('button'); b.textContent = sp + '×'; b.className = sp === r.speed ? 'on' : ''; b.onclick = () => replayControl({ action: 'speed', speed: sp }); ctl.appendChild(b); }
+  const st = document.createElement('button'); st.textContent = 'Stop'; st.onclick = () => replayControl({ action: 'stop' }); ctl.appendChild(st);
+  bar.appendChild(ctl);
+  add('Orders are off while a replay plays.', 'note');
+}
+setInterval(() => { if (S.replay.state === 'playing' && $('rpClock')) $('rpClock').textContent = etClock(replayNow()).text + ' ET'; }, 250);
+async function replayControl(body) {
+  try { applyReplay(await api('/v1/replay/control', { method: 'POST', body: JSON.stringify(body) })); } catch (e) { showMsg('Replay: ' + e.message); }
+}
+let rpSpeed = 5, rpDays = [];
+async function openReplayPanel() {
+  const panel = $('replayPanel');
+  if (panel.classList.contains('show')) { panel.classList.remove('show'); return; }
+  try {
+    const r = await api('/v1/replay');
+    rpDays = r.days || [];
+    const sel = $('rpDay'); sel.textContent = '';
+    for (const g of r.golden || []) { const o = document.createElement('option'); o.value = 'golden|' + g.id; o.textContent = `★ ${g.day} · ${g.feed.toUpperCase()} · ${g.symbols.join(', ')} · golden ${g.id.slice(-12)}`; o.title = g.note || ''; sel.appendChild(o); }
+    for (const d of rpDays) { const o = document.createElement('option'); o.value = d.feed + '|' + d.day; o.textContent = `${d.day} · ${d.feed.toUpperCase()} · ${d.symbols.join(', ')}`; sel.appendChild(o); }
+    $('rpStart').disabled = !rpDays.length && !(r.golden || []).length;
+    $('rpHint').textContent = rpDays.length || (r.golden || []).length ? 'Plays a recorded day from the store through the chart, quotes, and time & sales. Orders are off while it plays.' : 'Nothing recorded yet: the recorder tapes the watch list while the market stream is live.';
+    const sp = $('rpSpeeds'); sp.textContent = '';
+    for (const v of SPEEDS) { const b = document.createElement('button'); b.textContent = v + '×'; b.className = v === rpSpeed ? 'on' : ''; b.onclick = () => { rpSpeed = v; [...sp.children].forEach((c) => c.classList.toggle('on', c === b)); }; sp.appendChild(b); }
+    panel.classList.add('show');
+  } catch (e) { showMsg('Replay: ' + e.message); }
+}
+$('replayBtn').onclick = openReplayPanel;
+$('rpClose').onclick = () => $('replayPanel').classList.remove('show');
+$('rpStart').onclick = async () => {
+  const [feed, day] = $('rpDay').value.split('|');
+  const from = $('rpFrom').value;
+  try {
+    const r = await api('/v1/replay/start', { method: 'POST', body: JSON.stringify({ ...(feed === 'golden' ? { golden: day } : { day, feed }), speed: rpSpeed, ...(from ? { from: from.length === 5 ? from : from.slice(0, 8) } : {}) }) });
+    $('replayPanel').classList.remove('show');
+    applyReplay(r);
+  } catch (e) { $('rpHint').textContent = e.message; }
+};
+
+async function refresh() {
+  try {
+    const r = await api('/v1/market');
+    applyStatus(r.status);
+    if (r.replay) applyReplay(r.replay, true);
+    for (const [s, v] of Object.entries(r.latest || {})) { if (v.trade) S.last[s] = v.trade; if (v.quote) S.quote[s] = v.quote; }
+    await Promise.all(S.watch.filter((s) => !S.snap[s]).map(loadSnap));
+    renderWatch();
+    if (!S.sel && S.watch.length) select(S.watch[0]);
+  } catch (e) { if (e.message !== 'signed out') showMsg('Master: ' + e.message); }
+}
+
+// ---------------------------------------------------------------- trading (order engine, ADR-0001)
+const money = (v) => v == null ? '—' : '$' + Math.round(v).toLocaleString('en-US');
+const pl = (v) => v == null ? '' : (v >= 0 ? '+' : '−') + '$' + Math.abs(v).toFixed(2);
+const tsEt = (iso) => iso ? etClock(isoMs(iso)).text : '';
+function lastPx(sym) { return S.last[sym]?.price ?? S.snap[sym]?.lastTrade?.price; }
+function setType(t) { S.type = t; $('tMkt').classList.toggle('on', t === 'market'); $('tLmt').classList.toggle('on', t === 'limit');
+  $('lmtLine').style.display = t === 'limit' ? 'flex' : 'none'; $('extLine').style.display = t === 'limit' ? 'flex' : 'none'; renderTicket(); }
+$('tMkt').onclick = () => setType('market'); $('tLmt').onclick = () => setType('limit');
+for (const b of document.querySelectorAll('[data-q]')) b.onclick = () => { $('qty').value = b.dataset.q; renderTicket(); };
+const setLmt = (v) => { if (v != null) { $('lmt').value = v.toFixed(v >= 1 ? 2 : 4); setType('limit'); } };
+$('atBid').onclick = () => setLmt(S.quote[S.sel]?.bid); $('atAsk').onclick = () => setLmt(S.quote[S.sel]?.ask);
+$('atMid').onclick = () => { const q = S.quote[S.sel]; if (q) setLmt(Math.round((q.bid + q.ask) * 50) / 100); };
+$('qBid').style.cursor = $('qAsk').style.cursor = 'pointer';
+$('qBid').onclick = $('atBid').onclick; $('qAsk').onclick = $('atAsk').onclick;
+$('qty').oninput = renderTicket; $('lmt').oninput = renderTicket;
+// ---------------------------------------------------------------- lots (0.7.0): entries open lots; each exit closes its own lot
+const lotsOf = (sym) => S.lots.lots.filter((l) => l.symbol === sym && l.qty > 0);
+const dirOf = (sym) => lotsOf(sym)[0]?.side;
+const lotPl = (l) => { const px = lastPx(l.symbol); return px == null ? null : (l.side === 'long' ? px - l.entryPrice : l.entryPrice - px) * l.qty; };
+function renderTicket() {
+  // Orders go over REST, so the ticket works whenever a profile is active, even while the update stream reconnects.
+  const ok = !!(S.sel && S.broker && S.broker.profile);
+  const qty = Number($('qty').value);
+  const tag = S.type === 'market' ? 'MKT' : '@ ' + ($('lmt').value || '?');
+  const dir = S.sel ? dirOf(S.sel) : undefined;
+  $('buy').textContent = dir === 'short' ? 'Buy: cover a lot below' : `Buy ${qty || ''} ${S.sel || ''} ${tag}`;
+  $('sell').textContent = dir === 'long' ? 'Sell: exit a lot below' : `Sell ${qty || ''} ${S.sel || ''} ${tag}`;
+  $('buy').disabled = !ok || dir === 'short';
+  $('sell').disabled = !ok || dir === 'long';
+  if (replayOn()) { $('buy').disabled = $('sell').disabled = true; $('buy').textContent = 'Replay: orders off'; $('sell').textContent = 'Stop the replay to trade'; }
+  const ls = S.sel ? lotsOf(S.sel) : [];
+  // Shares the broker holds that are in no lot (held from before) can be flattened too.
+  const held = S.sel ? (S.lots.reconcile?.symbols || []).find((d) => d.symbol === S.sel && d.platform === 0 && d.broker !== 0) : undefined;
+  $('closeSel').style.display = ok && (ls.length || held) ? 'block' : 'none';
+  if (ls.length) $('closeSel').textContent = `Flatten ${S.sel}: ${ls.length} lot${ls.length === 1 ? '' : 's'}, ${ls.reduce((a, l) => a + l.qty, 0)} sh MKT`;
+  else if (held) $('closeSel').textContent = `Flatten ${S.sel}: broker holds ${Math.abs(held.broker)} sh, MKT`;
+}
+function result(text, cls) { $('result').textContent = text; $('result').className = 'result ' + (cls || ''); }
+const live = () => S.broker?.profile?.account === 'live';
+const afterSend = () => { if (S.broker?.state !== 'live') { setTimeout(loadTrading, 1200); setTimeout(loadTrading, 4000); } };
+async function send(side) {
+  if (replayOn()) { result('A replay is playing: stop it to trade.', 'err'); return; }
+  const clientTs = new Date().toISOString();
+  const body = { symbol: S.sel, side, qty: Number($('qty').value), type: S.type, clientTs, intent: 'entry', allowPartialFill: $('partial').checked };
+  if (S.type === 'limit') { body.limitPrice = Number($('lmt').value); body.extendedHours = $('ext').checked; body.timeInForce = 'day'; }
+  if (live() && !confirm(`LIVE ACCOUNT: ${side} ${body.qty} ${S.sel} ${S.type === 'limit' ? '@ ' + body.limitPrice : 'at market'}?`)) return;
+  result('sending…');
+  const t0 = performance.now();
+  try {
+    const r = await eng('/v1/orders', { method: 'POST', body: JSON.stringify(body) });
+    result(`${side === 'buy' ? 'Buy' : 'Sell'} ${body.qty} ${S.sel} ${r.order.status === 'accepted' ? 'accepted' : 'accepted (' + r.order.status + ')'} in ${Math.round(performance.now() - t0)} ms${body.allowPartialFill ? '' : ' (Full only)'}`, 'ok');
+    S.orders.set(r.order.id, r.order); renderOrders(); afterSend();
+  } catch (e) { result(e.message, 'err'); }
+}
+$('buy').onclick = () => send('buy'); $('sell').onclick = () => send('sell');
+/** Close one lot, its whole quantity, at market or at a limit. No other lot is touched. */
+async function exitLot(lot, limitPrice) {
+  if (replayOn()) { result('A replay is playing: stop it to trade.', 'err'); return; }
+  const word = lot.side === 'long' ? 'Sell' : 'Cover';
+  const body = { symbol: lot.symbol, side: lot.side === 'long' ? 'sell' : 'buy', qty: lot.qty, type: limitPrice ? 'limit' : 'market', intent: 'exit', lotId: lot.id, allowPartialFill: $('partial').checked, clientTs: new Date().toISOString() };
+  if (limitPrice) { body.limitPrice = limitPrice; body.timeInForce = 'day'; }
+  if (live() && !confirm(`LIVE ACCOUNT: ${word} lot ${lot.qty} ${lot.symbol} ${limitPrice ? '@ ' + limitPrice : 'at market'}?`)) return;
+  result(`${word} lot ${lot.qty} ${lot.symbol}: sending…`);
+  const t0 = performance.now();
+  try {
+    const r = await eng('/v1/orders', { method: 'POST', body: JSON.stringify(body) });
+    result(`${word} lot ${lot.qty} ${lot.symbol} ${limitPrice ? '@ ' + fmt(limitPrice) : 'MKT'} accepted in ${Math.round(performance.now() - t0)} ms`, 'ok');
+    S.orders.set(r.order.id, r.order); renderOrders(); afterSend();
+  } catch (e) { result(e.message, 'err'); }
+}
+async function flatten(symbol) {
+  if (replayOn()) { result('A replay is playing: stop it to trade.', 'err'); return; }
+  const ls = lotsOf(symbol);
+  if (live() && !confirm(`LIVE ACCOUNT: flatten ${symbol} (${ls.length} lots) at market?`)) return;
+  result(`flatten ${symbol}: sending…`);
+  try {
+    const r = await eng('/v1/lots/flatten', { method: 'POST', body: JSON.stringify({ symbol, clientTs: new Date().toISOString() }) });
+    result(`Flatten ${symbol}: ${r.order.side} ${r.order.qty} at market accepted`, 'ok');
+    S.orders.set(r.order.id, r.order); renderOrders(); afterSend();
+  } catch (e) { result(e.message, 'err'); }
+}
+async function flattenAll() {
+  if (replayOn()) { result('A replay is playing: stop it to trade.', 'err'); return; }
+  const n = S.lots.lots.filter((l) => l.qty > 0).length;
+  if (!confirm(`${live() ? 'LIVE ACCOUNT: ' : ''}Cancel every working order and close all ${n} lot${n === 1 ? '' : 's'} at market?`)) return;
+  result('flatten all: sending…');
+  try {
+    const r = await eng('/v1/lots/flatten-all', { method: 'POST', body: JSON.stringify({ clientTs: new Date().toISOString() }) });
+    const bad = r.results.filter((x) => x.status >= 300);
+    result(bad.length ? 'flatten all: ' + bad.map((x) => `${x.symbol}: ${x.message || x.status}`).join('; ') : `flatten all: ${r.results.length} closing order${r.results.length === 1 ? '' : 's'} sent`, bad.length ? 'err' : 'ok');
+    afterSend();
+  } catch (e) { result(e.message, 'err'); }
+}
+$('closeSel').onclick = () => S.sel && flatten(S.sel);
+$('flatAll').onclick = flattenAll;
+
+async function cancelOrder(id) {
+  try { await eng('/v1/orders/cancel', { method: 'POST', body: JSON.stringify({ id }) }); result('cancel sent'); if (S.broker?.state !== 'live') setTimeout(loadTrading, 1200); }
+  catch (e) { result(e.message, 'err'); }
+}
+
+function renderBroker() {
+  const b = S.broker; const el = $('acct');
+  if (!ENGINE) { el.textContent = 'Order engine was not running when the desk opened. Start it (pnpm dev), then run pnpm desk again.'; return renderTicket(); }
+  if (!b) { el.textContent = 'Order engine: connecting…'; return renderTicket(); }
+  el.textContent = '';
+  if (b.profile) {
+    const badge = document.createElement('span'); badge.className = 'badge ' + (b.profile.account === 'live' ? 'live' : 'paper');
+    badge.textContent = b.profile.account.toUpperCase(); el.appendChild(badge);
+    const t = document.createElement('span'); t.innerHTML = '<b></b>'; t.firstChild.textContent = b.profile.id; el.appendChild(t);
+  }
+  const st = document.createElement('span');
+  const acct = b.account ? `BP ${money(b.account.buyingPower)} · equity ${money(b.account.equity)}` : '';
+  st.textContent = b.state === 'live' ? acct || 'live' : b.profile ? `${acct}${acct ? ' · ' : ''}updates ${b.state === 'connecting' ? 'connecting' : 'unavailable'}${b.message ? ': ' + b.message : ''}` : (b.message || b.state);
+  if (b.state !== 'live') st.style.color = b.profile ? '#fcd34d' : '#fca5a5';
+  el.appendChild(st); renderTicket();
+}
+// Every execution as the broker reported it (0.7.1): one line per side under a lot or a trade.
+function pieces(label, fills, unfilled, unfilledNote) {
+  const d = document.createElement('div'); d.className = 'pc';
+  const b = document.createElement('b'); b.textContent = label; d.appendChild(b);
+  (fills || []).forEach((f, i) => {
+    const s = document.createElement('span');
+    s.textContent = `${i ? ' · ' : ''}${f.qty} @ ${fmt(f.price)} ${tsEt(f.ts)}`;
+    if (f.fromTotals) { s.className = 'rt'; s.textContent += '*'; s.title = "The update stream missed this piece; recovered from the order's own totals (filled quantity and average price)"; }
+    d.appendChild(s);
+  });
+  if (unfilled) { const u = document.createElement('span'); u.className = 'uf'; u.textContent = `unfilled ${unfilled}${unfilledNote || ''}`; d.appendChild(u); }
+  return d;
+}
+const srcTag = (src) => src === 'platform' ? '' : `<span class="tag" title="${src === 'external' ? 'filled by another program on this account' : src === 'flatten' ? 'closed by Flatten' : 'from fills before lots existed, or taken in from the broker'}">${src === 'external' ? 'ext' : src === 'flatten' ? 'flat' : 'imp'}</span>`;
+function renderLots() {
+  const box = $('pos'); box.textContent = '';
+  const head = document.createElement('div'); head.className = 'r h'; head.innerHTML = '<span>Symbol</span><span>Side</span><span class="num">Qty</span><span class="num">Entry</span><span class="num">P/L</span><span class="num">Exit this lot</span>'; box.appendChild(head);
+  const open = S.lots.lots.filter((l) => l.qty > 0);
+  $('flatAll').style.display = open.length ? 'inline-block' : 'none';
+  renderTicket();
+  if (!open.length) { const n = document.createElement('div'); n.className = 'none'; n.textContent = 'No open lots.'; box.appendChild(n); renderDayPnl(0); return; }
+  let total = 0;
+  for (const l of open) {
+    const upl = lotPl(l); total += upl || 0;
+    const r = document.createElement('div'); r.className = 'r';
+    r.innerHTML = '<span></span><span></span><span class="num"></span><span class="num"></span><span class="num"></span><span class="lotx"></span>';
+    r.children[0].innerHTML = '<span></span>' + srcTag(l.source); r.children[0].firstChild.textContent = l.symbol;
+    r.children[0].style.cursor = 'pointer'; r.children[0].onclick = () => S.watch.includes(l.symbol) ? select(l.symbol) : watch(l.symbol);
+    r.children[1].textContent = l.side === 'long' ? 'long' : 'short'; r.children[1].className = l.side === 'long' ? 'up' : 'down';
+    r.children[2].textContent = l.qty; r.children[3].textContent = fmt(l.entryPrice);
+    r.children[4].textContent = upl == null ? '' : pl(upl); r.children[4].className = 'num ' + (upl >= 0 ? 'up' : 'down');
+    r.children[4].title = `Last ${fmt(lastPx(l.symbol))}`;
+    r.title = `Opened ${tsEt(l.openedAt)}${l.entryQty !== l.qty ? ` · ${l.entryQty} filled, ${l.qty} open` : ''}`;
+    const x = r.children[5];
+    if (l.exitWorking) {
+      const ord = [...S.orders.values()].find((o) => o.clientOrderId === l.exitWorking.clientOrderId);
+      x.innerHTML = '<span class="working"></span><span class="cx" title="Cancel this exit">×</span>';
+      x.firstChild.textContent = `exit ${l.exitWorking.type === 'limit' ? 'LMT ' + fmt(l.exitWorking.limitPrice) : 'MKT'} working`;
+      x.lastChild.onclick = () => ord ? cancelOrder(ord.id) : result('that exit is not in the open orders yet; try again in a moment', 'err');
+    } else {
+      const word = l.side === 'long' ? 'Sell' : 'Cover';
+      x.innerHTML = `<input type="number" step="0.01" placeholder="px" title="Type a price and press Enter for a limit exit"><button class="flat"></button>`;
+      x.lastChild.textContent = word; x.lastChild.title = `${word} this lot (${l.qty}) at market`;
+      x.lastChild.onclick = () => exitLot(l);
+      x.firstChild.onkeydown = (e) => { if (e.key === 'Enter') { const v = Number(e.target.value); if (v > 0) exitLot(l, v); } };
+    }
+    box.appendChild(r);
+    if ((l.fills && l.fills.length) || l.unfilled) box.appendChild(pieces('in', l.fills, l.unfilled));
+  }
+  renderDayPnl(total);
+}
+// Day P/L (0.7.0): closed pairs plus open lots at live prices.
+function renderDayPnl(openLive) {
+  const el = $('plTotal');
+  const pairs = S.lots.pairs || [];
+  if (!pairs.length && !S.lots.lots.some((l) => l.qty > 0)) { el.textContent = ''; return; }
+  const realized = pairs.reduce((a, p) => a + p.pl, 0);
+  const day = realized + (openLive || 0);
+  el.textContent = 'Day ' + pl(day);
+  el.className = day >= 0 ? 'up' : 'down';
+  el.style.cursor = 'help';
+  const bySym = {};
+  for (const p of pairs) { const o = (bySym[p.symbol] ??= { pl: 0, qty: 0, n: 0 }); o.pl += p.pl; o.qty += p.qty; o.n++; }
+  const rows = Object.entries(bySym).map(([s, o]) => `${s}: realized ${pl(o.pl)} on ${o.qty} shares in ${o.n} pair${o.n === 1 ? '' : 's'}`);
+  el.title = [`Day ${pl(day)} = realized ${pl(realized)} + open ${pl(openLive || 0)}`, ...rows].join('\n');
+}
+let posQueued = false;
+function schedulePosRender() { if (!posQueued && S.lots.lots.some((l) => l.qty > 0)) { posQueued = true; setTimeout(() => { posQueued = false; renderLots(); }, 300); } }
+const OPEN = new Set(['new', 'accepted', 'pending_new', 'partially_filled', 'held', 'pending_replace', 'accepted_for_bidding']);
+function renderOrders() {
+  const box = $('ord'); box.textContent = '';
+  const head = document.createElement('div'); head.className = 'r h'; head.innerHTML = '<span>Symbol</span><span>Order</span><span>Type</span><span>Status</span><span></span>'; box.appendChild(head);
+  const open = [...S.orders.values()].filter((o) => OPEN.has(o.status)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  if (!open.length) { const n = document.createElement('div'); n.className = 'none'; n.textContent = 'No open orders.'; box.appendChild(n); }
+  for (const o of open) {
+    const r = document.createElement('div'); r.className = 'r';
+    r.innerHTML = '<span></span><span></span><span></span><span></span><span class="cx" title="Cancel">×</span>';
+    r.title = `Sent ${tsEt(o.createdAt)}`;
+    r.children[0].textContent = o.symbol;
+    r.children[1].textContent = `${o.side} ${o.filledQty ? `${o.filledQty}/${o.qty}` : o.qty}`; r.children[1].className = o.side === 'buy' ? 'up' : 'down';
+    r.children[2].textContent = (o.type === 'limit' ? 'LMT ' + fmt(o.limitPrice) : 'MKT') + (o.timeInForce === 'fok' ? ' FOK' : '');
+    r.children[3].textContent = o.status.replace('partially_filled', 'partial'); r.children[4].onclick = () => cancelOrder(o.id);
+    box.appendChild(r);
+  }
+  renderLots();
+  drawOverlays();
+}
+function renderTrades() {
+  const box = $('trd'); box.textContent = '';
+  const head = document.createElement('div'); head.className = 'r h'; head.innerHTML = '<span>Closed</span><span>Symbol</span><span class="num">Qty</span><span class="num">Entry → Exit</span><span class="num">P/L</span>'; box.appendChild(head);
+  const pairs = [...(S.lots.pairs || [])].sort((a, b) => b.closedAt.localeCompare(a.closedAt));
+  if (!pairs.length) { const n = document.createElement('div'); n.className = 'none'; n.textContent = 'No closed trades yet today.'; box.appendChild(n); }
+  for (const p of pairs) {
+    const r = document.createElement('div'); r.className = 'r';
+    r.innerHTML = '<span></span><span></span><span class="num"></span><span class="num"></span><span class="num"></span>';
+    r.children[0].textContent = tsEt(p.closedAt);
+    r.children[1].innerHTML = '<span></span> <span></span>' + srcTag(p.source); r.children[1].firstChild.textContent = p.symbol;
+    r.children[1].children[1].textContent = p.side; r.children[1].children[1].className = p.side === 'long' ? 'up' : 'down';
+    r.children[2].textContent = p.qty; r.children[3].textContent = `${fmt(p.entryPrice)} → ${fmt(p.exitPrice)}`;
+    r.children[4].textContent = pl(p.pl); r.children[4].className = 'num ' + (p.pl >= 0 ? 'up' : 'down');
+    r.title = `Opened ${tsEt(p.openedAt)}, closed ${tsEt(p.closedAt)}`;
+    box.appendChild(r);
+    if (p.entryFills && p.entryFills.length) box.appendChild(pieces('in', p.entryFills));
+    if ((p.exitFills && p.exitFills.length) || p.unfilled) box.appendChild(pieces('out', p.exitFills, p.unfilled, ' (still open in the lot)'));
+  }
+}
+// Reconciliation with the broker (0.7.0): an indicator always, a banner while a discrepancy is open.
+function renderRecon() {
+  const rc = S.lots.reconcile || { state: 'in-sync', symbols: [] };
+  const el = $('recon');
+  el.className = rc.state === 'in-sync' ? 'ok' : rc.state === 'pending' ? 'pending' : 'bad';
+  el.textContent = rc.state === 'in-sync' ? '✓ in sync' : rc.state === 'pending' ? '… orders working' : '⚠ discrepancy';
+  el.title = rc.state === 'in-sync' ? `Lots match the broker (checked ${rc.checkedAt ? tsEt(rc.checkedAt) : '—'})` : rc.message || '';
+  const b = $('reconBanner');
+  b.classList.toggle('show', rc.state === 'discrepancy');
+  if (rc.state === 'discrepancy') b.textContent = `⚠ ${rc.message || 'Broker and lots disagree'}${rc.since ? ' (since ' + tsEt(rc.since) + ')' : ''}`;
+}
+function toast(level, text) {
+  const t = document.createElement('div'); t.className = 'toast ' + level; t.textContent = text;
+  $('toasts').prepend(t);
+  while ($('toasts').children.length > 4) $('toasts').lastChild.remove();
+  setTimeout(() => t.remove(), level === 'error' ? 15000 : 8000);
+}
+// Fills as markers, each open lot's entry and resting limit orders as lines on the chart.
+let lines = [];
+function drawOverlays() {
+  if (!candles || !S.sel) return;
+  try {
+    const marks = S.fills.filter((f) => f.symbol === S.sel).map((f) => ({ time: minuteOf(f.ts), position: f.side === 'buy' ? 'belowBar' : 'aboveBar', color: f.side === 'buy' ? '#22c55e' : '#ef4444', shape: f.side === 'buy' ? 'arrowUp' : 'arrowDown', text: `${f.side === 'buy' ? 'B' : 'S'} ${f.qty} @ ${fmt(f.price)}` }))
+      .sort((a, b) => a.time - b.time);
+    candles.setMarkers(marks);
+    for (const l of lines) candles.removePriceLine(l);
+    lines = [];
+    for (const l of lotsOf(S.sel)) lines.push(candles.createPriceLine({ price: l.entryPrice, color: '#60a5fa', lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: `${l.side === 'long' ? 'L' : 'S'} ${l.qty}` }));
+    for (const o of S.orders.values()) if (o.symbol === S.sel && OPEN.has(o.status) && o.limitPrice != null)
+      lines.push(candles.createPriceLine({ price: o.limitPrice, color: o.side === 'buy' ? '#22c55e' : '#ef4444', lineWidth: 1, lineStyle: 1, axisLabelVisible: true, title: `${o.side} ${o.qty}` }));
+  } catch (err) { console.error(err); }
+}
+
+function applyLots(v) {
+  S.lots = v;
+  if (!S.partialSet && typeof v.allowPartialFillDefault === 'boolean') { $('partial').checked = v.allowPartialFillDefault; S.partialSet = true; }
+  renderLots(); renderTrades(); renderRecon(); drawOverlays();
+}
+$('partial').onchange = () => { S.partialSet = true; };
+async function loadTrading() {
+  if (!ENGINE) return renderBroker();
+  try {
+    S.broker = await eng('/v1/broker'); renderBroker();
+    if (S.broker.state === 'idle' && !S.broker.profile) return;
+    const [lv, o] = await Promise.all([eng('/v1/lots'), eng('/v1/orders?status=all')]);
+    applyLots(lv); S.orders = new Map(o.orders.map((x) => [x.id, x]));
+    S.fills = o.orders.filter((x) => x.filledQty > 0 && x.filledAt).map((x) => ({ orderId: x.id, symbol: x.symbol, side: x.side, qty: x.filledQty, price: x.filledAvgPrice, ts: x.filledAt }));
+    renderOrders(); renderTrades();
+  } catch (e) { S.broker = { state: 'error', message: e.message }; renderBroker(); }
+}
+let oSeq = null, oBoot = null, oBackoff = 500;
+function connectOrders() {
+  if (!ENGINE) return;
+  const q = new URLSearchParams({ channel: 'orders', token: ENGINE_TOKEN });
+  if (oSeq != null && oBoot) { q.set('from', String(oSeq)); q.set('boot', oBoot); }
+  const ws = new WebSocket(ENGINE.replace('http', 'ws') + '/ws?' + q);
+  let ended = false;
+  const end = () => { if (ended) return; ended = true; S.broker = { ...(S.broker || {}), state: 'error', message: 'reconnecting to the order engine' }; renderBroker(); setTimeout(connectOrders, oBackoff); oBackoff = Math.min(oBackoff * 2, 8000); };
+  ws.onopen = () => { oBackoff = 500; loadTrading(); };
+  ws.onerror = end; ws.onclose = end;
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.kind === 'reset') { oBoot = m.bootId; oSeq = m.firstSeq - 1; loadTrading(); return; }
+    oBoot = m.bootId; oSeq = m.seq;
+    const d = m.data;
+    // 0.15.4: the order engine can hold several accounts; the desk trades the first, so it skips the others' events.
+    const mine = S.broker && S.broker.profile && S.broker.profile.id;
+    if (d.profileId && mine && d.profileId !== mine) return;
+    if (d.type === 'broker') { S.broker = { ...(S.broker || {}), state: d.state, message: d.message }; if (d.state === 'live') loadTrading(); else renderBroker(); }
+    else if (d.type === 'account') { S.broker = { ...(S.broker || {}), account: d.account }; renderBroker(); }
+    else if (d.type === 'lots') applyLots(d.view);
+    else if (d.type === 'notice') toast(d.level, d.text);
+    else if (d.type === 'order') { S.orders.set(d.order.id, d.order); renderOrders(); if (d.event === 'rejected') result(`${d.order.symbol} order rejected by the broker`, 'err'); }
+    else if (d.type === 'fill') { S.fills.push(d); drawOverlays(); result(`Filled ${d.side} ${d.qty} ${d.symbol} @ ${fmt(d.price)}`, 'ok'); }
+  };
+}
+
+if (TOKEN) {
+  initChart();
+  renderBroker(); renderLots(); renderOrders(); renderTrades(); renderRecon();
+  connectOrders();
+  api('/v1/instance').then((i) => { $('mode').textContent = i.mode.toUpperCase(); $('mode').className = 'badge mode-' + i.mode; document.title = 'Desk · ' + i.mode.toUpperCase(); }).catch(() => {});
+  refresh().then(connect); pollRecorder();
+  api('/v1/replay').then((r) => { if (r.allowed) $('replayBtn').style.display = 'inline-flex'; }).catch(() => {});
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+{
+  "id": "app.stat",
+  "kind": "app",
+  "title": "tradeStat (apps/stat)",
+  "status": "will",
+  "milestone": "R1",
+  "home": "apps/stat",
+  "summary": "Explore what the platform records: the recorded candles, trades, and quotes, and the user's own decisions and performance from the record and journal (click, send, fill, lots, pairs, P/L, timing). trendstat's studies run through the stats service and come back with sample sizes and confidence intervals. v0 in R1 (store browser, trades on their candles, decision and timing measures, first trendstat study on RGTI); the full tradeStat-v01 specification (plain-English questions planned as StudySpecs, multiple-comparison correction, surrogate nulls) and trendstat's whole harness in R2. Shows what happened and what the statistics say, with their uncertainty; never predicts results or rates the trader.",
+  "dependsOn": [
+    "comp.stats",
+    "comp.recorder",
+    "comp.record",
+    "comp.journal"
+  ],
+  "adr": [
+    "0007",
+    "0008"
+  ],
+  "evidence": []
+}

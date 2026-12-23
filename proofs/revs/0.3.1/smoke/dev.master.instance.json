@@ -1,0 +1,13 @@
+{
+  "service": "master",
+  "mode": "dev",
+  "root": "/var/folders/7v/sjhgm65n1bxdpcsm0b95w88c0000gn/T/tp-home-iXpmQ1/dev",
+  "port": 53131,
+  "credentials": {
+    "backend": "os",
+    "store": "macOS Keychain",
+    "namespace": "trader-platform.dev.fe88c66b"
+  },
+  "bootId": "47713310-a31c-4053-af1c-4f94591bbb8d",
+  "version": "0.3.1"
+}

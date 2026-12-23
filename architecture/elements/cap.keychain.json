@@ -2,17 +2,24 @@
   "id": "cap.keychain",
   "kind": "capability",
   "title": "Keys in the OS credential store",
-  "status": "will",
+  "status": "is",
   "milestone": "A0",
+  "rev": "0.3.0",
   "home": "packages/instance",
-  "summary": "Keychain on macOS and Credential Manager on Windows, behind the existing SecretStore interface; trading and market-data keys in separate items; import from the v01 .env files. TEST keeps the file store.",
+  "summary": "Keychain on macOS and Credential Manager on Windows behind SecretStore. Per-instance namespaces; trading keys (broker.<id>) readable only by the order engine, market-data keys (data.<provider>) only by the master, enforced in code; pnpm secrets imports v01 .env files and never prints a value. TEST keeps the file store.",
   "dependsOn": [
     "pkg.instance",
     "cap.portable"
   ],
   "adr": [
     "0004",
-    "0009"
+    "0009",
+    "0010"
   ],
-  "evidence": []
+  "evidence": [
+    "packages/instance/src/index.ts",
+    "tools/secrets.ts",
+    "tests/secrets.test.ts",
+    "tests/modes.test.ts"
+  ]
 }

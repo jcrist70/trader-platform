@@ -1,0 +1,28 @@
+{
+  "python": {
+    "ok": true,
+    "path": "/Users/jcrist/Downloads/CURSOR-2026-C/trader-platform/python/.venv/bin/python3",
+    "version": "3.12.16",
+    "packages": {
+      "numpy": "2.5.5",
+      "pandas": "3.1.2",
+      "sklearn": "1.10.0",
+      "pyarrow": "27.0.0",
+      "scipy": "1.18.1"
+    },
+    "tried": [
+      "/Users/jcrist/Downloads/CURSOR-2026-C/trader-platform/python/.venv/bin/python3"
+    ]
+  },
+  "source": {
+    "repo": "trendstat",
+    "commit": "f4425f0"
+  },
+  "dataDir": "/var/folders/7v/sjhgm65n1bxdpcsm0b95w88c0000gn/T/tp-home-YyA8MC/dev/stats/data",
+  "store": "/var/folders/7v/sjhgm65n1bxdpcsm0b95w88c0000gn/T/tp-home-YyA8MC/store",
+  "jobs": {
+    "running": 0,
+    "queued": 0,
+    "total": 0
+  }
+}

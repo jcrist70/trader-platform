@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "id": "ServiceName",
+  "description": "The two services (ADR-0001). The order engine alone touches money.",
+  "type": "string",
+  "enum": [
+    "master",
+    "order-engine",
+    "stats"
+  ]
+}

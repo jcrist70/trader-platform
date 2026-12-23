@@ -10,6 +10,9 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
+
+/** Re-exported for tests and tools that need a WebSocket server (the workspace root does not depend on ws). */
+export { WebSocketServer };
 import {
   CONTRACTS_VERSION,
   Health,
@@ -24,9 +27,9 @@ import {
   clearServiceRecord,
   ensureLayout,
   ensureServiceToken,
-  FileSecretStore,
   instanceRoot,
-  keychainNamespace,
+  openSecretStore,
+  scopedStore,
   resolveMode,
   resolvePort,
   writeServiceRecord,
@@ -54,6 +57,8 @@ export interface ServiceContext {
   token: string;
   store: SecretStore;
   log: (event: string, fields?: Record<string, unknown>) => void;
+  /** Publish an event on one of this service's stream channels (set once the channels exist). */
+  publish: (channel: string, data: unknown) => StreamEvent;
 }
 
 export interface Reply {
@@ -65,18 +70,70 @@ export interface Reply {
 export interface Route {
   method: 'GET' | 'POST' | 'PUT' | 'DELETE';
   path: string;
-  /** false only for /health, /, and published specs. Everything else needs the bearer token. */
-  auth: boolean;
+  /**
+   * false only for /health, /, and published specs. Everything else needs the bearer token. `{ or: name }`
+   * also accepts the token stored under that name, for a route an outside app may call with a narrower token
+   * (the record, R1).
+   */
+  auth: boolean | { or: string };
   handler: (req: IncomingMessage, ctx: ServiceContext) => Reply | Promise<Reply>;
+}
+
+/** Query parameters of a request. */
+export function queryOf(req: IncomingMessage): URLSearchParams {
+  return new URL(req.url ?? '/', `http://${LOOPBACK}`).searchParams;
+}
+
+/** JSON body of a request (up to 1 MB). */
+export async function readJson<T = unknown>(req: IncomingMessage): Promise<T> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const c of req) {
+    size += (c as Buffer).length;
+    if (size > 1_000_000) throw new HttpError(413, 'body too large');
+    chunks.push(c as Buffer);
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}') as T;
+  } catch {
+    throw new HttpError(400, 'body is not JSON');
+  }
+}
+
+/** Throw from a handler to answer with this status and message. */
+export class HttpError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+  }
 }
 
 export interface ServiceOptions {
   service: ServiceName;
   version: string;
+  /**
+   * Browser origins, besides this service's own, that may call it (CORS) and open its WebSocket. The
+   * order engine allows the master's origin so the desk page can reach it directly (ADR-0001: the master
+   * never relays orders). The token is still required.
+   */
+  allowOrigin?: (origin: string, ctx: ServiceContext) => boolean;
+  /**
+   * Start the service's components once it is listening. Return a function that stops them; it runs
+   * before the server closes on a clean stop.
+   */
+  onStart?: (ctx: ServiceContext) => void | (() => void | Promise<void>) | Promise<void | (() => void | Promise<void>)>;
   env?: NodeJS.ProcessEnv;
   /** Channels clients may subscribe to besides `health`. */
   channels?: string[];
   routes?: (ctx: ServiceContext) => Route[];
+  /**
+   * Requests this service answers outside its routes and channels, in another protocol (0.16.0: the master's
+   * broker simulator speaks Alpaca's API under /sim/). Each returns true when it took the request; it does its
+   * own authentication.
+   */
+  raw?: (ctx: ServiceContext) => {
+    http?: (req: IncomingMessage, res: ServerResponse) => Promise<boolean>;
+    upgrade?: (req: IncomingMessage, socket: import('node:stream').Duplex, head: Buffer) => boolean;
+  };
 }
 
 export interface RunningService {
@@ -116,7 +173,13 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
   const root = instanceRoot(mode, env);
   ensureLayout(root);
   const releaseLock = acquireLock(root, opts.service);
-  const store = new FileSecretStore(root, keychainNamespace(mode));
+  let store: SecretStore;
+  try {
+    store = scopedStore(openSecretStore(mode, root, env), opts.service); // ADR-0010: each service sees only its own items
+  } catch (err) {
+    releaseLock();
+    throw err;
+  }
   const token = ensureServiceToken(store, opts.service);
   const bootId = randomUUID();
   const startedAt = new Date().toISOString();
@@ -125,7 +188,20 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
   const log = (event: string, fields: Record<string, unknown> = {}) => {
     appendFileSync(logFile, JSON.stringify({ ts: new Date().toISOString(), service: opts.service, mode, bootId, event, ...fields }) + '\n');
   };
-  const ctx: ServiceContext = { service: opts.service, mode, root, version: opts.version, bootId, startedAt, token, store, log };
+  const ctx: ServiceContext = {
+    service: opts.service,
+    mode,
+    root,
+    version: opts.version,
+    bootId,
+    startedAt,
+    token,
+    store,
+    log,
+    publish: () => {
+      throw new Error('publish before channels exist');
+    },
+  };
 
   // ------------------------------------------------------------ channels
   const channels = new Map<string, ChannelState>();
@@ -142,6 +218,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     for (const c of st.clients) if (c.readyState === c.OPEN) c.send(text);
     return event;
   };
+  ctx.publish = publish;
 
   // ------------------------------------------------------------ routes
   const health = (): Health =>
@@ -166,21 +243,53 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
       auth: true,
       handler: () => ({
         status: 200,
-        body: InstanceInfo.parse({ service: opts.service, mode, root, port, keychainNamespace: store.namespace, bootId, version: opts.version }),
+        body: InstanceInfo.parse({ service: opts.service, mode, root, port, credentials: { backend: store.backend, store: store.description, namespace: store.namespace }, bootId, version: opts.version }),
       }),
     },
   ];
   const routes = [...builtins, ...(opts.routes?.(ctx) ?? [])];
+  const raw = opts.raw?.(ctx);
+
+  const ownOrigin = (origin: string) => origin === `http://${LOOPBACK}:${port}` || origin === `http://localhost:${port}`;
+  const originAllowed = (origin: string | undefined) => !origin || ownOrigin(origin) || (opts.allowOrigin?.(origin, ctx) ?? false);
 
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', `http://${LOOPBACK}`);
+    const origin = req.headers.origin;
+    if (origin && !ownOrigin(origin) && originAllowed(origin)) {
+      res.setHeader('access-control-allow-origin', origin);
+      res.setHeader('vary', 'origin');
+    }
+    if (req.method === 'OPTIONS') {
+      if (!origin || !originAllowed(origin)) return json(res, 403, { error: 'origin_not_allowed' });
+      res.writeHead(204, {
+        'access-control-allow-headers': 'authorization, content-type',
+        'access-control-allow-methods': 'GET, POST, DELETE',
+        'access-control-max-age': '600',
+      });
+      return res.end();
+    }
+    if (raw?.http) {
+      try {
+        if (await raw.http(req, res)) return;
+      } catch (err) {
+        log('raw_error', { path: url.pathname, message: (err as Error).message });
+        if (!res.headersSent) return json(res, 500, { error: 'internal', detail: (err as Error).message });
+        return;
+      }
+    }
     const route = routes.find((r) => r.method === req.method && r.path === url.pathname);
     if (!route) return json(res, 404, { error: 'not_found', detail: `${req.method} ${url.pathname}` });
-    if (route.auth && !tokenMatches(token, bearer(req))) return json(res, 401, { error: 'unauthorized' });
+    if (route.auth) {
+      const presented = bearer(req);
+      const alt = typeof route.auth === 'object' ? ctx.store.get(route.auth.or) : undefined;
+      if (!tokenMatches(token, presented) && !(alt && tokenMatches(alt, presented))) return json(res, 401, { error: 'unauthorized' });
+    }
     try {
       const reply = await route.handler(req, ctx);
       json(res, reply.status, reply.body, reply.contentType);
     } catch (err) {
+      if (err instanceof HttpError) return json(res, err.status, { error: 'request', detail: err.message });
       log('route_error', { path: url.pathname, message: (err as Error).message });
       json(res, 500, { error: 'internal', detail: (err as Error).message });
     }
@@ -189,10 +298,16 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
   // ------------------------------------------------------------ WSS
   const wss = new WebSocketServer({ noServer: true });
   server.on('upgrade', (req, socket, head) => {
+    if (raw?.upgrade?.(req, socket, head)) return;
     const url = new URL(req.url ?? '/', `http://${LOOPBACK}`);
     const presented = bearer(req) ?? url.searchParams.get('token');
     const channel = url.searchParams.get('channel') ?? '';
     const st = channels.get(channel);
+    if (!originAllowed(req.headers.origin)) {
+      socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+      socket.destroy();
+      return;
+    }
     if (url.pathname !== '/ws' || !tokenMatches(token, presented) || !st) {
       socket.write(`HTTP/1.1 ${st ? 401 : 404} ${st ? 'Unauthorized' : 'Not Found'}\r\n\r\n`);
       socket.destroy();
@@ -241,12 +356,18 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
 
   const heartbeatMs = Number(env.TP_HEARTBEAT_MS ?? 1000);
   const timer = setInterval(() => publish('health', { uptimeMs: Date.now() - started }), heartbeatMs);
+  const stopComponents = (await opts.onStart?.(ctx)) ?? undefined;
 
   let stopped = false;
   const stop = async () => {
     if (stopped) return;
     stopped = true;
     clearInterval(timer);
+    try {
+      await stopComponents?.();
+    } catch (err) {
+      log('component_stop_error', { message: (err as Error).message });
+    }
     for (const st of channels.values()) for (const c of st.clients) c.close(1001, 'service stopping');
     await new Promise<void>((r) => wss.close(() => r()));
     const closed = new Promise<void>((r) => server.close(() => r()));

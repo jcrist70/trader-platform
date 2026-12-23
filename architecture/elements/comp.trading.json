@@ -1,0 +1,29 @@
+{
+  "id": "comp.trading",
+  "kind": "component",
+  "title": "Trading (Alpaca, paper first)",
+  "status": "is",
+  "milestone": "A0",
+  "rev": "0.7.0",
+  "home": "services/order-engine/src/trading.ts",
+  "summary": "The money path in the order engine: picks the first accepted broker profile with keys, applies the rules and risk gate (limit price rules, shares and value per order from config/risk.json, no price means no market order, one direction per symbol), sends entries and per-lot exits to Alpaca, follows trade_updates, and publishes orders, fills, lots, notices, and account on the orders channel. From 0.7.0 it keeps lots and pairs (comp.lots) and reconciles them with the broker continuously, announcing every discrepancy and recovery. Flatten closes one symbol's lots, Flatten all closes everything. Day P/L comes from closed pairs plus open lots. The desk reaches it directly; the master never relays orders.",
+  "dependsOn": [
+    "svc.order-engine",
+    "cfg.broker-profiles",
+    "cap.keychain"
+  ],
+  "adr": [
+    "0001",
+    "0002",
+    "0010",
+    "0012",
+    "0022"
+  ],
+  "evidence": [
+    "services/order-engine/src/broker/alpaca.ts",
+    "services/order-engine/src/trading.ts",
+    "tests/mock-trading.ts",
+    "tests/trading.test.ts",
+    "tests/lots-engine.test.ts"
+  ]
+}

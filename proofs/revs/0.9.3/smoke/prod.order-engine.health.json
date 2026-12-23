@@ -1,0 +1,11 @@
+{
+  "ok": true,
+  "service": "order-engine",
+  "mode": "prod",
+  "version": "0.9.3",
+  "contracts": "0.7.1",
+  "bootId": "4f850acb-971f-44d7-ade1-57058c47a1c2",
+  "startedAt": "2026-12-22T12:31:21.827Z",
+  "uptimeMs": 1562,
+  "pid": 85382
+}

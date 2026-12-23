@@ -3,9 +3,9 @@
   "kind": "capability",
   "title": "TLS on loopback",
   "status": "will",
-  "milestone": "A0",
+  "milestone": "R2",
   "home": "packages/service-kit",
-  "summary": "Local CA per instance; clients pin it.",
+  "summary": "Local CA per instance; the apps pin it. Moved from A0 to R2 with the apps (ADR-0004): a browser would need the system trust store changed.",
   "dependsOn": [
     "pkg.service-kit"
   ],

@@ -1,0 +1,89 @@
+{
+  "python": {
+    "ok": true,
+    "path": "/Users/jcrist/Downloads/CURSOR-2026-C/trader-platform/python/.venv/bin/python3",
+    "version": "3.12.16",
+    "packages": {
+      "numpy": "2.5.5",
+      "pandas": "3.1.2",
+      "sklearn": "1.10.0",
+      "pyarrow": "27.0.0",
+      "scipy": "1.18.1"
+    },
+    "tried": [
+      "/Users/jcrist/Downloads/CURSOR-2026-C/trader-platform/python/.venv/bin/python3"
+    ]
+  },
+  "source": {
+    "repo": "trendstat",
+    "commit": "f4425f0"
+  },
+  "job": {
+    "id": "20261222121240-1b79dcd7",
+    "kind": "smoke",
+    "state": "done",
+    "createdAt": "2026-12-22T12:12:40.071Z",
+    "tail": [
+      "  raw EV:    +9.5 bps   (base-rate rule alone: +0.0 bps)",
+      "  EXCESS EV: +9.4 bps   median +9.8   folds positive 5/5   sd 1.0   mean AUC 0.729",
+      "    = direction +9.0  + selection +0.4   (trades off the base side: 35%)",
+      "  NET EV at 6.00 bps/trade: +3.5 bps   folds positive 5/5   (base rule net: -6.0)",
+      "  (excess = model minus always-take-the-majority-side. Raw EV is not evidence; asymmetric barriers pay the base rate.)",
+      "  -> survives walk-forward with real discrimination. Next: --shuffle (must go flat), then --cross-symbol.",
+      "",
+      "=== MEAN PERMUTATION IMPORTANCE (top 15) ===",
+      "flow_delta_frac      0.1129",
+      "flow_delta_z         0.0147",
+      "vol_spread_frac      0.0084",
+      "flow_cumdelta10      0.0079",
+      "hmm_conf             0.0056",
+      "cdl_upper_wick       0.0051",
+      "vol_atr_frac         0.0051",
+      "flow_cumdelta3       0.0044",
+      "vol_rv10             0.0042",
+      "px_dist_hi60         0.0040",
+      "flow_cumdelta_sess   0.0040",
+      "cdl_range_z          0.0037",
+      "flow_at_mid_frac     0.0037",
+      "cdl_wick_skew        0.0037",
+      "flow_trades_z        0.0037",
+      "loaded 6,421 events across ['RGTI']",
+      "  0 causal intrabar, 0 partial-bar, 0 forward",
+      "",
+      "=== SHUFFLED NULL ===",
+      " fold train_ends test_start   test_end  n_test  coverage  n_trades   hit  auc_up  ev_bps  ev_base_bps  ev_excess_bps  dir_bps  sel_bps  frac_off_base  t_excess  ev_net_bps",
+      "    1 2025-02-06 2025-02-06 2025-03-12    1070     0.638       683 0.552   0.448  -0.694        0.956         -1.650    0.213   -1.863          0.019     0.749      -6.694",
+      "    2 2025-03-12 2025-03-12 2025-04-08    1070     0.677       724 0.564   0.538   0.141       -0.348          0.488    0.394    0.095          0.018     1.651      -5.859",
+      "    3 2025-04-08 2025-04-08 2025-05-06    1070     0.699       748 0.557   0.509  -0.375       -0.660          0.285    0.000    0.285          0.000     0.000      -6.375",
+      "    4 2025-05-06 2025-05-06 2025-06-03    1070     0.699       748 0.553   0.494  -0.603       -0.288         -0.314    0.000   -0.314          0.000     0.000      -6.603",
+      "    5 2025-06-03 2025-06-03 2025-06-30    1071     0.636       681 0.568   0.471  -0.024        0.525         -0.548    0.000   -0.548          0.000     0.000      -6.024",
+      "",
+      "  raw EV:    -0.3 bps   (base-rate rule alone: +0.0 bps)",
+      "  EXCESS EV: -0.3 bps   median -0.3   folds positive 2/5   sd 0.8   mean AUC 0.492",
+      "    = direction +0.1  + selection -0.5   (trades off the base side: 1%)",
+      "  NET EV at 6.00 bps/trade: -6.3 bps   folds positive 0/5   (base rule net: -6.0)",
+      "  (excess = model minus always-take-the-majority-side. Raw EV is not evidence; asymmetric barriers pay the base rate.)",
+      "  -> NOT AN EDGE. Fold-to-fold sign flips are variance, not signal. Do not trade this."
+    ],
+    "startedAt": "2026-12-22T12:12:40.071Z",
+    "smoke": {
+      "passed": true,
+      "signal": {
+        "excessBps": 9.4,
+        "foldsPositive": "5/5",
+        "auc": 0.729,
+        "verdict": "survives walk-forward with real discrimination. Next: --shuffle (must go flat), then --cross-symbol.",
+        "passed": true
+      },
+      "null": {
+        "excessBps": -0.3,
+        "foldsPositive": "2/5",
+        "auc": 0.492,
+        "verdict": "NOT AN EDGE. Fold-to-fold sign flips are variance, not signal. Do not trade this.",
+        "passed": true
+      }
+    },
+    "exitCode": 0,
+    "endedAt": "2026-12-22T12:14:19.515Z"
+  }
+}

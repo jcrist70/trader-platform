@@ -1,0 +1,247 @@
+TAP version 13
+# Subtest: modes are exactly prod, dev, test
+ok 1 - modes are exactly prod, dev, test
+  ---
+  duration_ms: 0.50325
+  type: 'test'
+  ...
+# Subtest: health rejects missing fields and accepts a full record
+ok 2 - health rejects missing fields and accepts a full record
+  ---
+  duration_ms: 1.333459
+  type: 'test'
+  ...
+# Subtest: a broker profile holds a keychain reference, never a key field
+ok 3 - a broker profile holds a keychain reference, never a key field
+  ---
+  duration_ms: 0.245166
+  type: 'test'
+  ...
+# Subtest: stream messages are either an event or a reset
+ok 4 - stream messages are either an event or a reset
+  ---
+  duration_ms: 0.363584
+  type: 'test'
+  ...
+# Subtest: specs are generated from the same schemas
+ok 5 - specs are generated from the same schemas
+  ---
+  duration_ms: 3.415083
+  type: 'test'
+  ...
+# Subtest: every $ref in every generated document resolves inside that document
+ok 6 - every $ref in every generated document resolves inside that document
+  ---
+  duration_ms: 2.707625
+  type: 'test'
+  ...
+# Subtest: mode defaults to dev and rejects anything but prod, dev, test
+ok 7 - mode defaults to dev and rejects anything but prod, dev, test
+  ---
+  duration_ms: 0.501625
+  type: 'test'
+  ...
+# Subtest: PROD, DEV, and TEST never share a root, a port block, or a credential namespace
+ok 8 - PROD, DEV, and TEST never share a root, a port block, or a credential namespace
+  ---
+  duration_ms: 0.209458
+  type: 'test'
+  ...
+# Subtest: TEST without TP_HOME gets a fresh temporary root each time
+ok 9 - TEST without TP_HOME gets a fresh temporary root each time
+  ---
+  duration_ms: 0.14125
+  type: 'test'
+  ...
+# Subtest: tokens are generated once, stored 0600, and namespaced by mode
+ok 10 - tokens are generated once, stored 0600, and namespaced by mode
+  ---
+  duration_ms: 0.731708
+  type: 'test'
+  ...
+# Subtest: one process per service per instance; a dead owner’s lock is taken over
+ok 11 - one process per service per instance; a dead owner’s lock is taken over
+  ---
+  duration_ms: 0.980083
+  type: 'test'
+  ...
+# Subtest: each platform keeps instances in its own per-user application-data folder
+ok 12 - each platform keeps instances in its own per-user application-data folder
+  ---
+  duration_ms: 0.11875
+  type: 'test'
+  ...
+# Subtest: replaceFile swaps a file in place
+ok 13 - replaceFile swaps a file in place
+  ---
+  duration_ms: 0.369875
+  type: 'test'
+  ...
+# Subtest: the guard refuses live accounts outside PROD
+ok 14 - the guard refuses live accounts outside PROD
+  ---
+  duration_ms: 0.637125
+  type: 'test'
+  ...
+# Subtest: PROD and DEV side by side on one machine
+    # Subtest: four processes, four ports, two roots
+    ok 1 - four processes, four ports, two roots
+      ---
+      duration_ms: 0.154041
+      type: 'test'
+      ...
+    # Subtest: tokens differ and a DEV token cannot open PROD
+    ok 2 - tokens differ and a DEV token cannot open PROD
+      ---
+      duration_ms: 14.051666
+      type: 'test'
+      ...
+    # Subtest: the same configuration is accepted by the PROD order engine and refused for live by DEV
+    ok 3 - the same configuration is accepted by the PROD order engine and refused for live by DEV
+      ---
+      duration_ms: 6.471
+      type: 'test'
+      ...
+    # Subtest: each master sees only its own instance
+    ok 4 - each master sees only its own instance
+      ---
+      duration_ms: 19.523583
+      type: 'test'
+      ...
+    1..4
+ok 15 - PROD and DEV side by side on one machine
+  ---
+  duration_ms: 464.277792
+  type: 'suite'
+  ...
+# Subtest: package scripts use no shell-specific syntax
+ok 16 - package scripts use no shell-specific syntax
+  ---
+  duration_ms: 0.654625
+  type: 'test'
+  ...
+# Subtest: file paths come from fileURLToPath, never URL.pathname
+ok 17 - file paths come from fileURLToPath, never URL.pathname
+  ---
+  duration_ms: 0.311667
+  type: 'test'
+  ...
+# Subtest: no process is stopped only with a POSIX signal
+ok 18 - no process is stopped only with a POSIX signal
+  ---
+  duration_ms: 0.114916
+  type: 'test'
+  ...
+# Subtest: no hard-coded POSIX paths or separators in code
+ok 19 - no hard-coded POSIX paths or separators in code
+  ---
+  duration_ms: 0.143667
+  type: 'test'
+  ...
+# Subtest: renames of shared files go through replaceFile (retries while Windows holds the target)
+ok 20 - renames of shared files go through replaceFile (retries while Windows holds the target)
+  ---
+  duration_ms: 0.138625
+  type: 'test'
+  ...
+# Subtest: the repository pins LF line endings so a Windows checkout is byte-identical
+ok 21 - the repository pins LF line endings so a Windows checkout is byte-identical
+  ---
+  duration_ms: 0.111958
+  type: 'test'
+  ...
+# Subtest: two services in one TEST instance
+    # Subtest: they are separate processes with separate ports and boots
+    ok 1 - they are separate processes with separate ports and boots
+      ---
+      duration_ms: 0.387583
+      type: 'test'
+      ...
+    # Subtest: /health is open and valid
+    ok 2 - /health is open and valid
+      ---
+      duration_ms: 15.492833
+      type: 'test'
+      ...
+    # Subtest: everything under /v1 needs the service’s own token
+    ok 3 - everything under /v1 needs the service’s own token
+      ---
+      duration_ms: 3.091375
+      type: 'test'
+      ...
+    # Subtest: the master sees both services; the status page (a web URL) shows them
+    ok 4 - the master sees both services; the status page (a web URL) shows them
+      ---
+      duration_ms: 11.216041
+      type: 'test'
+      ...
+    # Subtest: each service publishes its own OpenAPI document
+    ok 5 - each service publishes its own OpenAPI document
+      ---
+      duration_ms: 6.314917
+      type: 'test'
+      ...
+    # Subtest: WSS health stream: callbacks receive events in sequence
+    ok 6 - WSS health stream: callbacks receive events in sequence
+      ---
+      duration_ms: 125.346125
+      type: 'test'
+      ...
+    # Subtest: a client that reconnects with from=<seq> gets exactly the events it missed
+    ok 7 - a client that reconnects with from=<seq> gets exactly the events it missed
+      ---
+      duration_ms: 408.967125
+      type: 'test'
+      ...
+    # Subtest: wrong token or unknown channel is refused on WSS
+    ok 8 - wrong token or unknown channel is refused on WSS
+      ---
+      duration_ms: 4.916
+      type: 'test'
+      ...
+    # Subtest: a second master in the same instance refuses to start
+    ok 9 - a second master in the same instance refuses to start
+      ---
+      duration_ms: 94.933875
+      type: 'test'
+      ...
+    # Subtest: a port already in use gives a plain message naming the setting to change, and leaves no lock behind
+    ok 10 - a port already in use gives a plain message naming the setting to change, and leaves no lock behind
+      ---
+      duration_ms: 80.394875
+      type: 'test'
+      ...
+    1..10
+ok 22 - two services in one TEST instance
+  ---
+  duration_ms: 993.077166
+  type: 'suite'
+  ...
+# Subtest: restart safety (P2)
+    # Subtest: after a crash the service restarts on its stale lock and subscribers get a reset, then events from the new boot
+    ok 1 - after a crash the service restarts on its stale lock and subscribers get a reset, then events from the new boot
+      ---
+      duration_ms: 284.883708
+      type: 'test'
+      ...
+    # Subtest: a subscriber keeps going across a restart without the caller doing anything
+    ok 2 - a subscriber keeps going across a restart without the caller doing anything
+      ---
+      duration_ms: 368.274208
+      type: 'test'
+      ...
+    1..2
+ok 23 - restart safety (P2)
+  ---
+  duration_ms: 653.292958
+  type: 'suite'
+  ...
+1..23
+# tests 36
+# suites 3
+# pass 36
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1850.59525

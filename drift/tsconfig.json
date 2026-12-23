@@ -1,0 +1,13 @@
+{
+  "//": "Only for running the v01 engines under tsx (ADR-0017): their package names resolved to the vendored copies. Not part of the platform's typecheck.",
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "baseUrl": ".",
+    "paths": {
+      "@tt/*": ["v01/tutor/packages/*/src/index.ts"],
+      "@ta/*": ["v01/agent/packages/*/src/index.ts"]
+    }
+  }
+}

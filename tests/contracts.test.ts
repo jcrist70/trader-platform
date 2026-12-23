@@ -13,11 +13,13 @@ test('health rejects missing fields and accepts a full record', () => {
   assert.equal(Health.safeParse(h).success, true);
 });
 
-test('a broker profile holds a keychain reference, never a key field', () => {
-  const ok = BrokerProfile.safeParse({ id: 'p1', broker: 'alpaca', account: 'paper', keychainRef: 'trader-platform.dev/alpaca.p1' });
+test('a broker profile names a credential item, never holds a key', () => {
+  const ok = BrokerProfile.safeParse({ id: 'p1', broker: 'alpaca', account: 'paper', credentialRef: 'broker.p1' });
   assert.equal(ok.success, true);
-  const withKey = BrokerProfile.safeParse({ id: 'p1', broker: 'alpaca', account: 'paper', keychainRef: 'x', apiKey: 'AK…' });
+  const withKey = BrokerProfile.safeParse({ id: 'p1', broker: 'alpaca', account: 'paper', credentialRef: 'broker.p1', apiKey: 'AK…' });
   assert.equal(withKey.success, false, 'unknown fields such as apiKey are rejected');
+  const outOfScope = BrokerProfile.safeParse({ id: 'p1', broker: 'alpaca', account: 'paper', credentialRef: 'data.alpaca' });
+  assert.equal(outOfScope.success, false, 'a profile can only name a broker.* item');
 });
 
 test('stream messages are either an event or a reset', () => {
@@ -40,7 +42,7 @@ test('specs are generated from the same schemas', () => {
 });
 
 test('every $ref in every generated document resolves inside that document', () => {
-  const docs = [openApi('master', '0.1.0'), openApi('order-engine', '0.1.0'), asyncApi('master', '0.1.0'), asyncApi('order-engine', '0.1.0')];
+  const docs = (['master', 'order-engine', 'stats'] as const).flatMap((s) => [openApi(s, '0.1.0'), asyncApi(s, '0.1.0')]);
   for (const doc of docs) {
     const refs = [...JSON.stringify(doc).matchAll(/"\$ref":"#\/([^"]+)"/g)].map((m) => m[1]!);
     assert.ok(refs.length > 0);
@@ -50,4 +52,13 @@ test('every $ref in every generated document resolves inside that document', () 
       assert.notEqual(node, undefined, `unresolved #/${path}`);
     }
   }
+});
+
+test('the OpenAPI documents list every route the services serve', () => {
+  const m = Object.keys((openApi('master', '0') as { paths: object }).paths);
+  const o = Object.keys((openApi('order-engine', '0') as { paths: object }).paths);
+  for (const p of ['/desk', '/v1/market', '/v1/market/watch', '/v1/market/bars', '/v1/market/snapshot', '/v1/recorder', '/v1/tapes', '/v1/replay', '/v1/replay/start', '/v1/replay/control', '/v1/history', '/v1/history/fill']) assert.ok(m.includes(p), p);
+  for (const p of ['/v1/broker', '/v1/positions', '/v1/orders', '/v1/orders/cancel', '/v1/positions/close', '/v1/positions/close-all', '/v1/lots', '/v1/lots/reconcile', '/v1/lots/flatten', '/v1/lots/flatten-all']) assert.ok(o.includes(p), p);
+  const st = Object.keys((openApi('stats', '0') as { paths: object }).paths);
+  for (const p of ['/v1/stats', '/v1/stats/bars', '/v1/stats/jobs']) assert.ok(st.includes(p), p);
 });

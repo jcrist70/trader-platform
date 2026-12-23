@@ -15,12 +15,21 @@
     },
     "reason": {
       "type": "string"
+    },
+    "keys": {
+      "description": "Whether the credential item named by credentialRef holds keys.",
+      "type": "string",
+      "enum": [
+        "present",
+        "missing"
+      ]
     }
   },
   "required": [
     "id",
     "account",
-    "accepted"
+    "accepted",
+    "keys"
   ],
   "additionalProperties": false,
   "$defs": {

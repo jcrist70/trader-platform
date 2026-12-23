@@ -1,0 +1,1497 @@
+{
+  "generatedAt": "2026-12-22T17:17:25.011Z",
+  "sources": [
+    {
+      "app": "trader",
+      "repo": "TRADER-v01",
+      "commit": "936b68d",
+      "files": 22,
+      "uncommitted": 0
+    },
+    {
+      "app": "tutor",
+      "repo": "tradeTutor-v01",
+      "commit": "a643a85",
+      "files": 24,
+      "uncommitted": 0
+    },
+    {
+      "app": "agent",
+      "repo": "tradeAgent-v01",
+      "commit": "9212f86",
+      "files": 17,
+      "uncommitted": 0
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "entry-fill-exit",
+      "title": "Long entry fills; exit",
+      "scenario": {
+        "id": "entry-fill-exit",
+        "title": "Long entry fills; exit",
+        "side": "long",
+        "qty": 100,
+        "tol": 0.02,
+        "allowPartialFill": false,
+        "click": [
+          15,
+          15.01
+        ],
+        "steps": [
+          {
+            "fill": 100
+          },
+          "exit"
+        ]
+      },
+      "agree": true,
+      "groups": [
+        [
+          "trader",
+          "tutor",
+          "agent"
+        ]
+      ],
+      "observed": {
+        "trader": {
+          "engine": "trader",
+          "sent": [
+            {
+              "type": "limit",
+              "side": "buy",
+              "qty": 100,
+              "limit": 15.01,
+              "tif": "fok",
+              "purpose": "entry"
+            },
+            {
+              "type": "market",
+              "side": "sell",
+              "qty": 100,
+              "purpose": "exit"
+            }
+          ],
+          "cancels": [],
+          "rows": [
+            {
+              "side": "long",
+              "qty": 100,
+              "entry": 15.01,
+              "timeFrom": "ledger",
+              "exitQty": 100,
+              "exit": 15
+            }
+          ],
+          "errors": [],
+          "position": 0,
+          "timeline": [
+            "buy 100 lim 15.01 fok",
+            "row long 100 @ 15.01",
+            "sell 100 market",
+            "row closed 100 @ 15.00"
+          ]
+        },
+        "tutor": {
+          "engine": "tutor",
+          "sent": [
+            {
+              "type": "limit",
+              "side": "buy",
+              "qty": 100,
+              "limit": 15.01,
+              "tif": "fok",
+              "purpose": "entry"
+            },
+            {
+              "type": "market",
+              "side": "sell",
+              "qty": 100,
+              "purpose": "exit"
+            }
+          ],
+          "cancels": [],
+          "rows": [
+            {
+              "side": "long",
+              "qty": 100,
+              "entry": 15.01,
+              "timeFrom": "ledger",
+              "exitQty": 100,
+              "exit": 15
+            }
+          ],
+          "errors": [],
+          "position": 0,
+          "timeline": [
+            "buy 100 lim 15.01 fok",
+            "row long 100 @ 15.01",
+            "sell 100 market",
+            "row closed 100 @ 15.00"
+          ]
+        },
+        "agent": {
+          "engine": "agent",
+          "sent": [
+            {
+              "type": "limit",
+              "side": "buy",
+              "qty": 100,
+              "limit": 15.01,
+              "tif": "fok",
+              "purpose": "entry"
+            },
+            {
+              "type": "market",
+              "side": "sell",
+              "qty": 100,
+              "purpose": "exit"
+            }
+          ],
+          "cancels": [],
+          "rows": [
+            {
+              "side": "long",
+              "qty": 100,
+              "entry": 15.01,
+              "timeFrom": "session",
+              "exitQty": 100,
+              "exit": 15
+            }
+          ],
+          "errors": [],
+          "position": 0,
+          "timeline": [
+            "buy 100 lim 15.01 fok",
+            "row long 100 @ 15.01",
+            "sell 100 market",
+            "row closed 100 @ 15.00"
+          ]
+        }
+      }
+    },
+    {
+      "id": "short-fill-cover",
+      "title": "Short entry fills; cover",
+      "scenario": {
+        "id": "short-fill-cover",
+        "title": "Short entry fills; cover",
+        "side": "short",
+        "qty": 100,
+        "tol": 0.02,
+        "allowPartialFill": false,
+        "click": [
+          15,
+          15.01
+        ],
+        "steps": [
+          {
+            "fill": 100
+          },
+          "exit"
+        ]
+      },
+      "agree": true,
+      "groups": [
+        [
+          "trader",
+          "tutor",
+          "agent"
+        ]
+      ],
+      "observed": {
+        "trader": {
+          "engine": "trader",
+          "sent": [
+            {
+              "type": "limit",
+              "side": "sell",
+              "qty": 100,
+              "limit": 15,
+              "tif": "fok",
+              "purpose": "entry"
+            },
+            {
+              "type": "market",
+              "side": "buy",
+              "qty": 100,
+              "purpose": "exit"
+            }
+          ],
+          "cancels": [],
+          "rows": [
+            {
+              "side": "short",
+              "qty": 100,
+              "entry": 15,
+              "timeFrom": "ledger",
+              "exitQty": 100,
+              "exit": 15.01
+            }
+          ],
+          "errors": [],
+          "position": 0,
+          "timeline": [
+            "sell 100 lim 15.00 fok",
+            "row short 100 @ 15.00",
+            "buy 100 market",
+            "row closed 100 @ 15.01"
+          ]
+        },
+        "tutor": {
+          "engine": "tutor",
+          "sent": [
+            {
+              "type": "limit",
+              "side": "sell",
+              "qty": 100,
+              "limit": 15,
+              "tif": "fok",
+              "purpose": "entry"
+            },
+            {
+              "type": "market",
+              "side": "buy",
+              "qty": 100,
+              "purpose": "exit"
+            }
+          ],
+          "cancels": [],
+          "rows": [
+            {
+              "side": "short",
+              "qty": 100,
+              "entry": 15,
+              "timeFrom": "ledger",
+              "exitQty": 100,
+              "exit": 15.01
+            }
+          ],
+          "errors": [],
+          "position": 0,
+          "timeline": [
+            "sell 100 lim 15.00 fok",
+            "row short 100 @ 15.00",
+            "buy 100 market",
+            "row closed 100 @ 15.01"
+          ]
+        },
+        "agent": {
+          "engine": "agent",
+          "sent": [
+            {
+              "type": "limit",
+              "side": "sell",
+              "qty": 100,
+              "limit": 15,
+              "tif": "fok",
+              "purpose": "entry"
+            },
+            {
+              "type": "market",
+              "side": "buy",
+              "qty": 100,
+              "purpose": "exit"
+            }
+          ],
+          "cancels": [],
+          "rows": [
+            {
+              "side": "short",
+              "qty": 100,
+              "entry": 15,
+              "timeFrom": "session",
+              "exitQty": 100,
+              "exit": 15.01
+            }
+          ],
+          "errors": [],
+          "position": 0,
+          "timeline": [
+            "sell 100 lim 15.00 fok",
+            "row short 100 @ 15.00",
+            "buy 100 market",
+            "row closed 100 @ 15.01"
+          ]
+        }
+      }
+    },
+    {
+      "id": "closed",
+      "title": "Click while the session is closed",
+      "scenario": {
+        "id": "closed",
+        "title": "Click while the session is closed",
+        "side": "long",
+        "qty": 100,
+        "tol": 0.02,
+        "allowPartialFill": false,
+        "open": false,
+        "click": [
+          15,
+          15.01
+        ],
+        "steps": []
+      },
+      "agree": true,
+      "groups": [
+        [
+          "trader",
+          "tutor",
+          "agent"
+        ]
+      ],
+      "observed": {
+        "trader": {
+          "engine": "trader",
+          "sent": [],
+          "cancels": [],
+          "rows": [],
+          "errors": [],
+          "position": 0,
+          "timeline": [
+            "refused: “Market Closed”"
+          ],
+          "refused": "Market Closed — trading disabled"
+        },
+        "tutor": {
+          "engine": "tutor",
+          "sent": [],
+          "cancels": [],
+          "rows": [],
+          "errors": [],
+          "position": 0,
+          "timeline": [
+            "refused: “Session closed”"
+          ],
+          "refused": "Session closed — trading disabled"
+        },
+        "agent": {
+          "engine": "agent",
+          "sent": [],
+          "cancels": [],
+          "rows": [],
+          "errors": [],
+          "position": 0,
+          "timeline": [
+            "refused: “Session closed”"
+          ],
+          "refused": "Session closed — trading disabled"
+        }
+      }
+    },
+    {
+      "id": "tol-two-ticks",
+      "title": "Resting long, ask moves two ticks against a one-tick tolerance",
+      "scenario": {
+        "id": "tol-two-ticks",
+        "title": "Resting long, ask moves two ticks against a one-tick tolerance",
+        "side": "long",
+        "qty": 100,
+        "tol": 0.01,
+        "allowPartialFill": true,
+        "click": [
+          15,
+          15.01
+        ],
+        "steps": [
+          {
+            "quote": [
+              15.01,
+              15.02
+            ]
+          },
+          {
+            "quote": [
+              15.02,
+              15.03
+            ]
+          }
+        ]
+      },
+      "agree": true,
+      "groups": [
+        [
+          "trader",
+          "tutor",
+          "agent"
+        ]
+      ],
+      "observed": {
+        "trader": {
+          "engine": "trader",
+          "sent": [
+            {
+              "type": "limit",
+              "side": "buy",
+              "qty": 100,
+              "limit": 15.01,
+              "tif": "day",
+              "purpose": "entry"
+            }
+          ],
+          "cancels": [
+            "step 2"
+          ],
+          "rows": [],
+          "errors": [],
+          "position": 0,
+          "timeline": [
+            "buy 100 lim 15.01 day",
+            "cancel at step 2"
+          ]
+        },
+        "tutor": {
+          "engine": "tutor",
+          "sent": [
+            {
+              "type": "limit",
+              "side": "buy",
+              "qty": 100,
+              "limit": 15.01,
+              "tif": "day",
+              "purpose": "entry"
+            }
+          ],
+          "cancels": [
+            "step 2"
+          ],
+          "rows": [],
+          "errors": [],
+          "position": 0,
+          "timeline": [
+            "buy 100 lim 15.01 day",
+            "cancel at step 2"
+          ]
+        },
+        "agent": {
+          "engine": "agent",
+          "sent": [
+            {
+              "type": "limit",
+              "side": "buy",
+              "qty": 100,
+              "limit": 15.01,
+              "tif": "day",
+              "purpose": "entry"
+            }
+          ],
+          "cancels": [
+            "step 2"
+          ],
+          "rows": [],
+          "errors": [],
+          "position": 0,
+          "timeline": [
+            "buy 100 lim 15.01 day",
+            "cancel at step 2"
+          ]
+        }
+      }
+    },
+    {
+      "id": "tol-sub-tick",
+      "title": "Tolerance of half a cent; ask moves one tick",
+      "scenario": {
+        "id": "tol-sub-tick",
+        "title": "Tolerance of half a cent; ask moves one tick",
+        "side": "long",
+        "qty": 100,
+        "tol": 0.005,
+        "allowPartialFill": true,
+        "click": [
+          15,
+          15.01
+        ],
+        "steps": [
+          {
+            "quote": [
+              15.01,
+              15.02
+            ]
+          }
+        ]
+      },
+      "agree": false,
+      "groups": [
+        [
+          "trader"
+        ],
+        [
+          "tutor",
+          "agent"
+        ]
+      ],
+      "observed": {
+        "trader": {
+          "engine": "trader",
+          "sent": [
+            {
+              "type": "limit",
+              "side": "buy",
+              "qty": 100,
+              "limit": 15.01,
+              "tif": "day",
+              "purpose": "entry"
+            }
+          ],
+          "cancels": [],
+          "rows": [],
+          "errors": [],
+          "position": 0,
+          "timeline": [
+            "buy 100 lim 15.01 day"
+          ]
+        },
+        "tutor": {
+          "engine": "tutor",
+          "sent": [
+            {
+              "type": "limit",
+              "side": "buy",
+              "qty": 100,
+              "limit": 15.01,
+              "tif": "day",
+              "purpose": "entry"
+            }
+          ],
+          "cancels": [
+            "step 1"
+          ],
+          "rows": [],
+          "errors": [],
+          "position": 0,
+          "timeline": [
+            "buy 100 lim 15.01 day",
+            "cancel at step 1"
+          ]
+        },
+        "agent": {
+          "engine": "agent",
+          "sent": [
+            {
+              "type": "limit",
+              "side": "buy",
+              "qty": 100,
+              "limit": 15.01,
+              "tif": "day",
+              "purpose": "entry"
+            }
+          ],
+          "cancels": [
+            "step 1"
+          ],
+          "rows": [],
+          "errors": [],
+          "position": 0,
+          "timeline": [
+            "buy 100 lim 15.01 day",
+            "cancel at step 1"
+          ]
+        }
+      }
+    },
+    {
+      "id": "tol-one-tick-float",
+      "title": "Ask moves exactly one tick against a one-tick tolerance, at a price where cents do not add exactly in binary",
+      "scenario": {
+        "id": "tol-one-tick-float",
+        "title": "Ask moves exactly one tick against a one-tick tolerance, at a price where cents do not add exactly in binary",
+        "side": "long",
+        "qty": 100,
+        "tol": 0.01,
+        "allowPartialFill": true,
+        "click": [
+          14.28,
+          14.29
+        ],
+        "steps": [
+          {
+            "quote": [
+              14.29,
+              14.3
+            ]
+          }
+        ]
+      },
+      "agree": false,
+      "groups": [
+        [
+          "trader"
+        ],
+        [
+          "tutor",
+          "agent"
+        ]
+      ],
+      "observed": {
+        "trader": {
+          "engine": "trader",
+          "sent": [
+            {
+              "type": "limit",
+              "side": "buy",
+              "qty": 100,
+              "limit": 14.29,
+              "tif": "day",
+              "purpose": "entry"
+            }
+          ],
+          "cancels": [],
+          "rows": [],
+          "errors": [],
+          "position": 0,
+          "timeline": [
+            "buy 100 lim 14.29 day"
+          ]
+        },
+        "tutor": {
+          "engine": "tutor",
+          "sent": [
+            {
+              "type": "limit",
+              "side": "buy",
+              "qty": 100,
+              "limit": 14.29,
+              "tif": "day",
+              "purpose": "entry"
+            }
+          ],
+          "cancels": [
+            "step 1"
+          ],
+          "rows": [],
+          "errors": [],
+          "position": 0,
+          "timeline": [
+            "buy 100 lim 14.29 day",
+            "cancel at step 1"
+          ]
+        },
+        "agent": {
+          "engine": "agent",
+          "sent": [
+            {
+              "type": "limit",
+              "side": "buy",
+              "qty": 100,
+              "limit": 14.29,
+              "tif": "day",
+              "purpose": "entry"
+            }
+          ],
+          "cancels": [
+            "step 1"
+          ],
+          "rows": [],
+          "errors": [],
+          "position": 0,
+          "timeline": [
+            "buy 100 lim 14.29 day",
+            "cancel at step 1"
+          ]
+        }
+      }
+    },
+    {
+      "id": "moved-one-tick-before-submit",
+      "title": "Ask moves one tick between the click and the submit; then one more",
+      "scenario": {
+        "id": "moved-one-tick-before-submit",
+        "title": "Ask moves one tick between the click and the submit; then one more",
+        "side": "long",
+        "qty": 100,
+        "tol": 0.01,
+        "allowPartialFill": true,
+        "click": [
+          15,
+          15.01
+        ],
+        "atSubmit": [
+          15.01,
+          15.02
+        ],
+        "steps": [
+          {
+            "quote": [
+              15.02,
+              15.03
+            ]
+          }
+        ]
+      },
+      "agree": false,
+      "groups": [
+        [
+          "trader"
+        ],
+        [
+          "tutor",
+          "agent"
+        ]
+      ],
+      "observed": {
+        "trader": {
+          "engine": "trader",
+          "sent": [
+            {
+              "type": "limit",
+              "side": "buy",
+              "qty": 100,
+              "limit": 15.02,
+              "tif": "day",
+              "purpose": "entry"
+            }
+          ],
+          "cancels": [
+            "step 1"
+          ],
+          "rows": [],
+          "errors": [],
+          "position": 0,
+          "timeline": [
+            "buy 100 lim 15.02 day",
+            "cancel at step 1"
+          ]
+        },
+        "tutor": {
+          "engine": "tutor",
+          "sent": [
+            {
+              "type": "limit",
+              "side": "buy",
+              "qty": 100,
+              "limit": 15.02,
+              "tif": "day",
+              "purpose": "entry"
+            }
+          ],
+          "cancels": [],
+          "rows": [],
+          "errors": [],
+          "position": 0,
+          "timeline": [
+            "buy 100 lim 15.02 day"
+          ]
+        },
+        "agent": {
+          "engine": "agent",
+          "sent": [
+            {
+              "type": "limit",
+              "side": "buy",
+              "qty": 100,
+              "limit": 15.02,
+              "tif": "day",
+              "purpose": "entry"
+            }
+          ],
+          "cancels": [],
+          "rows": [],
+          "errors": [],
+          "position": 0,
+          "timeline": [
+            "buy 100 lim 15.02 day"
+          ]
+        }
+      }
+    },
+    {
+      "id": "moved-two-ticks-before-submit",
+      "title": "Ask moves two ticks between the click and the submit",
+      "scenario": {
+        "id": "moved-two-ticks-before-submit",
+        "title": "Ask moves two ticks between the click and the submit",
+        "side": "long",
+        "qty": 100,
+        "tol": 0.01,
+        "allowPartialFill": true,
+        "click": [
+          15,
+          15.01
+        ],
+        "atSubmit": [
+          15.02,
+          15.03
+        ],
+        "steps": []
+      },
+      "agree": false,
+      "groups": [
+        [
+          "trader"
+        ],
+        [
+          "tutor",
+          "agent"
+        ]
+      ],
+      "observed": {
+        "trader": {
+          "engine": "trader",
+          "sent": [],
+          "cancels": [],
+          "rows": [],
+          "errors": [],
+          "position": 0,
+          "timeline": [
+            "refused: “Price moved past tol”"
+          ],
+          "refused": "Price moved past tol — RGTI long touch 15.03 is beyond 15.02 (click 15.01 ±0.01); no order sent"
+        },
+        "tutor": {
+          "engine": "tutor",
+          "sent": [
+            {
+              "type": "limit",
+              "side": "buy",
+              "qty": 100,
+              "limit": 15.03,
+              "tif": "day",
+              "purpose": "entry"
+            }
+          ],
+          "cancels": [],
+          "rows": [],
+          "errors": [],
+          "position": 0,
+          "timeline": [
+            "buy 100 lim 15.03 day"
+          ]
+        },
+        "agent": {
+          "engine": "agent",
+          "sent": [
+            {
+              "type": "limit",
+              "side": "buy",
+              "qty": 100,
+              "limit": 15.03,
+              "tif": "day",
+              "purpose": "entry"
+            }
+          ],
+          "cancels": [],
+          "rows": [],
+          "errors": [],
+          "position": 0,
+          "timeline": [
+            "buy 100 lim 15.03 day"
+          ]
+        }
+      }
+    },
+    {
+      "id": "partial-then-tol",
+      "title": "Partial fill of 40, then the ask moves past tolerance",
+      "scenario": {
+        "id": "partial-then-tol",
+        "title": "Partial fill of 40, then the ask moves past tolerance",
+        "side": "long",
+        "qty": 100,
+        "tol": 0.01,
+        "allowPartialFill": true,
+        "click": [
+          15,
+          15.01
+        ],
+        "steps": [
+          {
+            "fill": 40
+          },
+          {
+            "quote": [
+              15.02,
+              15.03
+            ]
+          }
+        ]
+      },
+      "agree": true,
+      "groups": [
+        [
+          "trader",
+          "tutor",
+          "agent"
+        ]
+      ],
+      "observed": {
+        "trader": {
+          "engine": "trader",
+          "sent": [
+            {
+              "type": "limit",
+              "side": "buy",
+              "qty": 100,
+              "limit": 15.01,
+              "tif": "day",
+              "purpose": "entry"
+            }
+          ],
+          "cancels": [
+            "step 2"
+          ],
+          "rows": [
+            {
+              "side": "long",
+              "qty": 40,
+              "entry": 15.01,
+              "timeFrom": "ledger"
+            }
+          ],
+          "errors": [],
+          "position": 40,
+          "timeline": [
+            "buy 100 lim 15.01 day",
+            "cancel at step 2",
+            "row long 40 @ 15.01"
+          ]
+        },
+        "tutor": {
+          "engine": "tutor",
+          "sent": [
+            {
+              "type": "limit",
+              "side": "buy",
+              "qty": 100,
+              "limit": 15.01,
+              "tif": "day",
+              "purpose": "entry"
+            }
+          ],
+          "cancels": [
+            "step 2"
+          ],
+          "rows": [
+            {
+              "side": "long",
+              "qty": 40,
+              "entry": 15.01,
+              "timeFrom": "ledger"
+            }
+          ],
+          "errors": [],
+          "position": 40,
+          "timeline": [
+            "buy 100 lim 15.01 day",
+            "cancel at step 2",
+            "row long 40 @ 15.01"
+          ]
+        },
+        "agent": {
+          "engine": "agent",
+          "sent": [
+            {
+              "type": "limit",
+              "side": "buy",
+              "qty": 100,
+              "limit": 15.01,
+              "tif": "day",
+              "purpose": "entry"
+            }
+          ],
+          "cancels": [
+            "step 2"
+          ],
+          "rows": [
+            {
+              "side": "long",
+              "qty": 40,
+              "entry": 15.01,
+              "timeFrom": "session"
+            }
+          ],
+          "errors": [],
+          "position": 40,
+          "timeline": [
+            "buy 100 lim 15.01 day",
+            "cancel at step 2",
+            "row long 40 @ 15.01"
+          ]
+        }
+      }
+    },
+    {
+      "id": "partial-then-exit",
+      "title": "Partial fill of 40, rest cancelled by tolerance, then exit",
+      "scenario": {
+        "id": "partial-then-exit",
+        "title": "Partial fill of 40, rest cancelled by tolerance, then exit",
+        "side": "long",
+        "qty": 100,
+        "tol": 0.01,
+        "allowPartialFill": true,
+        "click": [
+          15,
+          15.01
+        ],
+        "steps": [
+          {
+            "fill": 40
+          },
+          {
+            "quote": [
+              15.02,
+              15.03
+            ]
+          },
+          "exit"
+        ]
+      },
+      "agree": true,
+      "groups": [
+        [
+          "trader",
+          "tutor",
+          "agent"
+        ]
+      ],
+      "observed": {
+        "trader": {
+          "engine": "trader",
+          "sent": [
+            {
+              "type": "limit",
+              "side": "buy",
+              "qty": 100,
+              "limit": 15.01,
+              "tif": "day",
+              "purpose": "entry"
+            },
+            {
+              "type": "market",
+              "side": "sell",
+              "qty": 40,
+              "purpose": "exit"
+            }
+          ],
+          "cancels": [
+            "step 2"
+          ],
+          "rows": [
+            {
+              "side": "long",
+              "qty": 40,
+              "entry": 15.01,
+              "timeFrom": "ledger",
+              "exitQty": 40,
+              "exit": 15.02
+            }
+          ],
+          "errors": [],
+          "position": 0,
+          "timeline": [
+            "buy 100 lim 15.01 day",
+            "cancel at step 2",
+            "row long 40 @ 15.01",
+            "sell 40 market",
+            "row closed 40 @ 15.02"
+          ]
+        },
+        "tutor": {
+          "engine": "tutor",
+          "sent": [
+            {
+              "type": "limit",
+              "side": "buy",
+              "qty": 100,
+              "limit": 15.01,
+              "tif": "day",
+              "purpose": "entry"
+            },
+            {
+              "type": "market",
+              "side": "sell",
+              "qty": 40,
+              "purpose": "exit"
+            }
+          ],
+          "cancels": [
+            "step 2"
+          ],
+          "rows": [
+            {
+              "side": "long",
+              "qty": 40,
+              "entry": 15.01,
+              "timeFrom": "ledger",
+              "exitQty": 40,
+              "exit": 15.02
+            }
+          ],
+          "errors": [],
+          "position": 0,
+          "timeline": [
+            "buy 100 lim 15.01 day",
+            "cancel at step 2",
+            "row long 40 @ 15.01",
+            "sell 40 market",
+            "row closed 40 @ 15.02"
+          ]
+        },
+        "agent": {
+          "engine": "agent",
+          "sent": [
+            {
+              "type": "limit",
+              "side": "buy",
+              "qty": 100,
+              "limit": 15.01,
+              "tif": "day",
+              "purpose": "entry"
+            },
+            {
+              "type": "market",
+              "side": "sell",
+              "qty": 40,
+              "purpose": "exit"
+            }
+          ],
+          "cancels": [
+            "step 2"
+          ],
+          "rows": [
+            {
+              "side": "long",
+              "qty": 40,
+              "entry": 15.01,
+              "timeFrom": "session",
+              "exitQty": 40,
+              "exit": 15.02
+            }
+          ],
+          "errors": [],
+          "position": 0,
+          "timeline": [
+            "buy 100 lim 15.01 day",
+            "cancel at step 2",
+            "row long 40 @ 15.01",
+            "sell 40 market",
+            "row closed 40 @ 15.02"
+          ]
+        }
+      }
+    },
+    {
+      "id": "exit-broker-holds-less",
+      "title": "Exit when the broker holds 60 of the ledger row’s 100 shares",
+      "scenario": {
+        "id": "exit-broker-holds-less",
+        "title": "Exit when the broker holds 60 of the ledger row’s 100 shares",
+        "side": "long",
+        "qty": 100,
+        "tol": 0.02,
+        "allowPartialFill": false,
+        "click": [
+          15,
+          15.01
+        ],
+        "brokerHolds": 60,
+        "steps": [
+          {
+            "fill": 100
+          },
+          "exit"
+        ]
+      },
+      "agree": false,
+      "groups": [
+        [
+          "trader"
+        ],
+        [
+          "tutor",
+          "agent"
+        ]
+      ],
+      "observed": {
+        "trader": {
+          "engine": "trader",
+          "sent": [
+            {
+              "type": "limit",
+              "side": "buy",
+              "qty": 100,
+              "limit": 15.01,
+              "tif": "fok",
+              "purpose": "entry"
+            },
+            {
+              "type": "market",
+              "side": "sell",
+              "qty": 60,
+              "purpose": "exit"
+            }
+          ],
+          "cancels": [],
+          "rows": [
+            {
+              "side": "long",
+              "qty": 100,
+              "entry": 15.01,
+              "timeFrom": "ledger",
+              "exitQty": 60,
+              "exit": 15
+            }
+          ],
+          "errors": [],
+          "position": 0,
+          "timeline": [
+            "buy 100 lim 15.01 fok",
+            "row long 100 @ 15.01",
+            "sell 60 market",
+            "row closed 60 @ 15.00, 40 left open"
+          ]
+        },
+        "tutor": {
+          "engine": "tutor",
+          "sent": [
+            {
+              "type": "limit",
+              "side": "buy",
+              "qty": 100,
+              "limit": 15.01,
+              "tif": "fok",
+              "purpose": "entry"
+            },
+            {
+              "type": "market",
+              "side": "sell",
+              "qty": 100,
+              "purpose": "exit"
+            }
+          ],
+          "cancels": [],
+          "rows": [
+            {
+              "side": "long",
+              "qty": 100,
+              "entry": 15.01,
+              "timeFrom": "ledger",
+              "exitQty": 100,
+              "exit": 15
+            }
+          ],
+          "errors": [],
+          "position": -40,
+          "timeline": [
+            "buy 100 lim 15.01 fok",
+            "row long 100 @ 15.01",
+            "sell 100 market",
+            "row closed 100 @ 15.00"
+          ]
+        },
+        "agent": {
+          "engine": "agent",
+          "sent": [
+            {
+              "type": "limit",
+              "side": "buy",
+              "qty": 100,
+              "limit": 15.01,
+              "tif": "fok",
+              "purpose": "entry"
+            },
+            {
+              "type": "market",
+              "side": "sell",
+              "qty": 100,
+              "purpose": "exit"
+            }
+          ],
+          "cancels": [],
+          "rows": [
+            {
+              "side": "long",
+              "qty": 100,
+              "entry": 15.01,
+              "timeFrom": "session",
+              "exitQty": 100,
+              "exit": 15
+            }
+          ],
+          "errors": [],
+          "position": -40,
+          "timeline": [
+            "buy 100 lim 15.01 fok",
+            "row long 100 @ 15.01",
+            "sell 100 market",
+            "row closed 100 @ 15.00"
+          ]
+        }
+      }
+    },
+    {
+      "id": "double-exit",
+      "title": "Two exit clicks at once",
+      "scenario": {
+        "id": "double-exit",
+        "title": "Two exit clicks at once",
+        "side": "long",
+        "qty": 100,
+        "tol": 0.02,
+        "allowPartialFill": false,
+        "click": [
+          15,
+          15.01
+        ],
+        "steps": [
+          {
+            "fill": 100
+          },
+          "exit twice"
+        ]
+      },
+      "agree": false,
+      "groups": [
+        [
+          "trader"
+        ],
+        [
+          "tutor",
+          "agent"
+        ]
+      ],
+      "observed": {
+        "trader": {
+          "engine": "trader",
+          "sent": [
+            {
+              "type": "limit",
+              "side": "buy",
+              "qty": 100,
+              "limit": 15.01,
+              "tif": "fok",
+              "purpose": "entry"
+            },
+            {
+              "type": "market",
+              "side": "sell",
+              "qty": 100,
+              "purpose": "exit"
+            }
+          ],
+          "cancels": [],
+          "rows": [
+            {
+              "side": "long",
+              "qty": 100,
+              "entry": 15.01,
+              "timeFrom": "ledger",
+              "exitQty": 100,
+              "exit": 15
+            }
+          ],
+          "errors": [
+            "An exit for this RGTI row is already in flight"
+          ],
+          "position": 0,
+          "timeline": [
+            "buy 100 lim 15.01 fok",
+            "row long 100 @ 15.01",
+            "sell 100 market",
+            "exit refused: “An exit for this RGTI row is already in flight”",
+            "row closed 100 @ 15.00"
+          ]
+        },
+        "tutor": {
+          "engine": "tutor",
+          "sent": [
+            {
+              "type": "limit",
+              "side": "buy",
+              "qty": 100,
+              "limit": 15.01,
+              "tif": "fok",
+              "purpose": "entry"
+            },
+            {
+              "type": "market",
+              "side": "sell",
+              "qty": 100,
+              "purpose": "exit"
+            },
+            {
+              "type": "market",
+              "side": "sell",
+              "qty": 100,
+              "purpose": "exit"
+            }
+          ],
+          "cancels": [],
+          "rows": [
+            {
+              "side": "long",
+              "qty": 100,
+              "entry": 15.01,
+              "timeFrom": "ledger",
+              "exitQty": 100,
+              "exit": 15
+            }
+          ],
+          "errors": [],
+          "position": -100,
+          "timeline": [
+            "buy 100 lim 15.01 fok",
+            "row long 100 @ 15.01",
+            "sell 100 market",
+            "sell 100 market",
+            "row closed 100 @ 15.00",
+            "row closed 100 @ 15.00"
+          ]
+        },
+        "agent": {
+          "engine": "agent",
+          "sent": [
+            {
+              "type": "limit",
+              "side": "buy",
+              "qty": 100,
+              "limit": 15.01,
+              "tif": "fok",
+              "purpose": "entry"
+            },
+            {
+              "type": "market",
+              "side": "sell",
+              "qty": 100,
+              "purpose": "exit"
+            },
+            {
+              "type": "market",
+              "side": "sell",
+              "qty": 100,
+              "purpose": "exit"
+            }
+          ],
+          "cancels": [],
+          "rows": [
+            {
+              "side": "long",
+              "qty": 100,
+              "entry": 15.01,
+              "timeFrom": "session",
+              "exitQty": 100,
+              "exit": 15
+            }
+          ],
+          "errors": [],
+          "position": -100,
+          "timeline": [
+            "buy 100 lim 15.01 fok",
+            "row long 100 @ 15.01",
+            "sell 100 market",
+            "sell 100 market",
+            "row closed 100 @ 15.00",
+            "row closed 100 @ 15.00"
+          ]
+        }
+      }
+    }
+  ],
+  "fillTime": {
+    "trader": "passes no time; the ledger stamps its own clock (live: the session’s time)",
+    "tutor": "passes no time; its ledger stamps this machine’s clock, so a replayed trade is recorded at the time it was practised, not the session time",
+    "agent": "passes the replayed quote’s session time to the ledger"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "id": "comp.mdx",
+  "kind": "component",
+  "title": "MDX import",
+  "status": "is",
+  "milestone": "R0",
+  "rev": "0.10.0",
+  "home": "services/master/src/market/mdx.ts",
+  "summary": "Imports trading-tools' MDX bundles (SIP trades and 1-minute bars per symbol-session) into the store beside any live tape, checked against the bundle's SHA-256s, converted exactly, marked with the bundle id; spans list the kinds they hold so a later fill fetches only the quotes.",
+  "dependsOn": [
+    "comp.history"
+  ],
+  "adr": [
+    "0015",
+    "0016"
+  ],
+  "evidence": [
+    "services/master/src/market/mdx.ts",
+    "tools/tapes.ts",
+    "tests/mdx.test.ts"
+  ]
+}

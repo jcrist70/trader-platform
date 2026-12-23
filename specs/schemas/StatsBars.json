@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "id": "StatsBars",
+  "description": "trendstat bar files per feed (iex, sip, golden:<id>) and symbol: the days built, how many bars, whether the recording covered the whole session, and how much of it was not recorded.",
+  "type": "object",
+  "properties": {
+    "feeds": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "propertyNames": {
+          "type": "string"
+        },
+        "additionalProperties": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "day": {
+                "type": "string"
+              },
+              "bars": {
+                "type": "number"
+              },
+              "complete": {
+                "type": "boolean"
+              },
+              "coverage": {
+                "type": "string"
+              },
+              "gapSeconds": {
+                "type": "number"
+              },
+              "fromStore": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "day",
+              "fromStore"
+            ],
+            "additionalProperties": false
+          }
+        }
+      }
+    }
+  },
+  "required": [
+    "feeds"
+  ],
+  "additionalProperties": false
+}

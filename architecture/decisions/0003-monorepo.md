@@ -14,8 +14,8 @@ Every tool shares the services' contracts. Separate repositories have already le
 ```
 packages/   contracts, instance, service-kit, client   (later: rules, live-runtime, sim-runtime, adapters, store-client, desk, audio)
 services/   order-engine, master
-apps/       desk, tutor, agent, library                (shape decided by ADR-0007)
-python/     stats sidecar                              (home decided by ADR-0008)
+apps/       desk, tutor, agent, library                (separate apps, ADR-0007)
+python/     stats service: trendstat's full capability (ADR-0008)
 tools/      rev, specs, architecture check, importers
 architecture/  decisions, element registry
 proofs/     one folder per rev, and a manifest
@@ -24,7 +24,9 @@ specs/      generated OpenAPI, AsyncAPI, JSON Schema
 
 The v01 repositories are frozen except for hotfixes and Trader's edit-list UI items. Code moves in package by package; each moved package records the v01 repository and commit it came from.
 
-Out of the monorepo: trendstat (research lab; productized studies are ported in), atlas-qflow (its own product), demo-reel (reads proofs and content), trading-tools (references; mdx-embed's `/search` and `/resolve` contract is adopted), and audioTrader once its engine moves in as the audio module.
+Out of the monorepo: atlas-qflow (its own product), demo-reel (reads proofs and content), trading-tools (references; mdx-embed's `/search` and `/resolve` contract is adopted), and audioTrader once its engine moves in as the audio module.
+
+Amended 2026-12-21: trendstat's full capability moves in as the stats service (ADR-0008); the apps are separate apps under `apps/` (ADR-0007).
 
 ## Consequences
 

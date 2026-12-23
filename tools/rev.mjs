@@ -31,7 +31,9 @@ if (maj < 22 || (maj === 22 && min < 4)) {
   console.error(`trader-platform needs Node 22.4 or later (this is ${process.version}). Install it from https://nodejs.org and run again.`);
   process.exit(1);
 }
-for (const dep of ['tsx', 'typescript', 'zod', 'ws']) {
+// Only what the root package.json declares is linked at the top of node_modules; pnpm keeps each workspace
+// package's own dependencies (zod, ws) inside that package.
+for (const dep of Object.keys({ ...pkg.dependencies, ...pkg.devDependencies })) {
   if (!existsSync(join(ROOT, 'node_modules', dep))) {
     console.error(`node_modules/${dep} is missing. Run "pnpm install" in ${ROOT} first.`);
     process.exit(1);
@@ -43,7 +45,7 @@ rmSync(OUT, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 mkdirSync(OUT, { recursive: true });
 
 const steps = [];
-const sh = (cmd, args) => spawnSync(cmd, args, { cwd: ROOT, encoding: 'utf8', env: { ...process.env, FORCE_COLOR: '0', NO_COLOR: '1' }, maxBuffer: 64 * 1024 * 1024 });
+const sh = (cmd, args, opts = {}) => spawnSync(cmd, args, { cwd: ROOT, encoding: 'utf8', env: { ...(opts.env ?? process.env), FORCE_COLOR: '0', NO_COLOR: '1' }, maxBuffer: 64 * 1024 * 1024 });
 
 function step(name, fn) {
   const t0 = Date.now();
@@ -61,8 +63,8 @@ function step(name, fn) {
   return ok;
 }
 
-function run(file, cmd, args) {
-  const r = sh(cmd, args);
+function run(file, cmd, args, opts = {}) {
+  const r = sh(cmd, args, opts);
   writeFileSync(join(OUT, file), (r.stdout ?? '') + (r.stderr ? `\n--- stderr ---\n${r.stderr}` : ''));
   return r;
 }
@@ -120,7 +122,35 @@ const passed = [
     if (r.status === 0) cpSync(join(ROOT, 'specs'), join(OUT, 'specs'), { recursive: true });
     return { ok: r.status === 0, note: r.status === 0 ? `${JSON.parse(r.stdout).files.length} documents` : 'see specs.log' };
   }),
-  // 6. smoke
+  // 6. stats: trendstat's synthetic proof through the stats service (about two minutes; skipped, and said
+  // so, where this machine has no Python with numpy, pandas, and scikit-learn).
+  step('stats', () => {
+    const r = run('stats.tap', process.execPath, ['--import', 'tsx', '--test', '--test-timeout=600000', '--test-reporter=tap', 'tests/stats.test.ts'], {
+      env: { ...process.env, TP_STATS_PROOF: '1', TP_STATS_PROOF_OUT: join(OUT, 'stats-proof.json') },
+    });
+    const skipped = /# SKIP no usable Python here: ([^\n]*)/.exec(r.stdout);
+    if (skipped) return { ok: true, note: `skipped: no usable Python (${skipped[1]})` };
+    const p = existsSync(join(OUT, 'stats-proof.json')) ? JSON.parse(readFileSync(join(OUT, 'stats-proof.json'), 'utf8')) : undefined;
+    const v = p?.job?.smoke;
+    const note = v ? `trendstat ${p.source.commit} on Python ${p.python.version}: signal ${v.signal.excessBps} bps (${v.signal.verdict?.split('.')[0]}), null ${v.null.excessBps} bps (${v.null.verdict?.split('.')[0]})` : 'see stats.tap';
+    return { ok: r.status === 0 && !!v?.passed, note };
+  }),
+  // 7. drift (ADR-0017): the engine matrix and the speed matrix (on a seeded made-up session) on the vendored
+  // v01 sources, always; the code matrix where the
+  // v01 repos are beside this one (TP_V01_TRADER, TP_V01_TUTOR, TP_V01_AGENT), else said to be skipped.
+  step('drift', () => {
+    const e = run('drift-engines.log', process.execPath, ['tools/drift.mjs', 'engines', '--out', join(OUT, 'drift')]);
+    if (e.status !== 0) return { ok: false, note: 'engines: see drift-engines.log' };
+    const s = run('drift-sources.log', process.execPath, ['tools/drift.mjs', 'sources', '--out', join(OUT, 'drift')]);
+    const sp = run('drift-speeds.log', process.execPath, ['tools/drift.mjs', 'speeds', '--synthetic', '--out', join(OUT, 'drift')]);
+    if (sp.status !== 0) return { ok: false, note: 'speeds: see drift-speeds.log' };
+    const ch = run('drift-charts.log', process.execPath, ['tools/drift.mjs', 'charts', '--synthetic', '--out', join(OUT, 'drift')]);
+    if (ch.status !== 0) return { ok: false, note: 'charts: see drift-charts.log' };
+    const engines = `${e.stdout.split('\n')[0].replace(/ → .*/, '')}; speeds (made-up session): ${sp.stdout.split('\n')[0].replace(/ → .*/, '').replace(/^.*?: /, '')}; charts (made-up day): ${ch.stdout.split('\n')[0].replace(/ → .*/, '').replace(/^.*?: /, '')}`;
+    if (s.status !== 0 && / not found at /.test(s.stderr)) return { ok: true, note: `${engines}; code matrix skipped: v01 repos not here` };
+    return { ok: s.status === 0, note: s.status === 0 ? `${engines}; ${s.stdout.split('\n')[0].replace(/ → .*/, '')}` : 'sources: see drift-sources.log' };
+  }),
+  // 8. smoke
   step('smoke', () => {
     const r = run('smoke.log', process.execPath, ['--import', 'tsx', 'tools/smoke.ts', '--out', join(OUT, 'smoke')]);
     const c = existsSync(join(OUT, 'smoke', 'checks.json')) ? JSON.parse(readFileSync(join(OUT, 'smoke', 'checks.json'), 'utf8')) : { checks: [] };
@@ -141,12 +171,15 @@ const envInfo = { node: process.version, platform: `${platform()} ${release()} $
 writeFileSync(join(OUT, 'env.json'), JSON.stringify(envInfo, null, 2) + '\n');
 
 // Summary.
-const smokeChecks = existsSync(join(OUT, 'smoke', 'checks.json')) ? JSON.parse(readFileSync(join(OUT, 'smoke', 'checks.json'), 'utf8')).checks : [];
+const smokeResult = existsSync(join(OUT, 'smoke', 'checks.json')) ? JSON.parse(readFileSync(join(OUT, 'smoke', 'checks.json'), 'utf8')) : { checks: [] };
+const smokeChecks = smokeResult.checks;
+const smokeStore = smokeResult.credentialStore ?? 'not recorded';
 const summary = `# Rev ${version} — ${ok ? 'PASS' : 'FAIL'}
 
 - **Recorded:** ${startedAt.toISOString()}
 - **Node:** ${envInfo.node} on ${envInfo.platform}
 - **Commit:** ${commit ? `\`${commit}\`${dirty ? ' (uncommitted changes present)' : ''}` : 'not a git repository yet'}
+- **Credential store:** ${smokeStore}
 
 ## Steps
 

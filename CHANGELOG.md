@@ -2,6 +2,557 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.16.6] — 2026-12-23 — Tutor: indicators right, ΔVol, recording switch, Clear
+
+### Fixes
+
+- **EMA9 (yellow), EMA20 (dashed light blue), EMA50, BB20 and MACD now follow their own lengths.** When a minute finished, the platform sent the finished candle and the next minute's first tick at the same instant; the tutor's screen kept only the second, so its indicators never committed a finished bar and every EMA restarted from the price (a day with pre-market bars hid it). The next minute's ticks now wait a moment.
+- **Buy Vol, Sell Vol and Δ Vol panes draw:** each candle carries its tick-rule buy/sell split from the replayed trades (as tradeTutor did); bars revealed by Select Bar or Reveal All get theirs from the master.
+- **Warm-up:** a day with no pre-market bars (a day fetched from history, or recorded from a late start) gets its 04:00–09:30 ET 1-minute bars from history at Load, stored for good, so the indicators start warmed up. tradeTutor's indicator code also no longer restarts when there is no warm-up at all.
+
+### Delivers
+
+- **Recording switch** in the tutor's ledger bar (owner: "i dont always want to record my experimentations"): "● Recording" / "○ Not recording". Off, the simulator account's orders and fills do not reach the platform's record; the switch itself is recorded. It is kept across restarts. Broker accounts are always recorded.
+- **Clear ledger works** (asks first): it clears the simulator account's closed trades; open positions stay, and so does anything already recorded. Broker accounts' ledgers cannot be cleared.
+- Order engine: `GET/POST /v1/record-mode`, `POST /v1/lots/clear` (simulator account only). History fills take `warmup` (the pre-market bars).
+
+## [0.16.5] — 2026-12-23 — Live Trader's Export Fills: this account only
+
+### Fixes
+
+- Live Trader's **Export Fills** read every account's executions in today's record, so practice fills on the simulator account (and the other paper account's) could appear in it. It now reads only the account the screen is trading.
+
+## [0.16.4] — 2026-12-23 — Tutor: fetch and load a day that is not stored
+
+### Delivers
+
+- **Load on a day the store does not hold opens a popup** (owner: "the user needs a popup giving a choice to fetch and load"): it says the day is not recorded, lists the days that are, and offers **Fetch and load** or **Cancel**. Fetch and load asks Alpaca's history for the symbol's trades, quotes and 1-minute bars of the regular session (09:30–16:00 ET) on the master's feed, shows progress, stores the day permanently in the data folder as a history fill (the same files `pnpm tapes fill` writes, so it is never fetched again and every reader uses it), then loads it. A weekend or holiday, a missing market-data key, or a failed fetch is said plainly in the popup.
+- A fetched day has no pre-market bars, so its indicators start unseeded at the open (apps/tutor/REVIEW.md item 13).
+
+## [0.16.3] — 2026-12-23 — Tutor: Load says which days can be loaded
+
+### Delivers
+
+- **Tutor Load on a day with no recording** now says so and lists the recorded days for the symbol, newest first, with their feed (for example "Recorded days for RGTI: 2026-12-22 (SIP), 2026-12-21 (IEX), 2026-08-11 (SIP), …"). It used to show only "Load failed".
+- `pnpm tapes freeze` on today's date names the flag that allows it (`--allow-today`).
+
+## [0.16.2] — 2026-12-22 — Live Trader refuses entries while a session replays
+
+### Delivers
+
+- **Safety:** while the master replays a recorded day (the tutor's Load, or the desk), its market channel carries the replay, so Live Trader's prices are the replay's. Live Trader now refuses Long and Short then, with a notice saying why; nothing is sent. Sell, Cover and Flatten stay available (they close real positions at market). Stop the replay to trade.
+
+## [0.16.1] — 2026-12-22 — Tutor: tradeTutor's screens on the replay and the simulator
+
+### Delivers
+
+- **`pnpm tutor`** (DEV) opens **Tutor <version>**: tradeTutor v01's own screens, copied unchanged from `~/Downloads/CURSOR-2026-B/tradeTutor-v01` (53d3fca) into `apps/tutor` with `@tt/shared` and `@tt/csip` (every file's SHA-256 in `apps/tutor/SOURCE.json`), served by the master at `/tutor`. The original is only read.
+- **Rewired, no Electron:** Load starts the master's replay of the recorded day, paused at 09:30 ET, and seeds the indicators with the day's bars; Play, Pause and Speed (1×, 2×, 5×, 10×, 30×) drive the replay; Reset, Select Bar and Reveal All start it again, paused, at the chosen bar. Candles form from the replayed trades; quotes are the recorded NBBO.
+- **Orders on the simulator account:** FIRE Long / Short send a limit at the replayed touch at the click (the ask, the bid) to the order engine's `sim` account, which fills against the replay (0.16.0); Flatten closes the symbol at market; the order panel shows submitted, filled, canceled. The ledger is the sim account's lots and pairs, with the session time of each fill; row tags (urgency, against, lockout) are written to the platform's record.
+- **Not honoured yet** (listed in `apps/tutor/REVIEW.md`, to be decided one at a time): intra ticks, fill delay, Tol, stop loss / take profit, Arm exit, Clear ledger, Lee–Ready DualVol and footprint panes.
+- Master: `GET /v1/replay/bars` (a recorded day's 1-minute bars, or bars built from its recorded trades), `paused` on `POST /v1/replay/start`, and `/favicon.ico` (no more 404 in the browser console).
+
+### Observe it
+
+- `pnpm tutor`: choose a recorded day, Load, Play at 30×, FIRE Long, Flatten; the ledger shows the closed pair.
+
+## [0.16.0] — 2026-12-22 — The simulator: fills against the replay
+
+### Delivers
+
+- **The tutor's simulator (R1):** a stand-in broker in the master that fills orders against the session being replayed, on the replay's clock at 1×, 2×, 5×, 10×, 30× (ADR-0023). It speaks Alpaca's API to the order engine, so practice goes through the same order engine, rules, risk gate, lots, P/L, reconcile and record as live trading.
+- **Built-in `sim` account** in DEV and TEST (never PROD), after your accounts; requests name it with `?profile=sim`. No keys: the order engine presents the platform's record token. The desk keeps your first real account; Live Trader does not list `sim`.
+- **Fill rules, stated in the source:** market at the replayed touch; a limit that can trade on arrival at the touch; a resting day limit at its limit when the replay reaches it; fill-or-kill canceled; no replayed quote, no fill; whole fills only. Orders and fills carry `session_time`, the replay clock.
+- A replay started part-way through a day gives the simulator the book as it stood at that time.
+- `GET /v1/sim` on the master: the simulator at a glance (open, session time, quotes, cash, positions, working orders). Contracts 0.11.0: `BrokerProfile.broker` is `alpaca` or `sim`; profile status carries `broker`.
+
+### Observe it
+
+- `pnpm desk`, start a replay; then `/v1/orders?profile=sim` on the order engine fills at the replayed prices, and `/v1/lots?profile=sim` holds the lot.
+
+## [0.15.4] — 2026-12-22 — Live Trader, two accounts with a switch
+
+### Delivers
+
+- **Named "Live Trader <version>"** in the header and the page title (owner).
+- **Two accounts in one Trader window** (owner: "one Trader window with a switch between them … readd the switch down in this panel"). The order engine now holds one account per usable broker profile, each with its own broker connection, lots, P/L, reconcile and record (ADR-0022). Requests name their account with `?profile=<id>`; without it, the first account answers, so the desk is unchanged. Every orders-channel event carries `profileId` (contracts 0.10.0), and the execution journal says which account each line is about.
+- **The switch is in the Account card:** one button per account; the controls, ledger, totals and order panel follow the selected account; account 2 has v01's purple header. Locked while an order is in flight.
+- **Setting up the second account:** `pnpm secrets import <v01 .env> --broker paper-2 --account 2`, then `pnpm profiles add paper-2 --account paper`; the running order engine picks it up within 10 seconds.
+- Fixed: Trader's account list read the order engine's status wrongly and always fell back to one account named "none".
+
+### Observe it
+
+- With paper-2 added: the Account card shows paper-1 and paper-2; choosing paper-2 turns the header purple and shows paper-2's balances and lots; an order goes to paper-2.
+
+## [0.15.3] — 2026-12-22 — Qty 1000, a slim ledger, and exports
+
+### Delivers
+
+- **Qty defaults to 1000** on Trader's screen.
+- **Ledger compressed:** one slim toolbar line with the open and closed counts, the day's closed P/L, and two small buttons; tight rows; the ledger can be dragged down to 64 px. Add Row, Sync Alpaca, Import, Clear and per-row Edit / × are removed (REVIEW.md item 11); Sell and Cover stay on each open row.
+- **Export:** the ledger (open lots and today's closed pairs) as JSON, in Trader v01's export format (`apps/trader/src/shared/ledgerExport.ts`, copied unchanged from v01).
+- **Export Fills:** today's executions as CSV in v01's columns (`fillJournalCsv.ts`, copied unchanged), built from the platform's record: one line per fill, partial pieces included; the click price and click-vs-fill edge in cents on entries (the price on the button); the P/L of the pairs an exit closed on its last fill. Only orders the platform sent are listed.
+- **`pnpm secrets import <.env> --broker paper-2 --account 2`** reads a second account's keys (`ALPACA_KEY_2`, `ALPACA_SECRET_2`, as in Trader v01's .env) into the credential store. Never prints them.
+
+### Observe it
+
+- `pnpm trader`: Qty shows 1000; the ledger is one line plus rows; Export and Export Fills download files.
+
+## [0.15.2] — 2026-12-22 — Trader's controls cut to what works
+
+### Delivers
+
+- **Removed from Trader's controls** (owner, after trading on 0.15.1: "working much better than the original trader"): the IMM buttons, Smart entry (A/B) with 1¢ advantage, Stop / Take profit, and Arm exit with ⌥/Shift-click exit stamping on the chart. The panel is now Qty, Tol, Partial fill, Long and Short.
+- **`apps/trader/REVIEW.md`:** every v01 feature not on the platform, 11 in all (the four above, plus Tol, the tolerance watch, quote-age pricing, the exit clamp to what the broker holds, the double-exit block, and the ledger's edit and export buttons). Each entry has what v01 did and where in its code, what the platform does now, and what is to be decided. Each is decided one at a time (re-add with a better design, leave out, or later).
+- ADR-0021 records the decision; `apps/trader/SOURCE.json` lists the copied files changed on the platform.
+
+### Observe it
+
+- `pnpm trader`: the controls show Qty, Tol, Partial fill, Long and Short only; ⌥/Shift-click on the chart no longer enters EXIT-line mode.
+
+## [0.15.1] — 2026-12-22 — Trader's buttons trade, through the platform's order path
+
+### Delivers
+
+- **Long, Short, Sell, Cover, Flatten and cancel work from Trader's screens**, through the order engine's own order path (the desk's), its risk gate and its lots. Owner: get it working with the simpler platform version first, then scrutinize each of Trader v01's rules before adopting it (ADR-0021).
+  - Long / Short: a limit order at the price on the button (the ask for Long, the bid for Short, at the click). Partial fill Allow: a day order; Full only: fill-or-kill.
+  - Sell / Cover / Flatten: the order engine closes the lot, whole, at market.
+  - The order's progress shows in Trader's own order panel: live, filled (with the fill price), canceled, expired or rejected by the broker; a partial fill is latched until dismissed.
+- **Not applied yet** (each to be reviewed before adoption): Tol, smart entry, advantage pricing, touch re-pricing, the exit clamp to what the broker holds, the double-exit block. Stop loss / take profit are refused with nothing sent.
+- **Named TRADER PLATFORM** in the header and the page title, so it is never mistaken for Trader v01. Changes to copied files are listed in `apps/trader/SOURCE.json`.
+
+### Observe it
+
+- `pnpm trader`, at market hours: Long sends a limit at the button's price; the order panel shows it live, then filled; the ledger shows the open lot; Sell closes it into a pair.
+
+## [0.15.0] — 2026-12-22 — Trader's screens on the platform
+
+### Delivers
+
+- **`pnpm trader`** opens Trader v01's own screens at the master's `/trader` (ADR-0021): its controls, chart (session assist, bar clock, indicators, drawings), ledger panel and status dock, copied unchanged into `apps/trader` from `~/Downloads/CURSOR-2026/TRADER-v01` (commit 8dd3987; every file's SHA-256 in `apps/trader/SOURCE.json`). The original is only read.
+- **Rewired, no Electron:** Trader's `window.api` runs on the platform. Quotes and tape come from the master's market stream, bars from the master, and the buy/sell volume split (tick rule, Lee–Ready, aggressor) is computed in the master from the day's recorded trades and quotes with Trader's own code (`GET /v1/market/dualvol`), so nothing is fetched twice. The account (with yesterday's equity for the day's change), the market clock (`GET /v1/clock`), lots, pairs and P/L come from the order engine; the ledger panel shows open lots and today's closed pairs.
+- **Orders are not open from these screens yet:** the buttons answer that plainly and send nothing, until Trader's order rules are in the order engine (next revs). Ledger editing, import and Sync Alpaca say they have no platform counterpart yet; indicator sets export and import as files.
+- Built with esbuild on first request, again when a source changes. New libraries: react, react-dom, zustand, lightweight-charts (the versions Trader uses). Contracts 0.9.1: `MarketClock`, `Account.lastEquity`.
+
+### Observe it
+
+- `pnpm trader`: Trader's screen opens on RGTI with live quotes from the master and the account from the order engine.
+
+## [0.14.0] — 2026-12-22 — the record (R1)
+
+### Delivers
+
+- **The record** (ADR-0020): the master keeps every decision, order state and fill, per New York day, in `~/trader-platform-data/record/<mode>/<day>/events.jsonl`. `POST /v1/record` appends (an event id already held is ignored, a payload field named like a credential is refused); `GET /v1/record?day=` reads a day back, filtered by app, kind, symbol or account; the `record` stream carries events as they arrive. Contracts 0.9.0: `RecordEvent`, `RecordAppend`, `RecordAppendResult`, `RecordStreamEvent`.
+- **A token that opens nothing else**: apps append with `token.record` (OS credential store, made by the master); it is refused on every other route.
+- **The desk writes it**: the order engine sends each line of its journal (requests, sends, acknowledgements, refusals, broker updates, lots and pairs) as the desk's, through a local spool, in the background. If the master is down, the lines wait in the spool and arrive when it is back; no order waits.
+- `RecordWriter` (`@tp/client/record`) is the writer the tutor and the agent will use.
+- Trader v01 is not modified.
+
+### Observe it
+
+- Place an order from the desk, then open `~/trader-platform-data/record/dev/<today>/events.jsonl`, or `GET /v1/record?day=<today>`.
+
+## [0.13.1] — 2026-12-22 — trendstat reads compacted days
+
+### Delivers
+
+- **Fixed: trendstat's tape reader saw no trades or quotes in a compacted day.** A Parquet file holds one kind, so it has no `type` column; the TypeScript reader put the type back, the Python reader did not, and every row was skipped. Found by 0.13.0's read-back test on the first machine with pyarrow (the owner's Mac).
+
+### Observe it
+
+- `pnpm rev`: the test "trendstat's reader reads a compacted day the same" passes on a machine with pyarrow.
+
+## [0.13.0] — 2026-12-22 — finished days compacted to Parquet
+
+### Delivers
+
+- **`pnpm tapes compact`** (ADR-0019) turns each finished day (never today) into `trades.parquet`, `quotes.parquet` and `bars.parquet` per symbol, ZSTD-compressed: every field of every live and filled record, times to the nanosecond. The JSON lines are renamed first, the Parquet is read back and compared with them row for row, and only then are they deleted. `compacted.json` keeps row counts, hashes and the latest arrival time. A line the store could not keep exactly stops compaction before anything moves.
+- RGTI 2026-08-03 (147,190 trades, 390 bars): **23.8 MB of JSON lines → 0.5 MB of Parquet**, in about 2 seconds.
+- **Every reader reads compacted days:** one reader (`readTape`) behind the replay, gap planning, the tape list (`compacted` after the size), golden tapes and the drift tools; trendstat's reader reads Parquet with pyarrow. Data that arrives later for a compacted day goes beside it and is folded in by the next compaction.
+- New dependencies: hyparquet and hyparquet-writer (pure JavaScript).
+
+### Observe it
+
+- `pnpm tapes compact`, then `pnpm tapes` (sizes drop, `compacted`), and `pnpm drift charts --day 2026-08-03` reads the compacted day.
+
+## [0.12.0] — 2026-12-22 — your data in ~/trader-platform-data
+
+### Delivers
+
+- **Recordings and what is built from them now live in `~/trader-platform-data`** (Windows `%USERPROFILE%\trader-platform-data`; ADR-0018): `store/` for every recording, fill, import and golden tape, `stats/<mode>/` for trendstat's built bars, reports and runs. `TP_DATA` puts the folder elsewhere. Configuration, logs and run records stay in the instance folders.
+- **`pnpm data`** shows the folder, the store and the stats outputs with their sizes, and anything still in the old place. **`pnpm data move`** moves data from before 0.12.0 out of the application-data folder; it refuses while a master or stats service is running.
+- Until the move, data from before keeps being used where it is, so restarting on this rev never splits a day between two folders.
+
+### Observe it
+
+- Stop `pnpm dev`, run `pnpm data move`, start `pnpm dev`; then `pnpm data` and `pnpm tapes` show the recordings in `~/trader-platform-data/store`.
+
+## [0.11.3] — 2026-12-22 — chart drift; same-looking trades kept
+
+### Delivers
+
+- **`pnpm drift charts`** (ADR-0017): one recorded day's 1-minute candles from each tool, compared minute by minute with the day tape's own bars: every print unfiltered, mdx-embed's bar rules, Trader v01's chart (its quote-mid live candle merged with polled bars, from its own `chartBars.ts`), and the bars the tutor's and agent's replay load (their own `fetchAlpacaSessionBars`, served the tape). `proofs/drift/charts.md` gives, per builder, the minutes it draws, the session minutes it misses, minutes outside the session, and the minutes whose open, high, low or close differ.
+- Findings so far: **the tutor's and agent's replay assume New York is always UTC−4**, so from November to March they load 08:30–14:59 instead of 09:30–15:59 (an hour of pre-market in, the last hour out). mdx-embed's bar rules use numeric condition codes, which Alpaca's letter codes do not match, so odd-lot (`I`) and average-price (`W`) prints set its highs and lows; its bars equal unfiltered prints except for codes `4` and `7`. On RGTI 2026-08-03 unfiltered prints differ from the bundle's bars in 112 of 390 minutes, by up to $0.94.
+- **Fixed: the platform's readers dropped distinct trades that share time, price, size and exchange** (19,501 of RGTI's 147,190 trades on 2026-08-03): the replay, trendstat's tape reader and the drift loaders now drop a fill record only as many times as the live tape holds it, and keep every record within one file. Trades keep the feed's trade id (`id`; contracts 0.8.1), live, from history and from MDX bundles.
+- **Fixed: a fill on a key without SIP could fail during market hours** when it ran before the master had learned the plan (the stream's refusal teaches it): Alpaca refused the last 15 minutes and the job failed. The fill now takes that refusal as the plan, fetches the gap again up to 15 minutes ago, and notes the rest for later. Earlier revs ran this test before the open, where it is skipped.
+- `pnpm rev`'s drift step also runs the chart matrix on a seeded made-up December day.
+
+### Observe it
+
+- `pnpm drift charts --day 2026-12-22` after today's close (Trader's chart needs the day's quotes, which live days have); `pnpm drift charts --day 2026-08-03` after the August days are imported.
+
+## [0.11.2] — 2026-12-22 — speed drift in the tutor's and agent's replay
+
+### Delivers
+
+- **`pnpm drift speeds`** (ADR-0017): a recorded session (golden tape, a day in the store, or `--synthetic`) replayed through tradeTutor v01's and tradeAgent v01's own practice stack, unchanged, at 1×, 2×, 5×, 10×, 30× and 100×, with fill delay 0 and 2 s and the same clicks at the same session times. A virtual clock stands in for the timers and `Date`, so a whole session at 1× takes seconds and everything that depends on this machine's time behaves as it does in real time. `proofs/drift/speeds.md` says, per app and fill delay, whether the chart, the fills and the record are the same at every speed, the first difference at each speed, and the speed each setting really runs at.
+- Result on RGTI 2026-08-03 (whole session, 38 clicks): with no fill delay, both apps show the same chart and make the same fills at every speed. With a 2 s fill delay, fills land at different session times at every speed; at 100× the first long is cancelled by the tolerance instead of filled. The tutor's records differ at every speed (its ledger stamps this machine's clock); the agent's do not. 100× really runs at about 76×, 30× at about 28×.
+- `pnpm rev`'s drift step also runs the speed matrix on a seeded made-up session.
+
+### Observe it
+
+- `pnpm drift speeds --day 2026-08-03`, then open `proofs/drift/speeds.md`.
+
+## [0.11.1] — 2026-12-22 — engine drift between the v01 apps
+
+### Delivers
+
+- **`pnpm drift engines`** (ADR-0017): twelve order scenarios run through Trader v01's order engine and the tutor's and agent's fill engines, each unchanged, on one scripted broker; `proofs/drift/engines.md` shows, per scenario, what each engine sent, cancelled and recorded, and where the broker ended. Result on today's v01 code: they agree on 6 and differ on 6. Where they differ, the tutor and agent agree with each other and not with Trader:
+  - a tolerance below one cent, or exactly one cent at prices where cents do not add exactly in binary: the tutor and agent cancel on a one-cent move, Trader does not;
+  - a price that moved between the click and the submit: Trader keeps the tolerance on the click and refuses an order already past it; the tutor and agent take the price at submit as the new reference;
+  - an exit when the broker holds less than the ledger, and two exit clicks at once: Trader sends what the broker holds and refuses the second click; the tutor and agent sell the ledger quantity, and the broker ends short.
+  - Fill times: the agent records the replayed session time; the tutor's ledger records this machine's clock.
+- The engines are copied unchanged into `drift/v01/` with each file's SHA-256 and the repo commit, checked before every run, so the matrix runs in `pnpm rev` anywhere. The rev's drift step now runs it.
+
+### Observe it
+
+- `pnpm drift engines`, then open `proofs/drift/engines.md`.
+
+## [0.11.0] — 2026-12-22 — code drift between the v01 apps
+
+### Delivers
+
+- **`pnpm drift sources`** (ADR-0017): every module Trader v01, tradeTutor v01 and tradeAgent v01 have in common, including the order engine and bracket engine under their different names, compared line by line with a reference copy. Each row says identical, same code (only formatting or each app's own package names differ) or drifted, with the share of lines in common and the lines changed. Written to `proofs/drift/sources.md` and `.json` with each repo's commit. The repos are only read.
+- `pnpm rev` has a drift step: it runs the matrix where the v01 repos are beside this one and says it skipped it where they are not.
+
+### Observe it
+
+- `pnpm drift sources`, then open `proofs/drift/sources.md`.
+
+## [0.10.1] — 2026-12-22 — a fill cut short leaves nothing behind
+
+### Delivers
+
+- **Restarting the master during a fill is harmless.** A gap's rows are written to `*.fill.jsonl.part` and join the fill file only once the whole gap is fetched, just before its span is recorded. A fill interrupted by a restart (`pnpm dev` restarting on new code) leaves only the part files; the next `pnpm tapes fill` removes them and fetches the gap again, so no event is stored twice (ADR-0015).
+
+### Observe it
+
+- Start `pnpm tapes fill sip 2026-08-03`, restart `pnpm dev` while it runs, run the fill again: `pnpm tapes` shows the same quote count as an uninterrupted fill.
+
+## [0.10.0] — 2026-12-22 — MDX bundles imported; fills fetch only what is missing
+
+### Delivers
+
+- **`pnpm tapes import-mdx`** imports trading-tools' MDX bundles into the store (ADR-0016): each bundle is checked against its manifest's SHA-256s, its SIP trades and 1-minute bars are converted exactly (ticks to prices, all nine digits of the nanoseconds) and written beside the day's tape, marked `mdx:<bundle id>`. A changed bundle is refused; importing twice does nothing; the bundle folder is only read.
+- **Fills now fetch only the kinds that are missing.** Every span in `fills.jsonl` says which kinds it holds; an MDX day holds trades and bars, so `pnpm tapes fill sip <day>` fetches the quotes alone, and `pnpm tapes gaps` says `missing quotes`. trendstat's reader counts a span as covered only with trades and quotes.
+- Replay, golden tapes, `pnpm tapes` and the stats build read imported days unchanged.
+
+### Observe it
+
+- `pnpm tapes import-mdx` lists the seven RGTI bundles from August as imported; `pnpm tapes` shows them under SIP with `(+N filled)`; `pnpm tapes gaps sip 2026-08-03` shows the session missing quotes only.
+
+## [0.9.4] — 2026-12-22 — gaps filled from history, on both feeds
+
+### Delivers
+
+- **Recordings get their gaps filled from Alpaca history** (ADR-0015): the parts of 09:30–16:00 ET the live stream missed (restarts, a late start) are fetched by the master, which holds the data key, on the day's own feed, and written beside the live tape as `*.fill.jsonl`, marked as history. The live recording is never rewritten.
+- **Automatically after the close** (16:20 ET) for the day's feed and symbols, once a day. On request: `pnpm tapes gaps sip <day>` shows what is missing, `pnpm tapes fill sip <day>` fills it.
+- **Whole past days**: `pnpm tapes fill sip <day> --symbols RGTI` fetches a day that was never recorded.
+- **Works on both plans.** Without SIP on the key: SIP history once it is 15 minutes old, under 200 calls a minute; the part of a gap that is too recent waits, and the fill says so. With SIP: no such limits.
+- **Every reader takes the fills:** the replay plays them in exchange-time order (they never arrived live, so they have no arrival time); trendstat's reader counts them as covered and lists them under `filled`; golden tapes include them; `pnpm tapes` shows `(+N filled)`. An event at a seam that both sources hold counts once.
+- Contracts 0.8.0: `HistoryJob`, and `history` events on the market channel.
+
+### Observe it
+
+- `pnpm tapes gaps sip 2026-12-21` lists yesterday's missing morning and restart gaps; `pnpm tapes fill sip 2026-12-21`, then `pnpm stats build sip` builds a whole day of bars from it.
+
+## [0.9.3] — 2026-12-22 — SIP checked at start after a fallback
+
+### Delivers
+
+- **A plan upgraded to SIP takes effect at the next start.** After a fallback to IEX, the master now checks SIP before it connects, and starts on SIP when the key allows it, instead of starting on IEX and switching half an hour later (which split the day's recording between two feeds). Keys without SIP still fall back to IEX exactly as before, with the banner; the half-hourly check continues while on IEX. Customers on either plan get the same behaviour.
+
+### Observe it
+
+- Restart before the open: the header shows `feed SIP` with no IEX banner, and `pnpm tapes` later shows today's tape under SIP.
+
+## [0.9.2] — 2026-12-22 — golden tapes; restart gaps no longer spoil a day
+
+### Delivers
+
+- **Golden tapes** (ADR-0014). `pnpm tapes freeze iex <day>` freezes a recorded day under its content hash: a read-only copy with a manifest of every file's SHA-256, id `iex-<day>-<hash>`. The same data always gets the same id. `pnpm tapes` lists them; `pnpm tapes verify <id>` re-hashes. Today's date is refused until the session is over.
+- **Every reader checks the hashes first** and refuses a tape that changed: the desk's Replay picker lists golden tapes with ★ and the master replays them; `pnpm stats build --golden <id>` builds trendstat's bars from one into a folder of its own, with the golden id and hash in every bar file's `source.json`; `pnpm stats run … --golden <id>` runs trendstat on them.
+- **A few seconds of restart gaps no longer spoil a day.** A day counts as whole when 09:30–16:00 ET is recorded with at most 120 s missing in total; every gap is listed, and `pnpm stats bars` shows the seconds missing. Yesterday's 20 short gaps came from restarts of `pnpm dev`.
+- `pnpm stats` checks Python again each time, shows which Python it tried, and the not-ready message gives the `python/.venv` steps.
+
+### Observe it
+
+- After today's close: `pnpm tapes freeze iex 2026-12-22 --note "first whole session"`, then `pnpm stats build --golden <id>`, then ▶ Replay → ★ the golden tape.
+
+## [0.9.1] — 2026-12-22 — trendstat reads the platform's recordings
+
+### Delivers
+
+- **trendstat's bars from your own recordings.** A `tapes` job in the stats service reads the trades and quotes the master recorded and runs them through trendstat's own functions, unchanged: trade cleaning, quote cleaning, quote-rule aggressor classification, and one-minute order-flow bars. The bars land exactly where trendstat's downloader would put them, so every trendstat module reads them as if trendstat had pulled them. trendstat's downloader never runs inside the platform: data is fetched once, by the master.
+- **Coverage is honest.** Beside each day's bars, `source.json` records the feed, when the recording was live, whether it covered 09:30–16:00 ET, and trendstat's data-quality numbers (quotes kept, crossed and wide quotes, share of volume classified by the tick rule). Days not covered from the open to the close are skipped unless `partial` is set, because trendstat's session features would be wrong on them.
+- **IEX and SIP never mix:** one data folder per feed; module runs name their feed (default SIP if built, else IEX).
+- **`pnpm stats`** drives the running service from a terminal: `pnpm stats` (status), `pnpm stats build iex`, `pnpm stats bars`, `pnpm stats run qflow.<module> --feed iex …`, `pnpm stats smoke`, `pnpm stats jobs`. Runs print their output as it streams.
+- `GET /v1/stats/bars` lists the bars built per feed, symbol, and day. The store location moved into `@tp/instance`, shared by the recorder and the stats service.
+- Contracts 0.7.0 gains `tapes` jobs, `feed`/`days`/`symbols`/`partial`/`force` on runs, a job `result`, and `StatsBars`.
+
+### Observe it
+
+- With `pnpm dev` running: `pnpm stats build iex`, then `pnpm stats bars`. Yesterday's recording started at midday, so it is skipped as partial; `pnpm stats build iex --partial` includes it, marked PARTIAL. For a whole-session day, keep `pnpm dev` running from before 09:30 ET with RGTI on the watch list.
+
+## [0.9.0] — 2026-12-22 — R0 begins: the stats service carries trendstat
+
+### Delivers
+
+- **The stats service** (`services/stats`), the platform's third service beside the master and the order engine: the same modes, ports (PROD 47430, DEV 47530), run records, token, REST, WSS, and clean stop. `pnpm dev` starts it; the master's status page lists it.
+- **trendstat's whole harness is in the platform**, `python/stats`: all 66 `qflow` modules, `smoke.py`, and trendstat's documents, carried from trendstat commit `f4425f0`. One change, recorded in `python/stats/SOURCE.md`: the reports folder can be set from outside.
+- **Runs as jobs**, one at a time, with the Python the service finds (`TP_PYTHON`, `python/.venv`, `~/.venv`, `python3`/`python`, `py -3` on Windows). `GET /v1/stats` says which Python and which packages; `POST /v1/stats/jobs` runs trendstat's synthetic proof (`kind: smoke`) or any trendstat module (`kind: module`); progress streams on the `stats` channel.
+- **First proof:** trendstat's synthetic smoke run through the service. It found the planted signal (+9.4 bps excess, 5 of 5 folds, AUC 0.73, *survives walk-forward*) and rejected the shuffled null (−0.3 bps, AUC 0.49, *NOT AN EDGE*), judged by trendstat's own verdicts.
+- **No keys in the stats service.** Its credential scope is its own token; jobs run with a clean environment; `qflow.pull` and `qflow.diagnose` are refused because inside the platform the data comes from the store.
+- **A0 is complete.** TLS on loopback moves to R2 with the apps, which can pin a local certificate; a browser cannot without changing the system trust store (ADR-0004).
+- Contracts 0.7.0 (`stats` service name, `StatsStatus`, `StatsJob`, `StatsRunRequest`, `StatsEvent`, `PythonRuntime`, `SmokeVerdict`).
+
+### Observe it
+
+- `pnpm dev`, then `curl -s -H "Authorization: Bearer <stats token>" http://127.0.0.1:47530/v1/stats` (or the status page at <http://127.0.0.1:47510/>) shows the stats service and the Python it found.
+
+## [0.8.0] — 2026-12-21 — replay a recorded session in DEV
+
+### Delivers
+
+- **▶ Replay in the desk header (DEV and TEST).** Pick a recorded day, the ET time to start from, and a speed (1×, 2×, 5×, 10×, 30×). The chart, quote header, watch list, and time & sales play that day back in the order the events arrived. A blue bar shows the replay date and clock, with Pause/Resume, speed, and Stop; the header clock and session pill follow the replay clock.
+- **Starting mid-day works:** everything before the start time is applied first, so the chart opens with the day's bars up to that moment and the header with the latest quote and trade.
+- **Orders are off while a replay plays**, because the order engine trades your real account at today's prices. Stop returns the desk to the live market.
+- **The master:** `GET /v1/replay` (the recorded days it can play), `POST /v1/replay/start`, `POST /v1/replay/control`; a `replay` event on the market channel (contracts 0.6.0). PROD refuses replay. The live stream keeps recording during a replay, and replayed events are never recorded again (ADR-0013).
+- **Decisions recorded:** separate apps under `apps/` (ADR-0007, accepted) and trendstat's full capability as a stats service in the monorepo (ADR-0008, accepted; ADR-0003 amended).
+
+### Observe it
+
+- After today's session: ▶ Replay → today's date → From 09:30 → 10× → Start replay. Time & sales runs at ten times speed from the recording's first events; Pause freezes the clock; Stop brings back the live desk.
+
+## [0.7.3] — 2026-12-21 — real fill pieces from Alpaca's fill history
+
+### Delivers
+
+- **Every recovered or imported piece is the real execution.** The order engine reads the account's fill history (`GET /v2/account/activities/FILL`) whenever something is missing: on the first start of a day, and when the update stream missed a fill. Each piece keeps its own shares, price, and time, so this morning's cover shows the pieces it actually filled in, not one line at the average. The history is only read when something is missing.
+- **Each execution is recognised by where it ends in its order**, so a piece that comes from both the stream and the history, in either order, is counted once.
+- Only when the history does not have a piece yet is the gap filled from the order's total, marked \* on the desk, and the notice says so.
+
+## [0.7.2] — 2026-12-21 — restart double count fixed; desk fits narrower windows
+
+### Fixes
+
+- **A restart counted a finished order a second time.** The day cleanup forgot any finished order that no open lot named, such as a cover that closed an imported short. The next check with Alpaca then took that order for new and opened a phantom lot. 0.7.1 showed this as a long 100 @ 12.83 that did not exist. Finished orders are now kept for their whole day, and orders are also matched by Alpaca's order id. A test reproduces the restart and fails without the fix.
+- **The desk broke on windows narrower than about 1440 px:** the bottom tables pushed the chart over the order ticket. Columns now shrink instead, and the side columns narrow on smaller windows.
+- **Open orders moved to the right column**, under the order ticket. Lots and Trades today share the bottom. Lots drops its Last column (the quote bar shows it; hover a lot's P/L to see it), and Trades shows symbol and side in one cell.
+
+## [0.7.1] — 2026-12-21 — every fill piece shown; reconciliation trimmed
+
+### Delivers
+
+- **Every execution is shown as Alpaca reported it.** Under each lot an *in* line lists its pieces (shares @ price, time); under each closed trade an *in* and an *out* line. A flatten or exit that fills in two transactions shows both, and the trade's exit price is their average. An exit that fills in pieces is one trade, not one per piece. An order that ends short shows *unfilled N*; for an exit, those shares stay open in the lot. A piece recovered from the order's totals because the update stream missed it is marked with *.
+- **Reconciliation trimmed to the core:** detect, tell you at once, and correct only from Alpaca's own order reports. Removed: taking unexplained shares into a lot after a quiet minute, and undoing it later. Shares held from before today now show in the banner (*no order today*), and Flatten on that symbol closes them.
+- Exit shares waiting for a late report no longer count as a disagreement, never pair with your own new entries, and expire at the end of the day.
+- Contracts 0.5.1: `FillPiece`; `Lot.fills` and `Lot.unfilled`; `TradePair.entryFills`, `exitFills`, `unfilled`, `closedBy`.
+
+### Observe it
+
+- Buy or flatten during a fast market: the lot or trade lists each piece with its own price and time.
+
+## [0.7.0] — 2026-12-21 — lots, pairs, and continuous reconciliation
+
+### Delivers
+
+- **Lots.** Each buy (or short sale) opens its own lot with its own entry price. Buy several times, then exit any lot you choose, at market or at a limit typed on its row; the other lots are untouched. A working exit shows on its lot with × to cancel it.
+- **Pairs.** An exit and the lot it closed form a pair: *Trades today* lists them with entry → exit and P/L. Day P/L is today's pairs plus open lots at live prices.
+- **One direction per symbol.** While long lots are open the ticket only buys more (*Sell: exit a lot below*), and the reverse for shorts.
+- **Flatten** closes every lot of the selected symbol after cancelling its working orders; **Flatten all** closes everything.
+- **Partial fills are your choice:** *allow partial fill* on the ticket; unticked, an entry fills completely or not at all (fill or kill). The default comes from `<instance>/config/trading.json` (`defaultAllowPartialFill`, default true).
+- **Continuous reconciliation with Alpaca** (ADR-0012). The order engine checks lots against Alpaca's orders and positions every 2 s during the first 15 minutes, while orders work, or while anything disagrees, every 5 s otherwise, and at once after each fill or stream reconnect. Missed fills are recovered from the order's totals; fills by another program on the account (v01, Alpaca's site) are taken in and announced; exit shares sold before their purchase is reported wait for that report and pair with it; (the adoption of unexplained shares described here was removed in 0.7.1). A red banner shows any disagreement and clears itself; every event appears as a notice on the desk and in the journal. No manual sync.
+- **First start of the day** imports today's filled orders as pairs, so the day's P/L survives a restart.
+- **Order engine:** `GET /v1/lots`, `POST /v1/lots/flatten`, `POST /v1/lots/flatten-all`, `POST /v1/lots/reconcile`; orders take `intent` (entry or exit), `lotId`, and `allowPartialFill`; lots persist in `<instance>/state/lots.json`. The 0.6.1 position-close routes remain as aliases. Contracts 0.5.0 (`Lot`, `TradePair`, `ReconcileState`, `LotsView`, and `lots` and `notice` events).
+- The first-in-first-out day P/L of 0.6.2 is retired.
+- The quick-dev desk stays permanently alongside the coming Trader parity desk.
+
+### Observe it
+
+- Buy 100, then 10, then 1: three lots. Sell the middle one: one pair, two lots left.
+- Type a limit on a lot's row and press Enter: *exit LMT … working* on that lot only.
+- Trade the same symbol from v01 or Alpaca's site: a notice names the fill, the lot table follows, and the indicator returns to ✓ in sync.
+- After restarting, today's earlier trades are still in *Trades today* and in Day P/L.
+
+## [0.6.3] — 2026-12-21 — P/L counts shares closed
+
+### Delivers
+
+- The day P/L breakdown says how many shares the realized P/L is on (shares closed), with shares traded in brackets: *RGTI: realized +$2.00 on 100 shares closed (200 traded)*. `DayPnl.perSymbol` has `closed` and `traded` in place of `shares` (contracts 0.4.3).
+
+## [0.6.2] — 2026-12-21 — day P/L
+
+### Delivers
+
+- **Day P/L in the Positions header,** whether or not anything is open: realized P/L from today's fills plus open P/L at live prices. Hover it for realized and open per symbol and shares traded.
+- **The order engine computes realized P/L** (`GET /v1/pnl`, and a `pnl` event on the `orders` channel after each fill): today's fills matched first in, first out per symbol, long and short. A position carried from a previous day enters at its previous close; without one, those shares are left out and the result says so. Contracts 0.4.2 (`DayPnl`, `Position.lastdayPrice`).
+
+### Observe it
+
+- After today's RGTI short at 12.85 and cover at 12.83: *Day +$2.00*.
+
+## [0.6.1] — 2026-12-21 — flatten and cover
+
+### Delivers
+
+- **Cover or Flatten on every position row:** closes that position at market for its whole quantity (buy to cover a short, sell a long).
+- **Flatten all** in the Positions header: cancels every open order, then closes every position at market, after one confirmation.
+- **The order ticket** shows *Cover 100 RGTI MKT (buy)* or *Flatten 10 RGTI MKT (sell)* whenever the selected symbol has a position.
+- **Order engine:** `POST /v1/positions/close` and `POST /v1/positions/close-all`, through Alpaca's own close-position calls, so the closing order is always exactly the opposite quantity. Closing reduces risk, so the risk gate does not limit it; every flatten is journaled with its click time. A live account asks before each flatten.
+- **The published OpenAPI documents** now list the market, recorder, and trading routes added since 0.4.0, and a test keeps them complete.
+
+### Observe it
+
+- Sell 100 RGTI: the position row shows *Cover*; click it and the position closes, with the buy in *Fills today*.
+
+## [0.6.0] — 2026-12-21 — the session recorder
+
+### Delivers
+
+- **Session recorder in the master** (ADR-0011): every trade, every raw quote (not the coalesced stream), and every bar the hub receives for the watch list goes on tape, with the exchange time to the nanosecond and the time it arrived.
+- **One market-data store per machine,** shared by all instances: `~/Library/Application Support/trader-platform/store` (Windows `%LOCALAPPDATA%\trader-platform\store`). Tapes are append-only JSON lines under `tapes/<feed>/<date>/<SYMBOL>/`, with `segments.jsonl` recording when recording was live and why it stopped.
+- **One writer at a time:** a lock in the store; another master shows *REC standby* and takes over when the recorder stops.
+- **REC pill on the desk:** a blinking dot and the event count while recording; hover for per-symbol counts, size, feed, and the store path.
+- `pnpm tapes` lists what is recorded; `GET /v1/recorder` and `GET /v1/tapes`; `TP_RECORD=0` turns recording off.
+
+### Observe it
+
+- Restart `pnpm dev`, reload the desk: *REC* blinks and counts up with every print.
+- `pnpm tapes`: today's RGTI with its trades, quotes, and bars.
+
+### Not yet
+
+- DEV playing back a recorded session; Parquet compaction; the Data Library.
+
+## [0.5.2] — 2026-12-21 — one-line IEX banner
+
+### Delivers
+
+- The IEX banner fits on one line: *IEX only: this key has no SIP subscription, so volume reads low and some prints are missing.* The full explanation, when and why the fallback started, and how it switches back are in its tooltip (hover the banner or its *i*).
+
+### Observe it
+
+- Reload the desk: the banner is one line; hover it for the details.
+
+## [0.5.1] — 2026-12-21 — automatic IEX fallback without SIP
+
+### Delivers
+
+- **A key without SIP falls back to IEX automatically.** When Alpaca refuses SIP (the stream's 409, or REST refusing recent SIP data), the hub switches the stream, snapshots, and bars to IEX together, so everything on screen comes from one feed. The fallback is saved in `market.json`, so a restart goes straight to IEX.
+- **Back to SIP by itself:** every 30 minutes the hub asks Alpaca's REST API whether SIP works for the key (this does not use the key's one stream connection) and switches back when it does.
+- **A persistent banner on the desk** while IEX is in use, saying what IEX means for prices and volume; the feed pill reads *feed IEX (no SIP)*, with when and why in its tooltip. The chart and quote reload when the feed changes.
+- `MarketStatus.fallback` (contracts 0.4.1). The stream URL override is now `TP_ALPACA_STREAM_BASE` (the feed is appended).
+
+### Observe it
+
+- With your current key: `pnpm desk` shows the banner, *Alpaca live*, *feed IEX (no SIP)*, and a live quote, trades, and chart.
+
+## [0.5.0] — 2026-12-21 — paper trading from the desk
+
+### Delivers
+
+- **Trading in the order engine** (ADR-0001): the first accepted broker profile with keys trades through Alpaca (paper and live differ only by URL). The order engine follows the account's `trade_updates` stream and publishes orders, fills, positions, account, and broker state on its `orders` channel (contracts 0.4.0).
+- **Rules and risk gate** before anything reaches the broker: a limit order needs a limit price and a market order takes none; extended hours only for day limit orders; at most 1,000 shares and $50,000 per order unless `<instance>/config/risk.json` says otherwise; a market order is refused when no current price is available to check its value. DEV still refuses live profiles.
+- **Execution journal:** `<instance>/journal/<New York date>.jsonl`, append-only, written only by the order engine: the request with the client's click time, refusals with reasons, sent, accepted with acknowledgement latency, every broker update and fill, cancels, and broker errors.
+- **REST:** `GET /v1/broker`, `GET /v1/positions`, `GET /v1/orders?status=open|all`, `POST /v1/orders`, `POST /v1/orders/cancel`.
+- **The desk trades:** order ticket (quantity presets; market or limit; limit at bid, mid, or ask, or click the bid or ask in the header; extended hours), buy and sell buttons that say exactly what they send, positions with live P/L, open orders with cancel, today's fills, buy and sell markers on the chart, and lines for the position's average price and resting limit orders. A live account asks before every order.
+- **Browser access:** the page calls the order engine directly. The order engine accepts browser requests only from its own instance's master page, for REST and its WebSocket; `pnpm desk` passes its address and token in the URL fragment.
+- A simulated Alpaca trading API (`tests/mock-trading.ts`) with binary-framed trade updates.
+
+### Observe it
+
+- `pnpm dev`, `pnpm desk`, select RGTI, click *Buy 1 RGTI MKT*: within a second the fill shows in *Fills today*, a green marker on the chart, and the position with live P/L.
+- Click *Limit*, then *Bid*, then *Buy*: the order rests in *Open orders* with a line on the chart; × cancels it.
+- Type 5000 shares: the gate refuses with the limit and where to change it; nothing reaches Alpaca.
+- Open today's file in `~/Library/Application Support/trader-platform/dev/journal/` (Windows: `%LOCALAPPDATA%\trader-platform\dev\journal\`): each order's click, send, acknowledgement, and fill.
+
+### Not yet
+
+- Trader's own order manager and its rules behind a broker port (R2); bracket and stop orders.
+- The master's trade record ingesting the journal (R1).
+
+## [0.4.0] — 2026-12-21 — the live market desk
+
+### Delivers
+
+- **Market hub in the master:** one Alpaca stream for every client, using the `data.alpaca` key. Trades, quotes (coalesced to one per symbol per 100 ms, the latest always delivered), 1-minute bars, and corrections go out on the master's `market` channel in the platform's own format (contracts 0.3.0: MarketTrade, MarketQuote, MarketBar, MarketStatus).
+- **Plain-word status:** *live*, *no market-data key* (with the import command), *refused by Alpaca* when another program holds the key's one stream connection (Trader v01, tradeTutor, or another master), and an error naming the fix when the plan lacks the SIP feed. The hub retries by itself and connects as soon as a key is imported.
+- **Watch list** saved in `<instance>/config/market.json`; a restart resubscribes without any client doing anything. Feed SIP by default; `TP_DATA_FEED=iex` switches.
+- **REST:** `GET /v1/market`, `POST /v1/market/watch`, `GET /v1/market/bars?symbol=` (today from 04:00 ET), `GET /v1/market/snapshot?symbol=`.
+- **The desk** at `/desk`: watch list with change from the previous close, last price, bid and ask with sizes and spread, day open/high/low, 1-minute candles with volume seeded from today's bars and updated by every trade, and time and sales coloured by where each print hit the quote. Times are New York time. Session label and ET clock in the header.
+- **`pnpm desk`** opens the desk signed in. The token travels only in the URL fragment (never sent to a server) and stays in that browser tab.
+- A simulated Alpaca server (`tests/mock-alpaca.ts`) with the real wire format, used by the market tests.
+
+### Observe it
+
+- `pnpm dev`, then `pnpm desk`. Add RGTI: the header pill turns *Alpaca live*, the chart fills with today's bars, and time and sales scrolls.
+- Start Trader v01 with the same key while the desk is open: the pill turns *refused by Alpaca* with the reason; close Trader v01 and the desk goes live again within 30 s.
+- Stop and start the master: the desk reconnects and the stream continues.
+
+### Not yet
+
+- Paper order entry, orders, fills, and positions (0.5.0).
+- The DEV hub reading the PROD hub. Until then, run one master per Alpaca data key at a time.
+
+## [0.3.1] — 2026-12-21 — profiles and a complete credentials list
+
+### Delivers
+
+- **`pnpm secrets list` shows every item you stored**, including a broker key no profile names yet, and says why a token is missing (a service makes its token when it first starts). The tool keeps an index of item names (never values) next to the instance config, because the OS stores cannot list their items portably.
+- **`pnpm profiles list | add | remove`** manages `<instance>/config/profiles.json`. `add paper-1 --account paper` creates a profile that names `broker.paper-1`. The list shows, per profile, whether this mode accepts it and whether its keys are present. No restart is needed: the order engine reads profiles on every status request.
+- After an import, `pnpm secrets` prints the `pnpm profiles add` command to run next.
+
+### Observe it
+
+- `pnpm secrets list`: `broker.paper-1` appears with *no profile names it yet*.
+- `pnpm profiles add paper-1 --account paper`: `paper-1  paper  accepted  keys present  broker.paper-1`.
+- `pnpm dev`, then `pnpm secrets list`: both tokens present.
+
+## [0.3.0] — 2026-12-21 — A0: credentials in the OS credential store
+
+### Delivers
+
+- **The OS credential store** (ADR-0010): the Keychain on macOS and Credential Manager on Windows hold every PROD and DEV credential. TEST keeps a file in its temporary folder. If the store cannot be loaded, a service refuses to start and says what to do.
+- **Per-service scopes, enforced in code:** trading keys (`broker.<profile id>`) are readable only by the order engine; market-data keys (`data.<provider>`) only by the master; each service reads only its own API token.
+- **Per-instance namespaces:** `trader-platform.prod` and `trader-platform.dev` for the standard instances; any other folder gets its own namespace, so tests and the rev smoke run never touch the real items.
+- **`pnpm secrets`:** `list`, `import <.env> --broker <id> --data alpaca`, `set`, `delete`. Reads the v01 `ALPACA_KEY` / `ALPACA_SECRET`, names the other secrets it found but did not import, and never prints a value.
+- **Broker profiles name their keys** with `credentialRef: "broker.<id>"` (replaces `keychainRef`); the order engine's status reports `keys: present | missing` per profile.
+- **Where credentials live is visible:** `/v1/instance` reports the store and namespace, and the status page shows them.
+- **Migration:** a file store left by 0.1.0 or 0.2.0 moves into the OS store on first start, and the file is removed.
+- Contracts 0.2.0 (`credentials` on InstanceInfo, `credentialRef` on BrokerProfile, `keys` on ProfileStatus).
+
+### Observe it
+
+- `pnpm rev`: the summary names the credential store. On macOS and Windows the smoke run imports dummy keys into the real store, sees them as present on the order engine, checks no artifact contains them, and removes everything it wrote.
+- `pnpm secrets import ../TRADER-v01/.env --broker paper-1 --data alpaca`, then `pnpm secrets list`: both items present. In Keychain Access (macOS) or Credential Manager (Windows), search for `trader-platform.dev`.
+- `pnpm dev`, then the status page: *Credentials macOS Keychain · namespace trader-platform.dev*.
+
+### Not yet
+
+- OS-enforced separation between services (decided with PROD packaging, D6).
+- TLS on loopback; the DEV market hub.
+
 ## [0.2.0] — 2026-12-21 — A0: the same platform on macOS and Windows
 
 ### Delivers

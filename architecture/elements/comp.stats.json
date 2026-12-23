@@ -1,18 +1,27 @@
 {
   "id": "comp.stats",
   "kind": "component",
-  "title": "Stats sidecar",
-  "status": "will",
-  "milestone": "R1",
-  "home": "services/master",
-  "summary": "trendstat behind the StudySpec contract. Home decided by D4.",
+  "title": "Stats service (trendstat)",
+  "status": "is",
+  "milestone": "R0",
+  "home": "python/stats",
+  "summary": "trendstat's full harness (qflow, carried from trendstat f4425f0) run by the stats service, and tpstats: the platform's reader that turns recorded trades and quotes into trendstat's order-flow bars with trendstat's own functions (0.9.1), per feed, with recorded coverage beside each day. Data is never pulled by trendstat inside the platform.",
   "dependsOn": [
-    "svc.master",
-    "comp.record",
-    "comp.data"
+    "svc.stats"
   ],
   "adr": [
-    "0008"
+    "0003",
+    "0008",
+    "0011",
+    "0014",
+    "0015"
   ],
-  "evidence": []
+  "evidence": [
+    "python/stats/SOURCE.md",
+    "python/stats/tpstats/tapes.py",
+    "services/stats/src/jobs.ts",
+    "tests/stats.test.ts",
+    "tools/stats.ts"
+  ],
+  "rev": "0.9.2"
 }

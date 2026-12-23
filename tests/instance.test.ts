@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { acquireLock, AlreadyRunningError, IS_WINDOWS, platformDataDir, replaceFile, ensureLayout, ensureServiceToken, FileSecretStore, instanceRoot, keychainNamespace, PORT_BLOCKS, resolveMode, resolvePort } from '@tp/instance';
+import { acquireLock, AlreadyRunningError, IS_WINDOWS, platformDataDir, replaceFile, ensureLayout, ensureServiceToken, FileSecretStore, instanceRoot, credentialNamespace, PORT_BLOCKS, resolveMode, resolvePort } from '@tp/instance';
 import { tempHome } from './helpers.ts';
 
 test('mode defaults to dev and rejects anything but prod, dev, test', () => {
@@ -18,7 +18,7 @@ test('PROD, DEV, and TEST never share a root, a port block, or a credential name
   const ports = [PORT_BLOCKS.prod.master, PORT_BLOCKS.prod['order-engine'], PORT_BLOCKS.dev.master, PORT_BLOCKS.dev['order-engine']];
   assert.equal(new Set(ports).size, 4);
   assert.equal(PORT_BLOCKS.test.master, 0, 'TEST uses ephemeral ports');
-  assert.notEqual(keychainNamespace('prod'), keychainNamespace('dev'));
+  assert.notEqual(credentialNamespace('prod', roots[0]!), credentialNamespace('dev', roots[1]!));
   assert.equal(resolvePort('prod', 'master', { TP_PORT_MASTER: '0' }), 0);
   assert.throws(() => resolvePort('prod', 'master', { TP_PORT_MASTER: 'x' }));
 });
@@ -33,7 +33,7 @@ test('tokens are generated once, stored 0600, and namespaced by mode', () => {
   const home = tempHome();
   const root = instanceRoot('dev', { TP_HOME: home });
   ensureLayout(root);
-  const store = new FileSecretStore(root, keychainNamespace('dev'));
+  const store = new FileSecretStore(root, credentialNamespace('dev', root));
   const t1 = ensureServiceToken(store, 'master');
   const t2 = ensureServiceToken(store, 'master');
   assert.equal(t1, t2);
@@ -43,7 +43,7 @@ test('tokens are generated once, stored 0600, and namespaced by mode', () => {
     assert.equal(statSync(join(root, 'secrets', 'store.json')).mode & 0o777, 0o600);
     assert.equal(statSync(join(root, 'secrets')).mode & 0o777, 0o700);
   }
-  const prodStore = new FileSecretStore(root, keychainNamespace('prod'));
+  const prodStore = new FileSecretStore(root, credentialNamespace('prod', root));
   assert.equal(prodStore.get('token.master'), undefined, 'another namespace cannot read it');
 });
 

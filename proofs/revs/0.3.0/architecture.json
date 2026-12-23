@@ -1,0 +1,21 @@
+{
+  "ok": true,
+  "elements": {
+    "is": 15,
+    "will": 9,
+    "can": 0
+  },
+  "adrs": {
+    "0001": "Accepted",
+    "0002": "Accepted",
+    "0003": "Accepted",
+    "0004": "Accepted",
+    "0005": "Accepted",
+    "0006": "Accepted",
+    "0007": "Proposed",
+    "0008": "Proposed",
+    "0009": "Accepted",
+    "0010": "Accepted"
+  },
+  "problems": []
+}

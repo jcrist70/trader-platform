@@ -1,6 +1,6 @@
 {
   "name": "trader-platform",
-  "version": "0.2.0",
+  "version": "0.16.6",
   "private": true,
   "description": "Trader platform rev2: order engine and master services, shared contracts, PROD/DEV/TEST instances.",
   "type": "module",
@@ -15,10 +15,21 @@
     "specs": "node --import tsx tools/gen-specs.ts",
     "dev:master": "node tools/run.mjs master --mode dev --watch",
     "dev:order-engine": "node tools/run.mjs order-engine --mode dev --watch",
+    "dev:stats": "node tools/run.mjs stats --mode dev --watch",
     "start:master": "node tools/run.mjs master --mode prod",
     "start:order-engine": "node tools/run.mjs order-engine --mode prod",
+    "start:stats": "node tools/run.mjs stats --mode prod",
     "rev": "node tools/rev.mjs",
-    "dev": "node tools/dev.mjs"
+    "dev": "node tools/dev.mjs",
+    "secrets": "node --import tsx tools/secrets.ts",
+    "profiles": "node --import tsx tools/profiles.ts",
+    "desk": "node --import tsx tools/desk.ts",
+    "trader": "node --import tsx tools/desk.ts --app trader",
+    "tutor": "node --import tsx tools/desk.ts --app tutor",
+    "tapes": "node --import tsx tools/tapes.ts",
+    "data": "node --import tsx tools/data.ts",
+    "stats": "node --import tsx tools/stats.ts",
+    "drift": "node tools/drift.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
@@ -29,7 +40,13 @@
     "@tp/client": "workspace:*",
     "@tp/contracts": "workspace:*",
     "@tp/instance": "workspace:*",
-    "@tp/service-kit": "workspace:*"
+    "@tp/service-kit": "workspace:*",
+    "hyparquet": "^1.35.3",
+    "hyparquet-writer": "^0.18.12",
+    "lightweight-charts": "~5.2.1",
+    "react": "~19.1.10",
+    "react-dom": "~19.1.10",
+    "zustand": "^5.1.1"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

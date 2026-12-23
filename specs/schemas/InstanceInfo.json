@@ -19,8 +19,33 @@
       "minimum": 0,
       "maximum": 9007199254740991
     },
-    "keychainNamespace": {
-      "type": "string"
+    "credentials": {
+      "description": "Where this service keeps its credentials. Never the credentials themselves.",
+      "type": "object",
+      "properties": {
+        "backend": {
+          "description": "os = the OS credential store; file = a file in the instance folder (TEST).",
+          "type": "string",
+          "enum": [
+            "os",
+            "file"
+          ]
+        },
+        "store": {
+          "description": "Human name of the store, e.g. \"macOS Keychain\" or \"Windows Credential Manager\".",
+          "type": "string"
+        },
+        "namespace": {
+          "description": "Service name the items are stored under; unique per instance (ADR-0010).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "backend",
+        "store",
+        "namespace"
+      ],
+      "additionalProperties": false
     },
     "bootId": {
       "type": "string"
@@ -34,7 +59,7 @@
     "mode",
     "root",
     "port",
-    "keychainNamespace",
+    "credentials",
     "bootId",
     "version"
   ],
@@ -46,7 +71,8 @@
       "type": "string",
       "enum": [
         "master",
-        "order-engine"
+        "order-engine",
+        "stats"
       ]
     },
     "Mode": {

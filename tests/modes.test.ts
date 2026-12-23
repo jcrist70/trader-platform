@@ -3,12 +3,13 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { OrderEngineStatus } from '@tp/contracts';
+import { openSecretStore } from '@tp/instance';
 import { guardProfiles } from '../services/order-engine/src/profiles.ts';
 import { spawnService, tempHome, tokenFor, type Spawned } from './helpers.ts';
 
 const profiles = [
-  { id: 'paper-1', broker: 'alpaca', account: 'paper', keychainRef: 'ref.paper-1' },
-  { id: 'live-1', broker: 'alpaca', account: 'live', keychainRef: 'ref.live-1' },
+  { id: 'paper-1', broker: 'alpaca', account: 'paper', credentialRef: 'broker.paper-1' },
+  { id: 'live-1', broker: 'alpaca', account: 'live', credentialRef: 'broker.live-1' },
 ];
 
 test('the guard refuses live accounts outside PROD', () => {
@@ -27,6 +28,8 @@ describe('PROD and DEV side by side on one machine', () => {
       const cfg = join(home, mode, 'config');
       mkdirSync(cfg, { recursive: true });
       writeFileSync(join(cfg, 'profiles.json'), JSON.stringify(profiles));
+      // Keys for the paper profile only; the live profile's item stays empty.
+      openSecretStore(mode, join(home, mode), { TP_SECRET_STORE: 'file' }).set('broker.paper-1', JSON.stringify({ keyId: 'PK-TEST', secret: 'not-a-real-secret' }));
       svc[`${mode}.master`] = await spawnService('master', mode, home);
       svc[`${mode}.engine`] = await spawnService('order-engine', mode, home);
     }
@@ -55,16 +58,22 @@ describe('PROD and DEV side by side on one machine', () => {
       return OrderEngineStatus.parse(await r.json());
     };
     assert.deepEqual((await status('prod')).profiles.map((p) => p.accepted), [true, true]);
-    assert.deepEqual((await status('dev')).profiles.map((p) => p.accepted), [true, false]);
+    assert.deepEqual((await status('dev')).profiles.map((p) => [p.id, p.accepted]).slice(0, 2).map((x) => x[1]), [true, false]);
+    assert.deepEqual((await status('dev')).profiles.map((p) => p.id).at(-1), 'sim', 'DEV adds the simulator account (0.16.0)');
+    assert.ok(!(await status('prod')).profiles.some((p) => p.id === 'sim'), 'PROD has none');
+    assert.deepEqual((await status('dev')).profiles.map((p) => p.keys).slice(0, 2), ['present', 'missing'], 'the order engine sees which profiles have keys');
+    assert.doesNotMatch(JSON.stringify(await status('dev')), /PK-TEST|not-a-real-secret/, 'and never returns them');
   });
 
   test('each master sees only its own instance', async () => {
     for (const mode of ['prod', 'dev'] as const) {
       const s = svc[`${mode}.master`]!;
       const r = await fetch(`${s.base}/v1/services`, { headers: { authorization: `Bearer ${tokenFor(s.root, mode, 'master')}` } });
-      const v = (await r.json()) as { mode: string; services: { health?: { mode: string } }[] };
+      const v = (await r.json()) as { mode: string; services: { running: boolean; health?: { mode: string } }[] };
       assert.equal(v.mode, mode);
-      assert.ok(v.services.every((x) => x.health?.mode === mode));
+      const up = v.services.filter((x) => x.running);
+      assert.equal(up.length, 2, 'this test starts the master and the order engine');
+      assert.ok(up.every((x) => x.health?.mode === mode));
     }
   });
 });

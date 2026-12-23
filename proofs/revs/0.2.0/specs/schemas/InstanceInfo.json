@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "id": "InstanceInfo",
+  "description": "Where this instance lives. Requires a token.",
+  "type": "object",
+  "properties": {
+    "service": {
+      "$ref": "#/$defs/ServiceName"
+    },
+    "mode": {
+      "$ref": "#/$defs/Mode"
+    },
+    "root": {
+      "description": "Instance root folder.",
+      "type": "string"
+    },
+    "port": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "keychainNamespace": {
+      "type": "string"
+    },
+    "bootId": {
+      "type": "string"
+    },
+    "version": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "service",
+    "mode",
+    "root",
+    "port",
+    "keychainNamespace",
+    "bootId",
+    "version"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "ServiceName": {
+      "id": "ServiceName",
+      "description": "The two services (ADR-0001). The order engine alone touches money.",
+      "type": "string",
+      "enum": [
+        "master",
+        "order-engine"
+      ]
+    },
+    "Mode": {
+      "id": "Mode",
+      "description": "Instance mode. PROD, DEV, and TEST run side by side without sharing ports, credentials, journals, records, or configuration (ADR-0002).",
+      "type": "string",
+      "enum": [
+        "prod",
+        "dev",
+        "test"
+      ]
+    }
+  }
+}

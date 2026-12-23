@@ -1,0 +1,17 @@
+{
+  "profiles": [
+    {
+      "id": "paper-1",
+      "account": "paper",
+      "accepted": true,
+      "keys": "present"
+    },
+    {
+      "id": "live-1",
+      "account": "live",
+      "accepted": false,
+      "reason": "live accounts are not allowed in dev",
+      "keys": "missing"
+    }
+  ]
+}

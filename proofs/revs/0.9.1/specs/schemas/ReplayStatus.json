@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "id": "ReplayStatus",
+  "description": "A recorded session being played back through the market channel (DEV and TEST only). While it plays, trades, quotes, and bars on the channel are the replay, not the live market.",
+  "type": "object",
+  "properties": {
+    "type": {
+      "type": "string",
+      "const": "replay"
+    },
+    "state": {
+      "type": "string",
+      "enum": [
+        "off",
+        "playing",
+        "paused",
+        "ended"
+      ]
+    },
+    "day": {
+      "description": "The New York trading date being replayed.",
+      "type": "string"
+    },
+    "feed": {
+      "type": "string",
+      "enum": [
+        "sip",
+        "iex"
+      ]
+    },
+    "symbols": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "speed": {
+      "description": "Replay speed: 1, 2, 5, 10, or 30 times real time.",
+      "type": "number"
+    },
+    "clock": {
+      "description": "The replayed session time (RFC 3339).",
+      "type": "string"
+    },
+    "start": {
+      "description": "First recorded event of the day.",
+      "type": "string"
+    },
+    "end": {
+      "description": "Last recorded event of the day.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "type",
+    "state"
+  ],
+  "additionalProperties": false
+}

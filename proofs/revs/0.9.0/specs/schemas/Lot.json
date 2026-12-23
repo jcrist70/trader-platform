@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "id": "Lot",
+  "description": "One entry and what is left of it. Lots on a symbol are all long or all short.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "symbol": {
+      "type": "string"
+    },
+    "side": {
+      "type": "string",
+      "enum": [
+        "long",
+        "short"
+      ]
+    },
+    "qty": {
+      "description": "Shares still open.",
+      "type": "number"
+    },
+    "entryQty": {
+      "description": "Shares the entry filled.",
+      "type": "number"
+    },
+    "entryPrice": {
+      "description": "Average entry fill price.",
+      "type": "number"
+    },
+    "openedAt": {
+      "type": "string"
+    },
+    "source": {
+      "$ref": "#/$defs/LotSource"
+    },
+    "entryOrderId": {
+      "type": "string"
+    },
+    "clientTs": {
+      "type": "string"
+    },
+    "exitWorking": {
+      "description": "The one working exit for this lot, if any.",
+      "type": "object",
+      "properties": {
+        "clientOrderId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "limitPrice": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "clientOrderId",
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    "fills": {
+      "description": "Every entry execution that built this lot, in order.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/FillPiece"
+      }
+    },
+    "unfilled": {
+      "description": "Shares of the entry order that ended without filling.",
+      "type": "number"
+    }
+  },
+  "required": [
+    "id",
+    "symbol",
+    "side",
+    "qty",
+    "entryQty",
+    "entryPrice",
+    "openedAt",
+    "source",
+    "fills"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "LotSource": {
+      "id": "LotSource",
+      "description": "platform: sent by this order engine; external: filled by another program on the account (Trader v01, the broker site); imported: from fills before 0.7.0.",
+      "type": "string",
+      "enum": [
+        "platform",
+        "external",
+        "imported"
+      ]
+    },
+    "FillPiece": {
+      "id": "FillPiece",
+      "description": "One execution as the broker reported it.",
+      "type": "object",
+      "properties": {
+        "qty": {
+          "type": "number"
+        },
+        "price": {
+          "type": "number"
+        },
+        "ts": {
+          "type": "string"
+        },
+        "orderId": {
+          "type": "string"
+        },
+        "fromTotals": {
+          "description": "True when the update stream missed this piece and it was recovered from the order's own totals (filled quantity and average price).",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "qty",
+        "price",
+        "ts"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

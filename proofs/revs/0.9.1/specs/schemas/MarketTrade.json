@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "id": "MarketTrade",
+  "type": "object",
+  "properties": {
+    "type": {
+      "type": "string",
+      "const": "trade"
+    },
+    "symbol": {
+      "type": "string"
+    },
+    "price": {
+      "type": "number"
+    },
+    "size": {
+      "type": "number"
+    },
+    "ts": {
+      "description": "Exchange timestamp (RFC 3339, nanoseconds kept as given).",
+      "type": "string"
+    },
+    "exchange": {
+      "type": "string"
+    },
+    "conditions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "type",
+    "symbol",
+    "price",
+    "size",
+    "ts"
+  ],
+  "additionalProperties": false
+}

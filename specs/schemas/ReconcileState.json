@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "id": "ReconcileState",
+  "type": "object",
+  "properties": {
+    "state": {
+      "description": "pending: orders are working, so a difference is expected for now.",
+      "type": "string",
+      "enum": [
+        "in-sync",
+        "pending",
+        "discrepancy"
+      ]
+    },
+    "checkedAt": {
+      "type": "string"
+    },
+    "symbols": {
+      "description": "Symbols where the broker and the lots disagree.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "symbol": {
+            "type": "string"
+          },
+          "broker": {
+            "type": "number"
+          },
+          "platform": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "symbol",
+          "broker",
+          "platform"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "since": {
+      "description": "When the current discrepancy was first seen.",
+      "type": "string"
+    },
+    "message": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "state",
+    "checkedAt",
+    "symbols"
+  ],
+  "additionalProperties": false
+}

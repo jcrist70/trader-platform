@@ -1,0 +1,22 @@
+{
+  "id": "comp.recorder",
+  "kind": "component",
+  "title": "Session recorder",
+  "status": "is",
+  "milestone": "A0",
+  "rev": "0.6.0",
+  "home": "services/master/src/market/recorder.ts",
+  "summary": "Tapes everything the hub receives for the watch list (every trade, every raw quote, every bar, with exchange and receive times) into the one market-data store per machine, with coverage segments. One writer at a time by lock; other masters stand by and take over.",
+  "dependsOn": [
+    "comp.market-hub"
+  ],
+  "adr": [
+    "0011",
+    "0015"
+  ],
+  "evidence": [
+    "services/master/src/market/recorder.ts",
+    "tools/tapes.ts",
+    "tests/recorder.test.ts"
+  ]
+}

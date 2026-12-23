@@ -3,3 +3,8 @@ node_modules/
 *.log
 .tp-home/
 proofs/revs/*/tmp/
+__pycache__/
+python/stats/data/
+python/stats/reports/
+python/.venv/
+_to_delete/

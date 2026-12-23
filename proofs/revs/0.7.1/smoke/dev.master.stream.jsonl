@@ -1,0 +1,11 @@
+{"kind":"event","channel":"health","seq":2,"bootId":"4c26d25b-4a5c-4499-8a38-6dfb8d528555","ts":"2026-12-21T19:42:16.080Z","source":{"service":"master","mode":"dev"},"data":{"uptimeMs":407}}
+{"kind":"event","channel":"health","seq":3,"bootId":"4c26d25b-4a5c-4499-8a38-6dfb8d528555","ts":"2026-12-21T19:42:16.281Z","source":{"service":"master","mode":"dev"},"data":{"uptimeMs":608}}
+{"kind":"event","channel":"health","seq":4,"bootId":"4c26d25b-4a5c-4499-8a38-6dfb8d528555","ts":"2026-12-21T19:42:16.482Z","source":{"service":"master","mode":"dev"},"data":{"uptimeMs":809}}
+{"kind":"event","channel":"health","seq":5,"bootId":"4c26d25b-4a5c-4499-8a38-6dfb8d528555","ts":"2026-12-21T19:42:16.682Z","source":{"service":"master","mode":"dev"},"data":{"uptimeMs":1009}}
+{"kind":"event","channel":"health","seq":6,"bootId":"4c26d25b-4a5c-4499-8a38-6dfb8d528555","ts":"2026-12-21T19:42:16.883Z","source":{"service":"master","mode":"dev"},"data":{"uptimeMs":1210}}
+{"kind":"note","at":"2026-12-21T19:42:16.904Z","note":"restarting dev master (boot 4c26d25b-4a5c-4499-8a38-6dfb8d528555)"}
+{"kind":"note","at":"2026-12-21T19:42:17.064Z","note":"dev master is back (boot 24791179-057f-41eb-ac79-1d57f0734edb)"}
+{"kind":"reset","channel":"health","bootId":"24791179-057f-41eb-ac79-1d57f0734edb","reason":"new-boot","firstSeq":0,"source":{"service":"master","mode":"dev"}}
+{"kind":"event","channel":"health","seq":1,"bootId":"24791179-057f-41eb-ac79-1d57f0734edb","ts":"2026-12-21T19:42:17.265Z","source":{"service":"master","mode":"dev"},"data":{"uptimeMs":205}}
+{"kind":"event","channel":"health","seq":2,"bootId":"24791179-057f-41eb-ac79-1d57f0734edb","ts":"2026-12-21T19:42:17.466Z","source":{"service":"master","mode":"dev"},"data":{"uptimeMs":406}}
+{"kind":"event","channel":"health","seq":3,"bootId":"24791179-057f-41eb-ac79-1d57f0734edb","ts":"2026-12-21T19:42:17.666Z","source":{"service":"master","mode":"dev"},"data":{"uptimeMs":606}}

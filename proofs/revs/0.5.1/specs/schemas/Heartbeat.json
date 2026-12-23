@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "id": "Heartbeat",
+  "description": "Payload of the health channel.",
+  "type": "object",
+  "properties": {
+    "uptimeMs": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    }
+  },
+  "required": [
+    "uptimeMs"
+  ],
+  "additionalProperties": false
+}

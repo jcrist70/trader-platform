@@ -1,0 +1,25 @@
+{
+  "id": "comp.sim",
+  "kind": "component",
+  "title": "Simulator (fills against the replay)",
+  "status": "is",
+  "milestone": "R1",
+  "rev": "0.16.0",
+  "home": "services/master/src/sim/sim.ts",
+  "summary": "tradeTutor's simulator on the platform: a stand-in broker in the master that fills orders against the session being replayed, on the replay's clock at 1\u00d7\u201330\u00d7. It speaks the part of Alpaca's API the order engine uses (REST under /sim/v2, trade_updates at /sim/stream), so the order engine trades it as its built-in \"sim\" account (DEV and TEST only) through the same rules, risk gate, lots, P/L, reconcile and record as a broker account. Fill rules are stated in the source and ADR-0023: market at the replayed touch; a marketable limit at the touch; a resting limit at its limit when the replay reaches it; fill-or-kill canceled; no quote, no fill; whole fills.",
+  "dependsOn": [
+    "svc.master",
+    "comp.replay",
+    "comp.trading"
+  ],
+  "adr": [
+    "0013",
+    "0022",
+    "0023"
+  ],
+  "evidence": [
+    "services/master/src/sim/sim.ts",
+    "services/order-engine/src/profiles.ts",
+    "tests/sim.test.ts"
+  ]
+}

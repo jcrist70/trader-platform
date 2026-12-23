@@ -1,0 +1,22 @@
+{
+  "id": "comp.data-folder",
+  "kind": "component",
+  "title": "Data folder",
+  "status": "is",
+  "milestone": "R0",
+  "rev": "0.12.0",
+  "home": "packages/instance/src/index.ts",
+  "summary": "Recordings and what is built from them live in ~/trader-platform-data (TP_DATA), apart from configuration and logs; data from before stays in use where it was until pnpm data move, which refuses while services run.",
+  "dependsOn": [
+    "comp.recorder"
+  ],
+  "adr": [
+    "0011",
+    "0018"
+  ],
+  "evidence": [
+    "packages/instance/src/index.ts",
+    "tools/data.ts",
+    "tests/data.test.ts"
+  ]
+}

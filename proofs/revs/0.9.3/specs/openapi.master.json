@@ -1,0 +1,2706 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "trader-platform master",
+    "version": "0.9.3",
+    "x-contracts-version": "0.7.1"
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:{port}",
+      "variables": {
+        "port": {
+          "default": "47510",
+          "description": "DEV block; PROD uses 47410/47420/47430"
+        }
+      }
+    }
+  ],
+  "security": [
+    {
+      "bearer": []
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "Liveness of this instance",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Healthy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/instance": {
+      "get": {
+        "summary": "Where this instance lives",
+        "responses": {
+          "200": {
+            "description": "Instance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceInfo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/openapi.json": {
+      "get": {
+        "summary": "This document",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "OpenAPI 3.1"
+          }
+        }
+      }
+    },
+    "/": {
+      "get": {
+        "summary": "Status page (web URL)",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "HTML",
+            "content": {
+              "text/html": {}
+            }
+          }
+        }
+      }
+    },
+    "/desk": {
+      "get": {
+        "summary": "The desk (web URL); signed in through pnpm desk",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "HTML",
+            "content": {
+              "text/html": {}
+            }
+          }
+        }
+      }
+    },
+    "/v1/services": {
+      "get": {
+        "summary": "Health of every service in this instance",
+        "responses": {
+          "200": {
+            "description": "Services",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServicesView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/market": {
+      "get": {
+        "summary": "Market hub status, watch list, and latest trade and quote per symbol",
+        "responses": {
+          "200": {
+            "description": "{ status: MarketStatus, latest }",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/market/watch": {
+      "post": {
+        "summary": "Add or remove a watch-list symbol",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "symbol": "RGTI",
+                "watch": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "New status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad input",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not possible in this state (no key, no profile)",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "422": {
+            "description": "Refused by the rules and risk gate or the broker",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "502": {
+            "description": "Alpaca error",
+            "content": {
+              "application/json": {}
+            }
+          }
+        }
+      }
+    },
+    "/v1/market/bars": {
+      "get": {
+        "summary": "Today's 1-minute bars from 04:00 ET",
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bars",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketBars"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad input",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not possible in this state (no key, no profile)",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "422": {
+            "description": "Refused by the rules and risk gate or the broker",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "502": {
+            "description": "Alpaca error",
+            "content": {
+              "application/json": {}
+            }
+          }
+        }
+      }
+    },
+    "/v1/market/snapshot": {
+      "get": {
+        "summary": "Latest trade, quote, and day figures",
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketSnapshot"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad input",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not possible in this state (no key, no profile)",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "422": {
+            "description": "Refused by the rules and risk gate or the broker",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "502": {
+            "description": "Alpaca error",
+            "content": {
+              "application/json": {}
+            }
+          }
+        }
+      }
+    },
+    "/v1/recorder": {
+      "get": {
+        "summary": "Session recorder state and counts",
+        "responses": {
+          "200": {
+            "description": "Recorder status",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tapes": {
+      "get": {
+        "summary": "What the market-data store holds",
+        "responses": {
+          "200": {
+            "description": "Tapes per feed, day, and symbol",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/replay": {
+      "get": {
+        "summary": "Replay state, whether this mode may replay, and the recorded days and golden tapes it can play",
+        "responses": {
+          "200": {
+            "description": "{ allowed, status: ReplayStatus, days, golden }",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/replay/start": {
+      "post": {
+        "summary": "Play a recorded day, or a golden tape (checked against its hashes first), through the market channel (DEV and TEST only)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "day": "2026-12-21",
+                "feed": "iex",
+                "from": "09:30",
+                "speed": 5
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Replay started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad input",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "PROD never replays",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "409": {
+            "description": "Not possible in this state (no key, no profile)",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "422": {
+            "description": "Refused by the rules and risk gate or the broker",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "502": {
+            "description": "Alpaca error",
+            "content": {
+              "application/json": {}
+            }
+          }
+        }
+      }
+    },
+    "/v1/replay/control": {
+      "post": {
+        "summary": "Pause, resume, change speed (1, 2, 5, 10, 30), or stop the replay",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "action": "speed",
+                "speed": 10
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Replay state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad input",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No replay is running",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "422": {
+            "description": "Refused by the rules and risk gate or the broker",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "502": {
+            "description": "Alpaca error",
+            "content": {
+              "application/json": {}
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Mode": {
+        "id": "Mode",
+        "description": "Instance mode. PROD, DEV, and TEST run side by side without sharing ports, credentials, journals, records, or configuration (ADR-0002).",
+        "type": "string",
+        "enum": [
+          "prod",
+          "dev",
+          "test"
+        ]
+      },
+      "ServiceName": {
+        "id": "ServiceName",
+        "description": "The two services (ADR-0001). The order engine alone touches money.",
+        "type": "string",
+        "enum": [
+          "master",
+          "order-engine",
+          "stats"
+        ]
+      },
+      "Source": {
+        "id": "Source",
+        "description": "Who produced an event. Every event carries its source (P6).",
+        "type": "object",
+        "properties": {
+          "service": {
+            "$ref": "#/components/schemas/ServiceName"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/Mode"
+          }
+        },
+        "required": [
+          "service",
+          "mode"
+        ],
+        "additionalProperties": false
+      },
+      "Health": {
+        "id": "Health",
+        "description": "Liveness of one service instance. Open on loopback without a token.",
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "service": {
+            "$ref": "#/components/schemas/ServiceName"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/Mode"
+          },
+          "version": {
+            "type": "string"
+          },
+          "contracts": {
+            "type": "string"
+          },
+          "bootId": {
+            "description": "Changes on every start; clients use it to detect a restart.",
+            "type": "string"
+          },
+          "startedAt": {
+            "description": "ISO time of this boot.",
+            "type": "string"
+          },
+          "uptimeMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "pid": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "ok",
+          "service",
+          "mode",
+          "version",
+          "contracts",
+          "bootId",
+          "startedAt",
+          "uptimeMs",
+          "pid"
+        ],
+        "additionalProperties": false
+      },
+      "InstanceInfo": {
+        "id": "InstanceInfo",
+        "description": "Where this instance lives. Requires a token.",
+        "type": "object",
+        "properties": {
+          "service": {
+            "$ref": "#/components/schemas/ServiceName"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/Mode"
+          },
+          "root": {
+            "description": "Instance root folder.",
+            "type": "string"
+          },
+          "port": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "credentials": {
+            "description": "Where this service keeps its credentials. Never the credentials themselves.",
+            "type": "object",
+            "properties": {
+              "backend": {
+                "description": "os = the OS credential store; file = a file in the instance folder (TEST).",
+                "type": "string",
+                "enum": [
+                  "os",
+                  "file"
+                ]
+              },
+              "store": {
+                "description": "Human name of the store, e.g. \"macOS Keychain\" or \"Windows Credential Manager\".",
+                "type": "string"
+              },
+              "namespace": {
+                "description": "Service name the items are stored under; unique per instance (ADR-0010).",
+                "type": "string"
+              }
+            },
+            "required": [
+              "backend",
+              "store",
+              "namespace"
+            ],
+            "additionalProperties": false
+          },
+          "bootId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "service",
+          "mode",
+          "root",
+          "port",
+          "credentials",
+          "bootId",
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "ServiceRecord": {
+        "id": "ServiceRecord",
+        "description": "Discovery record for a running service.",
+        "type": "object",
+        "properties": {
+          "service": {
+            "$ref": "#/components/schemas/ServiceName"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/Mode"
+          },
+          "pid": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "port": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "bootId": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "service",
+          "mode",
+          "pid",
+          "port",
+          "bootId",
+          "startedAt",
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "ServicesView": {
+        "id": "ServicesView",
+        "description": "The master’s view of every service in its instance.",
+        "type": "object",
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/Mode"
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "service": {
+                  "$ref": "#/components/schemas/ServiceName"
+                },
+                "running": {
+                  "type": "boolean"
+                },
+                "health": {
+                  "$ref": "#/components/schemas/Health"
+                },
+                "error": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "service",
+                "running"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "mode",
+          "services"
+        ],
+        "additionalProperties": false
+      },
+      "AccountKind": {
+        "id": "AccountKind",
+        "type": "string",
+        "enum": [
+          "paper",
+          "live"
+        ]
+      },
+      "BrokerProfile": {
+        "id": "BrokerProfile",
+        "description": "A broker account the order engine may trade (configuration object).",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "broker": {
+            "type": "string",
+            "const": "alpaca"
+          },
+          "account": {
+            "$ref": "#/components/schemas/AccountKind"
+          },
+          "credentialRef": {
+            "description": "Name of the credential item (broker.<id>) holding this account's keys in the OS credential store. Never the keys themselves.",
+            "type": "string",
+            "pattern": "^broker\\.[a-z0-9][a-z0-9-]*$"
+          }
+        },
+        "required": [
+          "id",
+          "broker",
+          "account",
+          "credentialRef"
+        ],
+        "additionalProperties": false
+      },
+      "ProfileStatus": {
+        "id": "ProfileStatus",
+        "description": "Whether this instance accepts a profile. DEV and TEST refuse live accounts (ADR-0002).",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "account": {
+            "$ref": "#/components/schemas/AccountKind"
+          },
+          "accepted": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "keys": {
+            "description": "Whether the credential item named by credentialRef holds keys.",
+            "type": "string",
+            "enum": [
+              "present",
+              "missing"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "account",
+          "accepted",
+          "keys"
+        ],
+        "additionalProperties": false
+      },
+      "OrderEngineStatus": {
+        "id": "OrderEngineStatus",
+        "type": "object",
+        "properties": {
+          "profiles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileStatus"
+            }
+          }
+        },
+        "required": [
+          "profiles"
+        ],
+        "additionalProperties": false
+      },
+      "Heartbeat": {
+        "id": "Heartbeat",
+        "description": "Payload of the health channel.",
+        "type": "object",
+        "properties": {
+          "uptimeMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "uptimeMs"
+        ],
+        "additionalProperties": false
+      },
+      "StreamEvent": {
+        "id": "StreamEvent",
+        "description": "One event on a channel. Reconnecting clients resume from their last seq (P2).",
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "event"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "seq": {
+            "description": "Monotonic within one boot of the producing service.",
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "bootId": {
+            "type": "string"
+          },
+          "ts": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          },
+          "data": {}
+        },
+        "required": [
+          "kind",
+          "channel",
+          "seq",
+          "bootId",
+          "ts",
+          "source",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "StreamReset": {
+        "id": "StreamReset",
+        "description": "Sent when a client cannot resume (the service restarted, or the requested seq fell out of the buffer).",
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "reset"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "bootId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "new-boot",
+              "gap"
+            ]
+          },
+          "firstSeq": {
+            "description": "Lowest seq still available; 0 if none yet.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          }
+        },
+        "required": [
+          "kind",
+          "channel",
+          "bootId",
+          "reason",
+          "firstSeq",
+          "source"
+        ],
+        "additionalProperties": false
+      },
+      "StreamMessage": {
+        "id": "StreamMessage",
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/StreamEvent"
+          },
+          {
+            "$ref": "#/components/schemas/StreamReset"
+          }
+        ]
+      },
+      "ApiError": {
+        "id": "ApiError",
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "Symbol": {
+        "id": "Symbol",
+        "type": "string",
+        "pattern": "^[A-Z][A-Z0-9.-]{0,9}$"
+      },
+      "MarketTrade": {
+        "id": "MarketTrade",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "trade"
+          },
+          "symbol": {
+            "type": "string"
+          },
+          "price": {
+            "type": "number"
+          },
+          "size": {
+            "type": "number"
+          },
+          "ts": {
+            "description": "Exchange timestamp (RFC 3339, nanoseconds kept as given).",
+            "type": "string"
+          },
+          "exchange": {
+            "type": "string"
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "type",
+          "symbol",
+          "price",
+          "size",
+          "ts"
+        ],
+        "additionalProperties": false
+      },
+      "MarketQuote": {
+        "id": "MarketQuote",
+        "description": "Latest NBBO. Coalesced to at most one per symbol per 100 ms; the last one always arrives.",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "quote"
+          },
+          "symbol": {
+            "type": "string"
+          },
+          "bid": {
+            "type": "number"
+          },
+          "bidSize": {
+            "type": "number"
+          },
+          "ask": {
+            "type": "number"
+          },
+          "askSize": {
+            "type": "number"
+          },
+          "ts": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "symbol",
+          "bid",
+          "bidSize",
+          "ask",
+          "askSize",
+          "ts"
+        ],
+        "additionalProperties": false
+      },
+      "MarketBar": {
+        "id": "MarketBar",
+        "description": "A completed 1-minute bar from the provider.",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "bar"
+          },
+          "symbol": {
+            "type": "string"
+          },
+          "t": {
+            "description": "Start of the minute (RFC 3339).",
+            "type": "string"
+          },
+          "o": {
+            "type": "number"
+          },
+          "h": {
+            "type": "number"
+          },
+          "l": {
+            "type": "number"
+          },
+          "c": {
+            "type": "number"
+          },
+          "v": {
+            "type": "number"
+          },
+          "vw": {
+            "type": "number"
+          },
+          "n": {
+            "type": "number"
+          },
+          "corrected": {
+            "description": "True when the provider revised a bar it already sent.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "symbol",
+          "t",
+          "o",
+          "h",
+          "l",
+          "c",
+          "v"
+        ],
+        "additionalProperties": false
+      },
+      "ReplayStatus": {
+        "id": "ReplayStatus",
+        "description": "A recorded session being played back through the market channel (DEV and TEST only). While it plays, trades, quotes, and bars on the channel are the replay, not the live market.",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "replay"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "off",
+              "playing",
+              "paused",
+              "ended"
+            ]
+          },
+          "day": {
+            "description": "The New York trading date being replayed.",
+            "type": "string"
+          },
+          "feed": {
+            "type": "string",
+            "enum": [
+              "sip",
+              "iex"
+            ]
+          },
+          "golden": {
+            "description": "The golden tape being played, when it is one (0.9.2).",
+            "type": "string"
+          },
+          "symbols": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "speed": {
+            "description": "Replay speed: 1, 2, 5, 10, or 30 times real time.",
+            "type": "number"
+          },
+          "clock": {
+            "description": "The replayed session time (RFC 3339).",
+            "type": "string"
+          },
+          "start": {
+            "description": "First recorded event of the day.",
+            "type": "string"
+          },
+          "end": {
+            "description": "Last recorded event of the day.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "state"
+        ],
+        "additionalProperties": false
+      },
+      "PythonRuntime": {
+        "id": "PythonRuntime",
+        "description": "The Python the stats service runs trendstat with.",
+        "type": "object",
+        "properties": {
+          "ok": {
+            "description": "A Python with numpy, pandas, and scikit-learn was found.",
+            "type": "boolean"
+          },
+          "path": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "packages": {
+            "description": "Package name to version; \"missing\" when absent.",
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "tried": {
+            "description": "Interpreters tried, in order.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok",
+          "packages",
+          "tried"
+        ],
+        "additionalProperties": false
+      },
+      "SmokeVerdict": {
+        "id": "SmokeVerdict",
+        "description": "trendstat's synthetic proof: it must find the planted signal and call the shuffled null 'NOT AN EDGE', in its own words.",
+        "type": "object",
+        "properties": {
+          "passed": {
+            "type": "boolean"
+          },
+          "signal": {
+            "type": "object",
+            "properties": {
+              "excessBps": {
+                "type": "number"
+              },
+              "foldsPositive": {
+                "type": "string"
+              },
+              "auc": {
+                "type": "number"
+              },
+              "verdict": {
+                "type": "string"
+              },
+              "passed": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "passed"
+            ],
+            "additionalProperties": false
+          },
+          "null": {
+            "type": "object",
+            "properties": {
+              "excessBps": {
+                "type": "number"
+              },
+              "foldsPositive": {
+                "type": "string"
+              },
+              "auc": {
+                "type": "number"
+              },
+              "verdict": {
+                "type": "string"
+              },
+              "passed": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "passed"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "passed",
+          "signal",
+          "null"
+        ],
+        "additionalProperties": false
+      },
+      "StatsJob": {
+        "id": "StatsJob",
+        "description": "A trendstat run in the stats service. One runs at a time; others queue.",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "smoke",
+              "tapes",
+              "module"
+            ]
+          },
+          "module": {
+            "description": "For kind module: the trendstat module run, e.g. qflow.train.",
+            "type": "string"
+          },
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "feed": {
+            "description": "tapes and module: which feed’s recordings and bars.",
+            "type": "string",
+            "enum": [
+              "iex",
+              "sip"
+            ]
+          },
+          "golden": {
+            "description": "tapes and module: the golden tape built from or run on (0.9.2).",
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "done",
+              "failed"
+            ]
+          },
+          "step": {
+            "description": "The step running now (smoke: data, build, train, null).",
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string"
+          },
+          "endedAt": {
+            "type": "string"
+          },
+          "exitCode": {
+            "type": "number"
+          },
+          "error": {
+            "type": "string"
+          },
+          "smoke": {
+            "$ref": "#/components/schemas/SmokeVerdict"
+          },
+          "result": {
+            "description": "tapes: the symbol-days built and skipped, with reasons and coverage.",
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
+          },
+          "tail": {
+            "description": "The last lines of output.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "state",
+          "createdAt",
+          "tail"
+        ],
+        "additionalProperties": false
+      },
+      "StatsStatus": {
+        "id": "StatsStatus",
+        "type": "object",
+        "properties": {
+          "python": {
+            "$ref": "#/components/schemas/PythonRuntime"
+          },
+          "source": {
+            "description": "The trendstat commit this service carries.",
+            "type": "object",
+            "properties": {
+              "repo": {
+                "type": "string"
+              },
+              "commit": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "repo",
+              "commit"
+            ],
+            "additionalProperties": false
+          },
+          "dataDir": {
+            "description": "The instance’s stats data folder; QFLOW_DATA for a run is its iex or sip subfolder.",
+            "type": "string"
+          },
+          "store": {
+            "description": "The market-data store the tapes are read from (ADR-0011).",
+            "type": "string"
+          },
+          "jobs": {
+            "type": "object",
+            "properties": {
+              "running": {
+                "type": "number"
+              },
+              "queued": {
+                "type": "number"
+              },
+              "total": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "running",
+              "queued",
+              "total"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "python",
+          "source",
+          "dataDir",
+          "store",
+          "jobs"
+        ],
+        "additionalProperties": false
+      },
+      "StatsRunRequest": {
+        "id": "StatsRunRequest",
+        "description": "smoke: the synthetic proof. tapes: build trendstat bars from the platform’s recordings. module: any trendstat module except those that fetch data (pull, diagnose); its data comes from the platform store.",
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "smoke",
+              "tapes",
+              "module"
+            ]
+          },
+          "module": {
+            "type": "string",
+            "pattern": "^qflow\\.[a-z0-9_]+$"
+          },
+          "args": {
+            "maxItems": 40,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          "feed": {
+            "description": "tapes: required. module: which feed’s bars (default: SIP if built, else IEX).",
+            "type": "string",
+            "enum": [
+              "iex",
+              "sip"
+            ]
+          },
+          "days": {
+            "description": "tapes: only these New York dates.",
+            "maxItems": 400,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            }
+          },
+          "symbols": {
+            "description": "tapes: only these symbols.",
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z.]{1,10}$"
+            }
+          },
+          "partial": {
+            "description": "tapes: include days the recording does not cover from 09:30 to 16:00 ET.",
+            "type": "boolean"
+          },
+          "force": {
+            "description": "tapes: rebuild bars that exist.",
+            "type": "boolean"
+          },
+          "golden": {
+            "description": "tapes: build from this golden tape (checked against its hashes first) into a data folder of its own. module: run on that folder.",
+            "type": "string",
+            "pattern": "^(iex|sip)-\\d{4}-\\d{2}-\\d{2}-[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      "StatsEvent": {
+        "id": "StatsEvent",
+        "description": "A job changed state or printed output.",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "job"
+          },
+          "job": {
+            "$ref": "#/components/schemas/StatsJob"
+          }
+        },
+        "required": [
+          "type",
+          "job"
+        ],
+        "additionalProperties": false
+      },
+      "StatsBars": {
+        "id": "StatsBars",
+        "description": "trendstat bar files per feed (iex, sip, golden:<id>) and symbol: the days built, how many bars, whether the recording covered the whole session, and how much of it was not recorded.",
+        "type": "object",
+        "properties": {
+          "feeds": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "day": {
+                      "type": "string"
+                    },
+                    "bars": {
+                      "type": "number"
+                    },
+                    "complete": {
+                      "type": "boolean"
+                    },
+                    "coverage": {
+                      "type": "string"
+                    },
+                    "gapSeconds": {
+                      "type": "number"
+                    },
+                    "fromStore": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "day",
+                    "fromStore"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "feeds"
+        ],
+        "additionalProperties": false
+      },
+      "MarketState": {
+        "id": "MarketState",
+        "type": "string",
+        "enum": [
+          "idle",
+          "no-keys",
+          "connecting",
+          "live",
+          "refused",
+          "error"
+        ]
+      },
+      "MarketStatus": {
+        "id": "MarketStatus",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "status"
+          },
+          "provider": {
+            "type": "string",
+            "const": "alpaca"
+          },
+          "feed": {
+            "type": "string",
+            "enum": [
+              "sip",
+              "iex"
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/MarketState"
+          },
+          "message": {
+            "description": "What is wrong and what to do, when state is not live or idle.",
+            "type": "string"
+          },
+          "symbols": {
+            "description": "Symbols the hub is subscribed to (the watch list).",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "since": {
+            "description": "When the state last changed.",
+            "type": "string"
+          },
+          "fallback": {
+            "description": "Set while the hub uses IEX because the key has no SIP access; feed is then iex.",
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string",
+                "const": "sip"
+              },
+              "to": {
+                "type": "string",
+                "const": "iex"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "since": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "from",
+              "to",
+              "reason",
+              "since"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "type",
+          "provider",
+          "feed",
+          "state",
+          "symbols",
+          "since"
+        ],
+        "additionalProperties": false
+      },
+      "MarketEvent": {
+        "id": "MarketEvent",
+        "description": "Payload of the master's `market` channel.",
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/MarketTrade"
+          },
+          {
+            "$ref": "#/components/schemas/MarketQuote"
+          },
+          {
+            "$ref": "#/components/schemas/MarketBar"
+          },
+          {
+            "$ref": "#/components/schemas/MarketStatus"
+          },
+          {
+            "$ref": "#/components/schemas/ReplayStatus"
+          }
+        ]
+      },
+      "MarketSnapshot": {
+        "id": "MarketSnapshot",
+        "type": "object",
+        "properties": {
+          "symbol": {
+            "type": "string"
+          },
+          "lastTrade": {
+            "type": "object",
+            "properties": {
+              "price": {
+                "type": "number"
+              },
+              "size": {
+                "type": "number"
+              },
+              "ts": {
+                "description": "Exchange timestamp (RFC 3339, nanoseconds kept as given).",
+                "type": "string"
+              },
+              "exchange": {
+                "type": "string"
+              },
+              "conditions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "price",
+              "size",
+              "ts"
+            ],
+            "additionalProperties": false
+          },
+          "quote": {
+            "type": "object",
+            "properties": {
+              "bid": {
+                "type": "number"
+              },
+              "bidSize": {
+                "type": "number"
+              },
+              "ask": {
+                "type": "number"
+              },
+              "askSize": {
+                "type": "number"
+              },
+              "ts": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "bid",
+              "bidSize",
+              "ask",
+              "askSize",
+              "ts"
+            ],
+            "additionalProperties": false
+          },
+          "prevClose": {
+            "type": "number"
+          },
+          "dayOpen": {
+            "type": "number"
+          },
+          "dayHigh": {
+            "type": "number"
+          },
+          "dayLow": {
+            "type": "number"
+          },
+          "dayVolume": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "symbol"
+        ],
+        "additionalProperties": false
+      },
+      "MarketBars": {
+        "id": "MarketBars",
+        "description": "Today's 1-minute bars from 04:00 ET, oldest first.",
+        "type": "object",
+        "properties": {
+          "symbol": {
+            "type": "string"
+          },
+          "feed": {
+            "type": "string",
+            "enum": [
+              "sip",
+              "iex"
+            ]
+          },
+          "bars": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "t": {
+                  "description": "Start of the minute (RFC 3339).",
+                  "type": "string"
+                },
+                "o": {
+                  "type": "number"
+                },
+                "h": {
+                  "type": "number"
+                },
+                "l": {
+                  "type": "number"
+                },
+                "c": {
+                  "type": "number"
+                },
+                "v": {
+                  "type": "number"
+                },
+                "vw": {
+                  "type": "number"
+                },
+                "n": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "t",
+                "o",
+                "h",
+                "l",
+                "c",
+                "v"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "symbol",
+          "feed",
+          "bars"
+        ],
+        "additionalProperties": false
+      },
+      "OrderSide": {
+        "id": "OrderSide",
+        "type": "string",
+        "enum": [
+          "buy",
+          "sell"
+        ]
+      },
+      "OrderType": {
+        "id": "OrderType",
+        "type": "string",
+        "enum": [
+          "market",
+          "limit"
+        ]
+      },
+      "TimeInForce": {
+        "id": "TimeInForce",
+        "type": "string",
+        "enum": [
+          "day",
+          "gtc",
+          "ioc"
+        ]
+      },
+      "OrderRequest": {
+        "id": "OrderRequest",
+        "description": "What a client asks the order engine to send. The rules and risk gate decide; the broker never sees a refused order.",
+        "type": "object",
+        "properties": {
+          "profileId": {
+            "description": "Broker profile; defaults to the first accepted profile with keys.",
+            "type": "string"
+          },
+          "symbol": {
+            "$ref": "#/components/schemas/Symbol"
+          },
+          "side": {
+            "$ref": "#/components/schemas/OrderSide"
+          },
+          "qty": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "type": {
+            "$ref": "#/components/schemas/OrderType"
+          },
+          "limitPrice": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "timeInForce": {
+            "default": "day",
+            "$ref": "#/components/schemas/TimeInForce"
+          },
+          "extendedHours": {
+            "default": false,
+            "type": "boolean"
+          },
+          "clientTs": {
+            "description": "When the person clicked, from the client clock (RFC 3339). Journaled with the order.",
+            "type": "string"
+          },
+          "intent": {
+            "description": "entry opens a lot; exit closes the lot named by lotId, its whole quantity.",
+            "default": "entry",
+            "type": "string",
+            "enum": [
+              "entry",
+              "exit"
+            ]
+          },
+          "lotId": {
+            "description": "The lot to close (intent exit).",
+            "type": "string"
+          },
+          "allowPartialFill": {
+            "description": "true: a day order that may fill in parts; false: fill-or-kill. Defaults to config/trading.json.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "symbol",
+          "side",
+          "qty",
+          "type",
+          "timeInForce",
+          "extendedHours",
+          "intent"
+        ],
+        "additionalProperties": false
+      },
+      "OrderStatus": {
+        "id": "OrderStatus",
+        "description": "The broker's order status (new, accepted, partially_filled, filled, canceled, rejected, expired, …).",
+        "type": "string"
+      },
+      "Order": {
+        "id": "Order",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "clientOrderId": {
+            "type": "string"
+          },
+          "profileId": {
+            "type": "string"
+          },
+          "symbol": {
+            "type": "string"
+          },
+          "side": {
+            "$ref": "#/components/schemas/OrderSide"
+          },
+          "qty": {
+            "type": "number"
+          },
+          "filledQty": {
+            "type": "number"
+          },
+          "filledAvgPrice": {
+            "type": "number"
+          },
+          "type": {
+            "type": "string"
+          },
+          "limitPrice": {
+            "type": "number"
+          },
+          "timeInForce": {
+            "type": "string"
+          },
+          "extendedHours": {
+            "type": "boolean"
+          },
+          "status": {
+            "$ref": "#/components/schemas/OrderStatus"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "filledAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "clientOrderId",
+          "profileId",
+          "symbol",
+          "side",
+          "qty",
+          "filledQty",
+          "type",
+          "timeInForce",
+          "extendedHours",
+          "status",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      },
+      "Position": {
+        "id": "Position",
+        "type": "object",
+        "properties": {
+          "symbol": {
+            "type": "string"
+          },
+          "qty": {
+            "description": "Negative for a short position.",
+            "type": "number"
+          },
+          "avgEntryPrice": {
+            "type": "number"
+          },
+          "marketValue": {
+            "type": "number"
+          },
+          "unrealizedPl": {
+            "type": "number"
+          },
+          "currentPrice": {
+            "type": "number"
+          },
+          "lastdayPrice": {
+            "description": "Previous close, for a position carried into today.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "symbol",
+          "qty",
+          "avgEntryPrice"
+        ],
+        "additionalProperties": false
+      },
+      "Account": {
+        "id": "Account",
+        "type": "object",
+        "properties": {
+          "profileId": {
+            "type": "string"
+          },
+          "account": {
+            "$ref": "#/components/schemas/AccountKind"
+          },
+          "status": {
+            "type": "string"
+          },
+          "equity": {
+            "type": "number"
+          },
+          "cash": {
+            "type": "number"
+          },
+          "buyingPower": {
+            "type": "number"
+          },
+          "daytradeCount": {
+            "type": "number"
+          },
+          "patternDayTrader": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "profileId",
+          "account",
+          "status",
+          "equity",
+          "cash",
+          "buyingPower"
+        ],
+        "additionalProperties": false
+      },
+      "OrdersEvent": {
+        "id": "OrdersEvent",
+        "description": "Payload of the order engine's `orders` channel.",
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "order"
+              },
+              "event": {
+                "description": "Broker event: new, fill, partial_fill, canceled, rejected, …",
+                "type": "string"
+              },
+              "order": {
+                "$ref": "#/components/schemas/Order"
+              },
+              "ts": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "event",
+              "order",
+              "ts"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "fill"
+              },
+              "orderId": {
+                "type": "string"
+              },
+              "symbol": {
+                "type": "string"
+              },
+              "side": {
+                "$ref": "#/components/schemas/OrderSide"
+              },
+              "qty": {
+                "type": "number"
+              },
+              "price": {
+                "type": "number"
+              },
+              "ts": {
+                "type": "string"
+              },
+              "positionQty": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "type",
+              "orderId",
+              "symbol",
+              "side",
+              "qty",
+              "price",
+              "ts"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "positions"
+              },
+              "positions": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Position"
+                }
+              }
+            },
+            "required": [
+              "type",
+              "positions"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "account"
+              },
+              "account": {
+                "$ref": "#/components/schemas/Account"
+              }
+            },
+            "required": [
+              "type",
+              "account"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "pnl"
+              },
+              "pnl": {
+                "$ref": "#/components/schemas/DayPnl"
+              }
+            },
+            "required": [
+              "type",
+              "pnl"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "lots"
+              },
+              "view": {
+                "$ref": "#/components/schemas/LotsView"
+              }
+            },
+            "required": [
+              "type",
+              "view"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "notice"
+              },
+              "level": {
+                "type": "string",
+                "enum": [
+                  "info",
+                  "warn",
+                  "error"
+                ]
+              },
+              "text": {
+                "type": "string"
+              },
+              "ts": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "level",
+              "text",
+              "ts"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "broker"
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "idle",
+                  "connecting",
+                  "live",
+                  "error"
+                ]
+              },
+              "message": {
+                "type": "string"
+              },
+              "profileId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "state"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "DayPnl": {
+        "id": "DayPnl",
+        "type": "object",
+        "properties": {
+          "day": {
+            "description": "New York trading date.",
+            "type": "string"
+          },
+          "realized": {
+            "description": "From today's fills, first in, first out per symbol.",
+            "type": "number"
+          },
+          "unrealized": {
+            "description": "Open positions at the broker’s last price.",
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "perSymbol": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "symbol": {
+                  "type": "string"
+                },
+                "realized": {
+                  "type": "number"
+                },
+                "unrealized": {
+                  "type": "number"
+                },
+                "closed": {
+                  "description": "Shares closed today: the quantity the realized P/L is on.",
+                  "type": "number"
+                },
+                "traded": {
+                  "description": "Shares filled today, both sides.",
+                  "type": "number"
+                },
+                "openQty": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "symbol",
+                "realized",
+                "unrealized",
+                "closed",
+                "traded",
+                "openQty"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "day",
+          "realized",
+          "unrealized",
+          "total",
+          "perSymbol"
+        ],
+        "additionalProperties": false
+      },
+      "LotSource": {
+        "id": "LotSource",
+        "description": "platform: sent by this order engine; external: filled by another program on the account (Trader v01, the broker site); imported: from fills before 0.7.0.",
+        "type": "string",
+        "enum": [
+          "platform",
+          "external",
+          "imported"
+        ]
+      },
+      "Lot": {
+        "id": "Lot",
+        "description": "One entry and what is left of it. Lots on a symbol are all long or all short.",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "symbol": {
+            "type": "string"
+          },
+          "side": {
+            "type": "string",
+            "enum": [
+              "long",
+              "short"
+            ]
+          },
+          "qty": {
+            "description": "Shares still open.",
+            "type": "number"
+          },
+          "entryQty": {
+            "description": "Shares the entry filled.",
+            "type": "number"
+          },
+          "entryPrice": {
+            "description": "Average entry fill price.",
+            "type": "number"
+          },
+          "openedAt": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/LotSource"
+          },
+          "entryOrderId": {
+            "type": "string"
+          },
+          "clientTs": {
+            "type": "string"
+          },
+          "exitWorking": {
+            "description": "The one working exit for this lot, if any.",
+            "type": "object",
+            "properties": {
+              "clientOrderId": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              },
+              "limitPrice": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "clientOrderId",
+              "type"
+            ],
+            "additionalProperties": false
+          },
+          "fills": {
+            "description": "Every entry execution that built this lot, in order.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FillPiece"
+            }
+          },
+          "unfilled": {
+            "description": "Shares of the entry order that ended without filling.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "symbol",
+          "side",
+          "qty",
+          "entryQty",
+          "entryPrice",
+          "openedAt",
+          "source",
+          "fills"
+        ],
+        "additionalProperties": false
+      },
+      "TradePair": {
+        "id": "TradePair",
+        "description": "An entry paired with its exit.",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "lotId": {
+            "type": "string"
+          },
+          "symbol": {
+            "type": "string"
+          },
+          "side": {
+            "type": "string",
+            "enum": [
+              "long",
+              "short"
+            ]
+          },
+          "qty": {
+            "type": "number"
+          },
+          "entryPrice": {
+            "type": "number"
+          },
+          "exitPrice": {
+            "type": "number"
+          },
+          "pl": {
+            "type": "number"
+          },
+          "openedAt": {
+            "type": "string"
+          },
+          "closedAt": {
+            "type": "string"
+          },
+          "source": {
+            "description": "What closed the lot.",
+            "type": "string",
+            "enum": [
+              "platform",
+              "external",
+              "imported",
+              "flatten"
+            ]
+          },
+          "entryFills": {
+            "description": "The entry executions of the lot.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FillPiece"
+            }
+          },
+          "exitFills": {
+            "description": "The exit executions that closed this part of the lot; the exit price is their average.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FillPiece"
+            }
+          },
+          "unfilled": {
+            "description": "Shares of the exit order that ended without filling; they are still open in the lot.",
+            "type": "number"
+          },
+          "closedBy": {
+            "description": "Client order id of the exit.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "lotId",
+          "symbol",
+          "side",
+          "qty",
+          "entryPrice",
+          "exitPrice",
+          "pl",
+          "openedAt",
+          "closedAt",
+          "source",
+          "entryFills",
+          "exitFills"
+        ],
+        "additionalProperties": false
+      },
+      "ReconcileState": {
+        "id": "ReconcileState",
+        "type": "object",
+        "properties": {
+          "state": {
+            "description": "pending: orders are working, so a difference is expected for now.",
+            "type": "string",
+            "enum": [
+              "in-sync",
+              "pending",
+              "discrepancy"
+            ]
+          },
+          "checkedAt": {
+            "type": "string"
+          },
+          "symbols": {
+            "description": "Symbols where the broker and the lots disagree.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "symbol": {
+                  "type": "string"
+                },
+                "broker": {
+                  "type": "number"
+                },
+                "platform": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "symbol",
+                "broker",
+                "platform"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "since": {
+            "description": "When the current discrepancy was first seen.",
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "checkedAt",
+          "symbols"
+        ],
+        "additionalProperties": false
+      },
+      "LotsView": {
+        "id": "LotsView",
+        "type": "object",
+        "properties": {
+          "lots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Lot"
+            }
+          },
+          "pairs": {
+            "description": "Today's closed pairs.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TradePair"
+            }
+          },
+          "reconcile": {
+            "$ref": "#/components/schemas/ReconcileState"
+          },
+          "allowPartialFillDefault": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "lots",
+          "pairs",
+          "reconcile",
+          "allowPartialFillDefault"
+        ],
+        "additionalProperties": false
+      },
+      "FillPiece": {
+        "id": "FillPiece",
+        "description": "One execution as the broker reported it.",
+        "type": "object",
+        "properties": {
+          "qty": {
+            "type": "number"
+          },
+          "price": {
+            "type": "number"
+          },
+          "ts": {
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "fromTotals": {
+            "description": "True when the update stream missed this piece and it was recovered from the order's own totals (filled quantity and average price).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "qty",
+          "price",
+          "ts"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Per-service token from the instance credential store (ADR-0004)."
+      }
+    }
+  }
+}

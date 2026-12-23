@@ -1,0 +1,101 @@
+{
+  "app": "trader",
+  "repo": "TRADER-v01",
+  "commit": "936b68d0a196d5d10941a2a09eb012c16ced6e5e",
+  "uncommittedInRepo": 2,
+  "entries": [
+    "src/main/engine/orderEngine.ts",
+    "src/main/engine/bracketOrderEngine.ts",
+    "src/renderer/ui/chartBars.ts"
+  ],
+  "files": {
+    "src/main/broker/rest.ts": {
+      "sha256": "d8e8e774912ff61c49e60d7284b219083b9c7b83880a1d192f26a7be4cf62277",
+      "state": "committed"
+    },
+    "src/main/broker/ws.ts": {
+      "sha256": "000ac405871a8b021acdc36385dc23e30745def4cfa1a8cc292bfe2309909043",
+      "state": "committed"
+    },
+    "src/main/config.ts": {
+      "sha256": "f31b803cea6387e580bae5fb52826438e843fa64a38897328787c66c4de97d76",
+      "state": "committed"
+    },
+    "src/main/engine/activeOrder.ts": {
+      "sha256": "37e821a6849c098094641e3b6c2d7e8d12858176a5d1b27876bc8140c325564d",
+      "state": "committed"
+    },
+    "src/main/engine/advantagePricing.ts": {
+      "sha256": "051633dfb97b78eaecff736e3bba387effd2c5fe9a4237865edde9aebb3767c9",
+      "state": "committed"
+    },
+    "src/main/engine/bracketOrderEngine.ts": {
+      "sha256": "36280f6c9b8e30fe7b33fcf862290cf678c7327d15658f1d563206864dd4be53",
+      "state": "committed"
+    },
+    "src/main/engine/bracketOrderTracker.ts": {
+      "sha256": "63603cf1c31ca2d1de426c034533c0486adabf100c374473403bb4fd2ab1b26a",
+      "state": "committed"
+    },
+    "src/main/engine/bracketTargets.ts": {
+      "sha256": "3dbfd5ba04789cbd63eb5d2594dbcfb806c685eae075d5e2282961dc53b35164",
+      "state": "committed"
+    },
+    "src/main/engine/entryPricing.ts": {
+      "sha256": "1fa31edcda66f2396610a6a4a54afefc90b37c06fb79e14331141177fd62c174",
+      "state": "committed"
+    },
+    "src/main/engine/fillRecorder.ts": {
+      "sha256": "dcbf3c9e4e9a36a80fbd9935fccfc7f3e35e8f0c40c1c05c837f61bd3ea690f5",
+      "state": "committed"
+    },
+    "src/main/engine/orderEngine.ts": {
+      "sha256": "58f091b8732d78708656588bf1e7d1e693ebab7bc86fca71173abc3cee11a65c",
+      "state": "committed"
+    },
+    "src/main/engine/orderTracker.ts": {
+      "sha256": "556d295566cc7c4259f798434c0a5e11601c2e2ac24da6d9de7179d2f71401e1",
+      "state": "committed"
+    },
+    "src/main/engine/ports.ts": {
+      "sha256": "466cdad56c6b29f6cba320f66b1e18dcc38547b17358458f9886c1919598907a",
+      "state": "committed"
+    },
+    "src/main/engine/quoteSource.ts": {
+      "sha256": "a2435574f36d4befc414248f52c92ba5d046344189f3d54fae0c7dc20a0ff583",
+      "state": "committed"
+    },
+    "src/main/engine/tolerance.ts": {
+      "sha256": "7eddb54463e9ae3f936640dbdc9976ac20c51720504b64a75191e464a04e1355",
+      "state": "committed"
+    },
+    "src/main/store/etDay.ts": {
+      "sha256": "1d024652db0467fdca929a39a47f3db264dacdb9552f30c4a59d79f58531414e",
+      "state": "committed"
+    },
+    "src/main/terminalVerbosity.ts": {
+      "sha256": "0075d8ae93b8f49e51eb1879dfbc651d81e3b2b5d08c8c57ce2c6d1f866508c8",
+      "state": "committed"
+    },
+    "src/renderer/ui/chartBars.ts": {
+      "sha256": "66f12f0f8a09385117707e57aa60e2594b33c1e191addaf3ca4639891200fa2b",
+      "state": "committed"
+    },
+    "src/shared/accountProfile.ts": {
+      "sha256": "8d82ab92507c95a6cca0ec293cd22d4f4868fcefb15b167734fe3ab340796e71",
+      "state": "committed"
+    },
+    "src/shared/dualVolume.ts": {
+      "sha256": "adba7d3a05439c042ccfbd806e54d4f21cf0704318fa94bdee81edf44bd3fa1b",
+      "state": "committed"
+    },
+    "src/shared/tradeSign.ts": {
+      "sha256": "dd297b2ea5633e1ff5770b53147f7473acef012126e49620c0b7712ce5cd6a8c",
+      "state": "committed"
+    },
+    "src/shared/types.ts": {
+      "sha256": "10dc90237ba068096e8bc58f70ec056414ff846c7abfed32134e6ff6d954b2a3",
+      "state": "committed"
+    }
+  }
+}

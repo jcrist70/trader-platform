@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "id": "FillPiece",
+  "description": "One execution as the broker reported it.",
+  "type": "object",
+  "properties": {
+    "qty": {
+      "type": "number"
+    },
+    "price": {
+      "type": "number"
+    },
+    "ts": {
+      "type": "string"
+    },
+    "orderId": {
+      "type": "string"
+    },
+    "fromTotals": {
+      "description": "True when the update stream missed this piece and it was recovered from the order's own totals (filled quantity and average price).",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "qty",
+    "price",
+    "ts"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,109 @@
+{
+  "app": "tutor",
+  "repo": "tradeTutor-v01",
+  "commit": "a643a85f88d36b364bb42d65997535a39c79a924",
+  "uncommittedInRepo": 0,
+  "entries": [
+    "packages/fill-engine/src/index.ts",
+    "packages/adapter-historic/src/index.ts",
+    "packages/market-replay/src/index.ts"
+  ],
+  "files": {
+    "packages/adapter-historic/src/HistoricOrderAdapter.ts": {
+      "sha256": "422c6f0a4d0989896deb23678337ac321e4b8bb79b3acbf575fe2d1bf73321ee",
+      "state": "committed"
+    },
+    "packages/adapter-historic/src/HistoricQuoteSource.ts": {
+      "sha256": "37bd0c8679937a68798291265f86f1ece508dd6ef5ea6b681b449e6b81fed8d5",
+      "state": "committed"
+    },
+    "packages/adapter-historic/src/HistoricSessionClock.ts": {
+      "sha256": "04a05687ff532f05cd83191f93366b8fabd005d407c30be9aafbab121079835d",
+      "state": "committed"
+    },
+    "packages/adapter-historic/src/historicQuote.ts": {
+      "sha256": "1d767aa7252854247df16d2e47c964c17a69e37dccaa5f7845b7dfa97522add1",
+      "state": "committed"
+    },
+    "packages/adapter-historic/src/index.ts": {
+      "sha256": "e6a0ab0e5954eb20619608fcc3f88ecf0fc319c64e825f1bf68bee668a01d6a1",
+      "state": "committed"
+    },
+    "packages/fill-engine/src/BracketFillEngine.ts": {
+      "sha256": "c6a203ca0fc3879337cf2f2f38504a252d1c2be15c4db33abb60433a706df92e",
+      "state": "committed"
+    },
+    "packages/fill-engine/src/FillEngineCore.ts": {
+      "sha256": "0e9bf9faba78cd28f14ccd4f69cf6015e343c32fe0a12d4175dac520b22a3293",
+      "state": "committed"
+    },
+    "packages/fill-engine/src/bracketTargets.ts": {
+      "sha256": "891601ea8857a23bcdaf8b7fe7067a4a5f5f63b713d2e5fb6d560a1ba4dc2b9e",
+      "state": "committed"
+    },
+    "packages/fill-engine/src/index.ts": {
+      "sha256": "ff3f612b05ca90c780ab3f74c59fc9172cfd5be3938184aa35c1b439beabf512",
+      "state": "committed"
+    },
+    "packages/fill-engine/src/ports.ts": {
+      "sha256": "6a3ce1efcfdddaf046a3532fa79fa325c8eb5d84b1b325c994fabfc018a8f26d",
+      "state": "committed"
+    },
+    "packages/market-replay/src/BarReplayer.ts": {
+      "sha256": "77f7d147bc70241789ab4c0780efbabdfe368736bd6d52b20d3472937709b043",
+      "state": "committed"
+    },
+    "packages/market-replay/src/PlaybackController.ts": {
+      "sha256": "00d9712e2b49cdd36775907b98e4d7fc65823e0d741f50998c388b2b7511fcee",
+      "state": "committed"
+    },
+    "packages/market-replay/src/alpacaBars.ts": {
+      "sha256": "8d7c5712ca90a95a0ffabb1f3ae1f87a95010cd8243ad8b1d003e4b6dedf2d37",
+      "state": "committed"
+    },
+    "packages/market-replay/src/alpacaQuotes.ts": {
+      "sha256": "717f1f0cfc12634e159ce2a9c3393e3fc1a750c39885bfcdb8f142fb2e3bda0d",
+      "state": "committed"
+    },
+    "packages/market-replay/src/alpacaTrades.ts": {
+      "sha256": "4b4972f2bef35eb495420fa591c36613286cc741c21e00a0c8376570fb190c70",
+      "state": "committed"
+    },
+    "packages/market-replay/src/footprint.ts": {
+      "sha256": "eae0f56af05272b934d2e9d2ae958805cd78e09a9b7136284bbbdb3eb381e93b",
+      "state": "committed"
+    },
+    "packages/market-replay/src/index.ts": {
+      "sha256": "8e00a14aa5cb6c0f4bddc462752659207757bd105f3cb58dd16425338ad08ed9",
+      "state": "committed"
+    },
+    "packages/market-replay/src/leeReady.ts": {
+      "sha256": "aeb737d9a9749ec3e27c5ba606d7d6732464748a996470ac4110a10ccb501bb0",
+      "state": "committed"
+    },
+    "packages/market-replay/src/minutePath.ts": {
+      "sha256": "80e803154dea41ec37a21bb01fb52dd3707e430e59ff0afe83416f869d4f2ac8",
+      "state": "committed"
+    },
+    "packages/market-replay/src/tradeSign.ts": {
+      "sha256": "86d96ffcdd97210e5b172aeca86a85bd879f4863c5552e82429bec02d13b42ba",
+      "state": "committed"
+    },
+    "packages/market-replay/src/tradeTicks.ts": {
+      "sha256": "d7e96920845ff8a1eb3d24dd1212d280e2f2998775e64f2c15bdae1f7ce23c14",
+      "state": "committed"
+    },
+    "packages/shared/src/index.ts": {
+      "sha256": "77a4f3e2dabc5edabbef86e870c66e08a05d8caca84657fc88f218597881f809",
+      "state": "committed"
+    },
+    "packages/shared/src/ledgerCsv.ts": {
+      "sha256": "de1b1f04a7c5ac03475eb16324c31922b2348391e1ccf8e41186316f725dc067",
+      "state": "committed"
+    },
+    "packages/shared/src/ledgerTags.ts": {
+      "sha256": "ebb270ff1b93d598bc8a00d8b949eef8b3ff892d1433c3f7536137aa0e858d22",
+      "state": "committed"
+    }
+  }
+}
