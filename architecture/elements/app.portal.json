@@ -1,0 +1,19 @@
+{
+  "id": "app.portal",
+  "kind": "app",
+  "title": "Portal (the top level)",
+  "status": "will",
+  "milestone": "R1",
+  "home": "apps/portal",
+  "summary": "Sign-in; links to Live Trader, Tutor, tradeStat and the desk; what's running, mode and recording; accounts (Connect Alpaca, paper and live, the local engine's status); profile and goals; user management for admins. In Local mode the master's / page for the one owner (can come in R1); hosted with sign-in in H1 (ADR-0025, proposed).",
+  "dependsOn": [
+    "svc.master",
+    "app.trader",
+    "app.tutor",
+    "app.stat"
+  ],
+  "adr": [
+    "0025"
+  ],
+  "evidence": []
+}

@@ -1,0 +1,23 @@
+{
+  "id": "app.community",
+  "kind": "app",
+  "title": "Community (apps/community)",
+  "status": "is",
+  "milestone": "R1",
+  "rev": "0.18.1",
+  "home": "apps/community",
+  "summary": "The community's screens, served by the community service on the home network: sign-in, join and setup; Home with one next step and the Start here path; chat with the message box always in view; feed; milestones with suggestions; Practice (sessions and competitions on fabricated days: one clock, Long/Short/Flatten, the 15-minute rule, a live leaderboard, trades to share); Family (owner: invitations and members); settings (what the coach may read). A bottom bar on phones. Coach (0.18.2) to follow.",
+  "dependsOn": [
+    "svc.community"
+  ],
+  "adr": [
+    "0026"
+  ],
+  "evidence": [
+    "apps/community/build.ts",
+    "apps/community/src/App.tsx",
+    "apps/community/src/Practice.tsx",
+    "tests/community.test.ts",
+    "tests/practice.test.ts"
+  ]
+}

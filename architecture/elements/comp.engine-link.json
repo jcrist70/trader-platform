@@ -1,0 +1,18 @@
+{
+  "id": "comp.engine-link",
+  "kind": "component",
+  "title": "Local order engine link",
+  "status": "will",
+  "milestone": "H1",
+  "home": "services/order-engine/src/link",
+  "summary": "The order engine on the user's own machine dials out to the hosted platform over one secure WebSocket (no open ports), paired with a code approved in the portal; keys stay on the machine; signed one-click installer for macOS and Windows with automatic updates. Offline engine: no trading from the hosted screens (ADR-0025, proposed).",
+  "dependsOn": [
+    "svc.order-engine",
+    "cap.hosted",
+    "cap.keychain"
+  ],
+  "adr": [
+    "0025"
+  ],
+  "evidence": []
+}

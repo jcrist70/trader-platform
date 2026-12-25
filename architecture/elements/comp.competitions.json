@@ -1,0 +1,19 @@
+{
+  "id": "comp.competitions",
+  "kind": "component",
+  "title": "Practice competitions",
+  "status": "will",
+  "milestone": "H1",
+  "home": "services/community/src/competitions",
+  "summary": "Fabricated-day sessions and competitions are in (comp.practice, 0.18.1, on the home network). Still to come with hosting: a real past day fetched by each competitor's own store and checked to match before scoring, on the tutor's simulator. Published scoring that weighs process as well as outcome. No real-money leaderboards (ADR-0025, proposed).",
+  "dependsOn": [
+    "svc.community",
+    "comp.practice",
+    "comp.sim",
+    "comp.replay"
+  ],
+  "adr": [
+    "0025"
+  ],
+  "evidence": []
+}

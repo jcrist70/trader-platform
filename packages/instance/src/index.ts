@@ -78,9 +78,9 @@ export function ensureLayout(root: string): void {
 
 /** Fixed port blocks per mode so PROD and DEV never collide. TEST uses ephemeral ports (0). */
 export const PORT_BLOCKS: Record<ModeT, Record<ServiceNameT, number>> = {
-  prod: { master: 47410, 'order-engine': 47420, stats: 47430 },
-  dev: { master: 47510, 'order-engine': 47520, stats: 47530 },
-  test: { master: 0, 'order-engine': 0, stats: 0 },
+  prod: { master: 47410, 'order-engine': 47420, stats: 47430, community: 47440 },
+  dev: { master: 47510, 'order-engine': 47520, stats: 47530, community: 47540 },
+  test: { master: 0, 'order-engine': 0, stats: 0, community: 0 },
 };
 
 /**
@@ -349,10 +349,12 @@ export const SECRET_SCOPES: Record<ServiceNameT, readonly string[]> = {
   'order-engine': ['token.order-engine', 'token.record', 'broker.'],
   // The stats service holds no market-data or trading keys: its data comes from the platform store.
   stats: ['token.stats'],
+  // The community service (ADR-0026): its own token and the AI providers' keys; no trading or market-data keys.
+  community: ['token.community', 'ai.'],
 };
 
-/** Valid item names: `token.<service>`, `broker.<profile id>`, `data.<provider>`. */
-export const SECRET_NAME = /^(token\.(master|order-engine|stats|record)|broker\.[a-z0-9][a-z0-9-]*|data\.[a-z0-9][a-z0-9-]*)$/;
+/** Valid item names: `token.<service>`, `broker.<profile id>`, `data.<provider>`, `ai.<provider>` (0.18.0). */
+export const SECRET_NAME = /^(token\.(master|order-engine|stats|community|record)|broker\.[a-z0-9][a-z0-9-]*|data\.[a-z0-9][a-z0-9-]*|ai\.[a-z0-9][a-z0-9-]*)$/;
 
 export function inScope(service: ServiceNameT, name: string): boolean {
   return SECRET_SCOPES[service].some((p) => (p.endsWith('.') ? name.startsWith(p) : name === p));

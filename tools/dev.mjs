@@ -10,14 +10,14 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const mode = process.env.TP_MODE ?? 'dev';
-const services = ['master', 'order-engine', 'stats'];
+const services = ['master', 'order-engine', 'stats', 'community'];
 const children = services.map((svc) => {
   const child = spawn(process.execPath, ['--import', 'tsx', '--watch', `services/${svc}/src/main.ts`], {
     cwd: ROOT,
     env: { ...process.env, TP_MODE: mode, TP_STOP_ON_STDIN_CLOSE: '1' },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
-  const tag = `[${mode}:${svc}]`.padEnd(20);
+  const tag = `[${mode}:${svc}]`.padEnd(22);
   const pipe = (stream, out) => {
     let buf = '';
     stream.on('data', (d) => {

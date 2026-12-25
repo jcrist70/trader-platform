@@ -2,6 +2,60 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.18.1] — 2026-12-24 — Practice together: made-up days on one clock, the 15-minute rule, a live leaderboard
+
+### Added
+
+- **Practice** (ADR-0026, `comp.practice`): anyone signed in opens a session from the Practice page (practice or competition; 30, 60 or 120 minutes; 5×, 10× or 30×). Everyone gets a note in #practice and joins from their own device.
+  - Each day is fabricated by the platform from a seed it keeps, labelled so on every screen; nobody can see ahead.
+  - One clock for everyone. Whoever opened it (or the owner) starts, pauses and resumes it.
+  - Three big buttons: **Long** (buy 100 at the ask), **Short** (sell 100 at the bid), **Flatten**. One position at a time, at most 5 trades; anything open at the end closes at the last quote.
+  - **The 15-minute rule** after a losing trade: the screen asks you to wait, and "Trade anyway" is allowed but counted.
+  - **Live leaderboard** with the published score: 60% result, 40% trades kept within the rules.
+  - **Your trades** each have *Share in chat* and *Write it up* (a feed post with the trade card). Cards are built by the server from your own trade.
+  - When it finishes: *Post my result*, *Ask the coach about it*, *Start another*.
+  - A competition takes people only before it starts.
+- Practice milestones now count (sessions finished, rules kept, positive sessions, competitions and so on), and the Start here step "Join a practice session" ticks itself.
+
+### Fixed
+
+- Trade cards in chat and the feed no longer stretch (a style name clashed with the menu's).
+- Initials use two letters of a one-word name; the chat's room chips.
+
+### See it
+
+`pnpm dev` and `pnpm community`, then Practice → *Start and invite everyone*. Open it on a second device, join, and press *Start the clock*.
+
+## [0.18.0] — 2026-12-24 — Community on your home Wi-Fi: family sign-in, Home with a next step, chat, feed, milestones
+
+### Added
+
+- **The community service** (ADR-0026): the fourth service, started by `pnpm dev`. Its loopback API works like the others; it is also the platform's only listener on your home network (DEV port 47545), serving the community app to signed-in members. It holds no trading or market-data keys and never reaches the order engine or the master.
+- **`pnpm community`**: the first time, a setup code and the setup page where you choose your name and passcode as owner; after that it opens the community and prints the addresses your family uses on the Wi-Fi. `pnpm community invite <name>` creates an invitation; `pnpm community reset` sets a new owner passcode.
+- **Family sign-in.** The owner invites each person (in the app under Family, or from the command line). They open the link on their own phone, tablet or laptop, pick a name and a passcode, and they are in. Invitations work once and expire in 7 days. Five wrong passcodes lock a name for a minute. The owner can remove a member.
+- **Home with direction.** One "Your next step" card and the whole "Start here" path: invite your family (owner), say hello, pick a milestone, join a practice session, ask the coach, share a lesson. Every menu item says what it is for; on a phone the menu is a bottom bar.
+- **Chat**: rooms (#family, #practice, #wins, #post-mortems) with live messages, unread counts and cheers. The message box always stays in view; Enter sends.
+- **Feed**: posts with cheers and replies; the owner can remove any post.
+- **Milestones with suggestions**: 12 suggestions in four groups (getting started, discipline, practice, together), "write your own" (pick what to count and how many), progress measured by the platform from what members actually do. Reaching one is told only to you; Share posts it to the feed and #wins.
+- **Settings**: what the coach may read (your own record, what people shared, trendstat's findings, news), each a switch.
+- Practice and Coach pages say what is coming: shared practice sessions (0.18.1) and the AI coach (0.18.2).
+
+### Changed
+
+- `ServiceName` adds `community`; credential scopes give it `token.community` and `ai.*` only; `SECRET_NAME` accepts `ai.<provider>`.
+- The design canvas's prototype is superseded by these screens.
+
+### See it
+
+Run `pnpm install` once, for the new package. Then `pnpm dev` and `pnpm community`. Create an invitation under Family and open the link on another device on your Wi-Fi.
+
+## [0.17.1] — 2026-12-23 — Proposed: hosted and dual deploy, Alpaca by OAuth, a store per user, the portal and the community
+
+### Added
+
+- **ADR-0025 (proposed):** the platform hosted on AWS by default, with an optional order engine on the user's own machine that dials out (no ports, keys stay home), and today's fully local mode for development. Alpaca connected by OAuth in Hosted mode, so the platform never holds users' keys. Each user has their own store, filled through their own Alpaca connection, and their own record. The portal sits at the top in every mode; the community (chat, shared trade cards, milestones and celebrations, moderation) runs hosted only. Practice competitions run on matched real days or on fabricated days nobody could practise.
+- Planned elements: `app.portal`, `cap.hosted`, `cap.alpaca-oauth`, `comp.engine-link`, `svc.community`, `comp.competitions`; ROADMAP stage **H1** (placement for the owner).
+
 ## [0.17.0] — 2026-12-23 — tradeStat v0: the store, your trades on their candles, trendstat with a UI
 
 ### Added

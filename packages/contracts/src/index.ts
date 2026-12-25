@@ -17,9 +17,9 @@ export const Mode = z.enum(['prod', 'dev', 'test']).meta({
 });
 export type Mode = z.infer<typeof Mode>;
 
-export const ServiceName = z.enum(['master', 'order-engine', 'stats']).meta({
+export const ServiceName = z.enum(['master', 'order-engine', 'stats', 'community']).meta({
   id: 'ServiceName',
-  description: 'The two services (ADR-0001). The order engine alone touches money.',
+  description: 'The services (ADR-0001, ADR-0008, ADR-0026). The order engine alone touches money; the community service alone answers on the home network, and never touches money or market-data keys.',
 });
 export type ServiceName = z.infer<typeof ServiceName>;
 

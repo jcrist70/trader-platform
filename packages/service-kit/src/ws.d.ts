@@ -8,10 +8,13 @@ declare module 'ws' {
   import { EventEmitter } from 'node:events';
 
   export class WebSocket extends EventEmitter {
+    /** A client connection (0.18.0: the community tests). */
+    constructor(url: string, options?: { headers?: Record<string, string> });
     readonly OPEN: 1;
     readonly readyState: 0 | 1 | 2 | 3;
     send(data: string): void;
     close(code?: number, reason?: string): void;
+    terminate(): void;
     on(event: 'close', listener: () => void): this;
     on(event: 'message', listener: (data: Buffer) => void): this;
     on(event: string, listener: (...args: unknown[]) => void): this;

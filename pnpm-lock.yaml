@@ -85,6 +85,21 @@ importers:
         specifier: ^8.18.0
         version: 8.23.4
 
+  services/community:
+    dependencies:
+      '@tp/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@tp/instance':
+        specifier: workspace:*
+        version: link:../../packages/instance
+      '@tp/service-kit':
+        specifier: workspace:*
+        version: link:../../packages/service-kit
+      ws:
+        specifier: ^8.18.0
+        version: 8.23.4
+
   services/master:
     dependencies:
       '@tp/contracts':

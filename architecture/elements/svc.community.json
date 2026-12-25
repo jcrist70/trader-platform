@@ -1,0 +1,26 @@
+{
+  "id": "svc.community",
+  "kind": "service",
+  "title": "Community",
+  "status": "is",
+  "milestone": "R1",
+  "home": "services/community",
+  "summary": "The household community (ADR-0026), on the owner's Mac: a loopback API like the other services, and the platform's only listener on the home network, serving the community app to signed-in members. Owner set up with a one-time code from pnpm community; members join with single-use invitations, sign in with a name and passcode (scrypt), HttpOnly SameSite=Strict sessions, lock-out after repeated wrong passcodes. Chat rooms with live updates, the feed with cheers and replies, milestones measured from the community's own records with suggestions. Holds no trading or market-data keys and never calls the order engine or the master. Hosting for many users later (ADR-0025).",
+  "dependsOn": [
+    "pkg.service-kit",
+    "pkg.instance",
+    "cap.keychain"
+  ],
+  "adr": [
+    "0025",
+    "0026"
+  ],
+  "evidence": [
+    "services/community/src/main.ts",
+    "services/community/src/lan.ts",
+    "services/community/src/auth.ts",
+    "services/community/src/milestones.ts",
+    "tests/community.test.ts"
+  ],
+  "rev": "0.18.0"
+}

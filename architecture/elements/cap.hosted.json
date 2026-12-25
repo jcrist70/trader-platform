@@ -1,0 +1,20 @@
+{
+  "id": "cap.hosted",
+  "kind": "capability",
+  "title": "Hosted on AWS, isolated per user",
+  "status": "will",
+  "milestone": "H1",
+  "home": "infra/aws",
+  "summary": "The platform's services in AWS for many users: managed sign-in with passkeys and roles, every record line, lot, account, store path and stats job keyed by user and proved isolated by tests, TLS from AWS, credentials encrypted with KMS and readable only by the service that needs them, audit log, per-user export and deletion. Compute shape, region and cost in a follow-up ADR (ADR-0025, proposed).",
+  "dependsOn": [
+    "svc.master",
+    "svc.order-engine",
+    "svc.stats",
+    "comp.record",
+    "comp.tape"
+  ],
+  "adr": [
+    "0025"
+  ],
+  "evidence": []
+}

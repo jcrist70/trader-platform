@@ -1,6 +1,6 @@
 {
   "name": "trader-platform",
-  "version": "0.17.0",
+  "version": "0.18.1",
   "private": true,
   "description": "Trader platform rev2: order engine and master services, shared contracts, PROD/DEV/TEST instances.",
   "type": "module",
@@ -19,6 +19,7 @@
     "start:master": "node tools/run.mjs master --mode prod",
     "start:order-engine": "node tools/run.mjs order-engine --mode prod",
     "start:stats": "node tools/run.mjs stats --mode prod",
+    "start:community": "node tools/run.mjs community --mode prod",
     "rev": "node tools/rev.mjs",
     "dev": "node tools/dev.mjs",
     "secrets": "node --import tsx tools/secrets.ts",
@@ -27,6 +28,7 @@
     "trader": "node --import tsx tools/desk.ts --app trader",
     "tutor": "node --import tsx tools/desk.ts --app tutor",
     "stat": "node --import tsx tools/desk.ts --app stat",
+    "community": "node --import tsx tools/community.ts",
     "tapes": "node --import tsx tools/tapes.ts",
     "data": "node --import tsx tools/data.ts",
     "stats": "node --import tsx tools/stats.ts",
