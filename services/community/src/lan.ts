@@ -237,7 +237,7 @@ export class Lan {
     const steps = [
       { id: 'hello', title: 'Say hello in #family', why: 'Chat is where everyone meets. One line is enough.', go: 'chat', done: has('messages-sent') },
       { id: 'milestone', title: 'Pick your first milestone', why: 'Choose a goal from the suggestions; the platform tracks it for you.', go: 'milestones', done: this.s.milestones.some((m) => m.memberId === me.id) },
-      { id: 'practice', title: 'Join a practice session', why: 'Trade a made-up day together, with nothing at stake.', go: 'practice', done: has('sessions-finished') || ((this.s.practice as { entries?: { memberId: string }[] } | undefined)?.entries ?? []).some((e) => e.memberId === me.id) },
+      { id: 'practice', title: 'Join a practice session', why: 'Play a made-up or recorded day, when you have time, with nothing at stake.', go: 'practice', done: has('sessions-finished') || ((this.s.practice as { entries?: { memberId: string }[] } | undefined)?.entries ?? []).some((e) => e.memberId === me.id) },
       { id: 'coach', title: 'Ask the coach something', why: 'How did my session go? What should I work on?', go: 'coach', done: ((this.s.coach as { asked?: string[] } | undefined)?.asked ?? []).includes(me.id) },
       { id: 'share', title: 'Share a lesson or a win', why: 'Post on the feed so others can learn from it and cheer.', go: 'feed', done: has('posts-shared') },
     ];

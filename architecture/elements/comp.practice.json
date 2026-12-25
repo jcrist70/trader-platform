@@ -1,12 +1,12 @@
 {
   "id": "comp.practice",
   "kind": "component",
-  "title": "Practice together",
+  "title": "Practice",
   "status": "is",
   "milestone": "R1",
-  "rev": "0.18.1",
+  "rev": "0.18.2",
   "home": "services/community/src/practice.ts",
-  "summary": "Shared practice sessions and competitions in the community service, on days fabricated from a seed the server keeps (labelled synthetic, never mixed with recorded data). One clock for everyone; Long/Short/Flatten at the touch, 100 shares; at most 5 trades; 15 session minutes after a loss, with 'trade anyway' counted as a broken rule; published score 60% result, 40% rules kept; trade cards built from the member's own trades. Feeds the practice milestones.",
+  "summary": "Practice sessions and competitions in the community service. On your own time (each person's forward-only clock, 1\u00d7 to 60\u00d7, pause; open 1, 3 or 7 days or without limit) or everyone at once. Made-up days from a seed the server keeps, or recorded windows the owner copies from the store (read-only; exact prices, nothing filled in). Long/Short/Flatten at the touch, 100 shares; at most 5 trades; 15 minutes of day time after a loss, with 'trade anyway' counted; published score 60% result, 40% rules kept; results once you finish; secret recorded competitions; trade cards from the member's own trades. Feeds the practice milestones.",
   "dependsOn": [
     "svc.community"
   ],
@@ -15,6 +15,7 @@
   ],
   "evidence": [
     "services/community/src/practice.ts",
+    "services/community/src/days.ts",
     "tests/practice.test.ts"
   ]
 }

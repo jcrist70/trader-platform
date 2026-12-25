@@ -37,7 +37,7 @@ const NAV: { id: Page; label: string; hint: string; icon: string; owner?: boolea
   { id: 'home', label: 'Home', hint: 'Start here: your next step', icon: 'home' },
   { id: 'chat', label: 'Chat', hint: 'Talk with everyone, live', icon: 'chat' },
   { id: 'feed', label: 'Feed', hint: 'Lessons, wins and questions', icon: 'feed' },
-  { id: 'practice', label: 'Practice', hint: 'Trade a made-up day together', icon: 'practice' },
+  { id: 'practice', label: 'Practice', hint: 'Play a day, your time or together', icon: 'practice' },
   { id: 'milestones', label: 'Milestones', hint: 'Goals the platform tracks', icon: 'star' },
   { id: 'coach', label: 'Coach', hint: 'Ask the AI about how it went', icon: 'coach' },
   { id: 'family', label: 'Family', hint: 'Invite people, manage members', icon: 'people', owner: true },

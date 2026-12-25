@@ -5,7 +5,7 @@
   "status": "will",
   "milestone": "H1",
   "home": "services/community/src/competitions",
-  "summary": "Fabricated-day sessions and competitions are in (comp.practice, 0.18.1, on the home network). Still to come with hosting: a real past day fetched by each competitor's own store and checked to match before scoring, on the tutor's simulator. Published scoring that weighs process as well as outcome. No real-money leaderboards (ADR-0025, proposed).",
+  "summary": "In the family (comp.practice, 0.18.2): competitions on made-up days or on recorded windows the owner copies in, played on each person's own time, with one shared copy. Still to come with hosting: each competitor's own store fetches the window and the copies are checked to match before scoring. Published scoring that weighs process as well as outcome. No real-money leaderboards (ADR-0025, proposed).",
   "dependsOn": [
     "svc.community",
     "comp.practice",

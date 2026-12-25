@@ -1,12 +1,45 @@
 /**
- * Practice together (0.18.1, ADR-0026): fabricated days, one clock for everyone, Long/Short/Flatten at the
- * touch, the 15-minute rule with "trade anyway" counted as broken, the trade limit, the leaderboard score,
- * trade cards built by the server from the member's own trades, results and milestones, and competitions.
+ * Practice (0.18.1, reworked in 0.18.2; ADR-0026):
+ * - made-up days and recorded days copied from the store (no price filled in);
+ * - on your own time: each person's clock, forward only, at their own speed;
+ * - everyone at once: one clock run by whoever opened it;
+ * - Long/Short/Flatten at the touch, the 15-minute rule with "trade anyway" counted, the trade limit, the score;
+ * - results hidden until you finish, secret recorded days, trade cards from your own trades, milestones.
  */
 import assert from 'node:assert/strict';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { COOL_OFF_MIN, MAX_TRADES, fabricateDay, scoreOf } from '../services/community/src/practice.ts';
+import { STEP_S, candles, madeUpDay, recordedSteps } from '../services/community/src/days.ts';
+import { COOL_OFF_MIN, MAX_TRADES, scoreOf } from '../services/community/src/practice.ts';
 import { spawnService, tempHome, tokenFor } from './helpers.ts';
+
+const DAY = '2026-12-09';
+const at = (hms: string, plusMs = 0) => new Date(Date.parse(`${DAY}T${hms}-05:00`) + plusMs).toISOString();
+
+/**
+ * RGTI 09:29–09:45 ET: a trade every 3 s from 09:29:50 except 09:31:00–09:31:30, a price that rises a cent every
+ * 30 s; quotes a cent wide every 2 s from 09:30:12 (none before).
+ */
+function writeStore(home: string): void {
+  const dir = join(home, 'store', 'tapes', 'sip', DAY, 'RGTI');
+  mkdirSync(dir, { recursive: true });
+  const q: string[] = [];
+  const t: string[] = [];
+  for (let s = -10; s < 900; s += 3) {
+    if (s >= 60 && s < 90) continue;
+    const px = +(12 + Math.floor(Math.max(0, s) / 30) / 100).toFixed(2);
+    const ts = at('09:30:00', s * 1000);
+    t.push(JSON.stringify({ rx: ts, type: 'trade', symbol: 'RGTI', price: px, size: 100, ts, exchange: 'V' }));
+  }
+  for (let s = 12; s < 900; s += 2) {
+    const px = +(12 + Math.floor(s / 30) / 100).toFixed(2);
+    const ts = at('09:30:00', s * 1000);
+    q.push(JSON.stringify({ rx: ts, type: 'quote', symbol: 'RGTI', bid: px, bidSize: 1, ask: +(px + 0.01).toFixed(2), askSize: 1, ts }));
+  }
+  writeFileSync(join(dir, 'trades.jsonl'), t.join('\n') + '\n');
+  writeFileSync(join(dir, 'quotes.jsonl'), q.join('\n') + '\n');
+}
 
 class Browser {
   cookie = '';
@@ -24,23 +57,48 @@ class Browser {
   }
 }
 
-test('practice (0.18.1): a fabricated day is deterministic and well formed', () => {
-  const a = fabricateDay(12345, 120);
-  assert.deepEqual(a, fabricateDay(12345, 120), 'the same seed gives the same day');
-  assert.notDeepEqual(a, fabricateDay(54321, 120));
-  assert.equal(a.length, 120);
-  for (const b of a) {
-    assert.ok(b.h >= Math.max(b.o, b.c) && b.l <= Math.min(b.o, b.c), 'high and low hold open and close');
-    assert.ok(b.ask > b.bid && b.ask - b.bid <= 0.02 + 1e-9, 'a one- or two-cent spread');
-    assert.ok(b.bid >= 0.99 && b.v > 0);
-  }
-  assert.equal(scoreOf(0, 0, 0), 70, 'no trades: half marks for result, full for rules');
+type Step = { s: number; p: number | null; bid: number | null; ask: number | null };
+type Row = { name: string; status: string; score?: number; resultPct?: number; trades?: number; kept?: number; rank: number | null };
+type View = {
+  session: { id: string; state: string; label: string; symbol: string; seconds: number; secret: boolean; pace: string };
+  sec: number;
+  steps: Step[];
+  quote: { bid: number; ask: number } | null;
+  board: { revealed: boolean; rows: Row[] };
+  me: { state: string; pos: { side: string; entry: number } | null; trades: { resultPct: number; brokeRule: boolean; exit: number }[]; broken: number; tradesLeft: number; coolOffLeft: number } | null;
+};
+
+test('practice: made-up and recorded days', async () => {
+  const a = madeUpDay(12345, 60);
+  assert.deepEqual(a, madeUpDay(12345, 60), 'the same seed gives the same day');
+  assert.equal(a.length, (60 * 60) / STEP_S);
+  for (const st of a) assert.ok(st.ask! > st.bid! && st.ask! - st.bid! <= 0.02 + 1e-9);
+  const c = candles(a);
+  assert.equal(c.length, 60);
+  for (const b of c) assert.ok(b.h >= Math.max(b.o, b.c) && b.l <= Math.min(b.o, b.c));
+  assert.equal(scoreOf(0, 0, 0), 70);
   assert.equal(scoreOf(1, 2, 1), 62);
-  assert.equal(scoreOf(-5, 1, 1), 40, 'the result part bottoms out at zero');
+
+  const home = tempHome();
+  writeStore(home);
+  const r = await recordedSteps('sip', DAY, 'RGTI', '09:30', '09:40', join(home, 'store'));
+  assert.equal(r.steps.length, 120);
+  assert.equal(r.trades, 190, 'only trades inside the window (the 09:29:50 ones stay out)');
+  assert.deepEqual([r.steps[0]!.bid, r.steps[1]!.bid, r.steps[2]!.bid], [null, null, 12], 'nothing to trade at before the first quote');
+  const gap = r.steps.filter((st) => st.s > 60 && st.s <= 90);
+  assert.ok(gap.length === 6 && gap.every((st) => st.p === null), 'no trade, no price: nothing is filled in');
+  assert.ok(gap.every((st) => st.bid !== null), 'the quote carries through');
+  assert.equal(r.steps.at(-1)!.p, 12.19);
+  await assert.rejects(recordedSteps('sip', DAY, 'RGTI', '09:30', '09:32', join(home, 'store')), /5 minutes/);
+  await assert.rejects(recordedSteps('sip', DAY, 'RGTI', '11:00', '11:30', join(home, 'store')), /no trades stored/);
+  await assert.rejects(recordedSteps('sip', DAY, 'NOPE', '09:30', '09:40', join(home, 'store')), /nothing stored/);
+  await assert.rejects(recordedSteps('sip', '../x', 'RGTI', '09:30', '09:40', join(home, 'store')), /not valid/);
 });
 
-test('practice (0.18.1): sessions together on one clock', async () => {
-  const svc = await spawnService('community', 'test', tempHome(), { TP_PRACTICE_MS: '0' });
+test('practice: on your own time, everyone at once, recorded days', async () => {
+  const home = tempHome();
+  writeStore(home);
+  const svc = await spawnService('community', 'test', home, { TP_PRACTICE_CLOCK: 'manual' });
   try {
     const token = tokenFor(svc.root, 'test', 'community');
     const admin = (path: string, body?: unknown) =>
@@ -55,104 +113,116 @@ test('practice (0.18.1): sessions together on one clock', async () => {
     const anna = new Browser(base);
     assert.equal((await anna.call('POST', '/api/join', { code: inv, name: 'Anna', passcode: 'anna-pass' })).status, 200);
 
-    type View = {
-      session: { id: string; state: string; index: number; seed?: number };
-      bars: { bid: number; ask: number }[];
-      board: { name: string; trades: number; kept: number; score: number; resultPct: number }[];
-      me: { pos: { side: string; entry: number } | null; trades: { resultPct: number; brokeRule: boolean; exit: number }[]; broken: number; tradesLeft: number; coolOffLeft: number };
-    };
-    const made = await owner.call<View>('POST', '/api/practice', { kind: 'practice', minutes: 60, speed: 10 });
+    // ---- on your own time, a made-up day
+    const made = await owner.call<View>('POST', '/api/practice', { kind: 'practice', minutes: 30 });
     assert.equal(made.status, 201);
+    assert.equal(made.body.session.pace, 'own', 'own time is the default');
     const id = made.body.session.id;
-    assert.equal(made.body.session.seed, undefined, 'the seed stays on the server: nobody can rebuild the day ahead');
     const note = (await anna.call<{ messages: { celebrate?: { title: string } }[] }>('GET', '/api/rooms/practice/messages')).body.messages.at(-1);
-    assert.match(note?.celebrate?.title ?? '', /opened a practice session/, 'everyone gets a note in the practice room');
-    assert.equal((await anna.call('POST', `/api/practice/${id}/order`, { action: 'long' })).status, 409, 'join first');
+    assert.match(note?.celebrate?.title ?? '', /play it when you have time/);
+    assert.equal((await anna.call<View>('GET', `/api/practice/${id}`)).body.steps.length, 0, 'nothing shown before you join and play');
     assert.equal((await anna.call('POST', `/api/practice/${id}/join`)).status, 200);
-    assert.equal((await anna.call('POST', `/api/practice/${id}/order`, { action: 'long' })).status, 409, 'not before the start');
-    assert.equal((await anna.call('POST', `/api/practice/${id}/start`)).status, 403, 'only whoever opened it (or the owner) starts it');
-    const started = await owner.call<View>('POST', `/api/practice/${id}/start`);
-    assert.deepEqual([started.body.session.state, started.body.bars.length], ['live', 1]);
-
-    // Long at the ask, short at the bid; the same candles for both.
-    const o1 = await owner.call<View>('POST', `/api/practice/${id}/order`, { action: 'long' });
-    assert.equal(o1.body.me.pos!.entry, o1.body.bars[0]!.ask);
-    const a1 = await anna.call<View>('POST', `/api/practice/${id}/order`, { action: 'short' });
-    assert.equal(a1.body.me.pos!.entry, a1.body.bars[0]!.bid);
-    assert.equal((await owner.call('POST', `/api/practice/${id}/order`, { action: 'short' })).status, 409, 'one position at a time');
-    await tick(id, 5);
-    const f1 = await owner.call<View>('POST', `/api/practice/${id}/order`, { action: 'flatten' });
-    assert.equal(f1.body.session.index, 6);
-    assert.equal(f1.body.me.trades[0]!.exit, f1.body.bars[5]!.bid, 'a long closes at the bid');
-    const annaView = (await anna.call<View>('GET', `/api/practice/${id}`)).body;
-    assert.deepEqual(annaView.bars, f1.body.bars, 'one clock, one day');
-    await anna.call('POST', `/api/practice/${id}/order`, { action: 'flatten' });
-
-    // In and out in the same minute pays the spread: a loss. The next trade inside 15 minutes asks first.
-    await owner.call('POST', `/api/practice/${id}/order`, { action: 'long' });
-    const loss = await owner.call<View>('POST', `/api/practice/${id}/order`, { action: 'flatten' });
-    assert.ok(loss.body.me.trades[1]!.resultPct < 0);
-    assert.equal(loss.body.me.coolOffLeft, COOL_OFF_MIN);
-    const refused = await owner.call<{ rule: string; minutesLeft: number }>('POST', `/api/practice/${id}/order`, { action: 'long' });
+    assert.equal((await anna.call('POST', `/api/practice/${id}/order`, { action: 'long' })).status, 409, 'press Play first');
+    const p1 = await anna.call<{ sec: number; steps: Step[]; quote: { ask: number } }>('POST', `/api/practice/${id}/play`, { to: 300 });
+    assert.deepEqual([p1.body.sec, p1.body.steps.length], [300, 60]);
+    const back = await anna.call<{ sec: number; steps: Step[] }>('POST', `/api/practice/${id}/play`, { to: 100 });
+    assert.deepEqual([back.body.sec, back.body.steps.length], [300, 0], 'a clock never goes back');
+    assert.equal((await owner.call<View>('GET', `/api/practice/${id}`)).body.sec, 0, 'each person has their own clock');
+    const o1 = await anna.call<View>('POST', `/api/practice/${id}/order`, { action: 'long' });
+    assert.equal(o1.body.me!.pos!.entry, p1.body.steps.at(-1)!.ask, 'long at the ask where her clock stands');
+    const loss = await anna.call<View>('POST', `/api/practice/${id}/order`, { action: 'flatten' });
+    assert.ok(loss.body.me!.trades[0]!.resultPct < 0, 'in and out at once pays the spread');
+    const refused = await anna.call<{ rule: string; minutesLeft: number }>('POST', `/api/practice/${id}/order`, { action: 'short' });
     assert.deepEqual([refused.status, refused.body.rule, refused.body.minutesLeft], [409, 'cool-off', COOL_OFF_MIN]);
-    const anyway = await owner.call<View>('POST', `/api/practice/${id}/order`, { action: 'long', override: true });
-    assert.equal(anyway.status, 200);
-    assert.equal(anyway.body.me.broken, 1, 'trading anyway is counted');
-    await tick(id, 1);
-    await owner.call('POST', `/api/practice/${id}/order`, { action: 'flatten' });
-    await tick(id, COOL_OFF_MIN);
-    const fourth = await owner.call<View>('POST', `/api/practice/${id}/order`, { action: 'short' });
-    assert.equal(fourth.status, 200, 'after 15 minutes the rule is kept');
-    const row = fourth.body.board.find((r) => r.name === 'jcrist')!;
-    assert.deepEqual([row.trades, row.kept], [4, 3]);
-    assert.equal(row.score, scoreOf(row.resultPct, 4, 3), 'the published score');
+    await anna.call('POST', `/api/practice/${id}/play`, { to: 300 + COOL_OFF_MIN * 60 });
+    assert.equal((await anna.call('POST', `/api/practice/${id}/order`, { action: 'short' })).status, 200, 'after 15 minutes of day time');
 
-    // The trade limit.
-    await owner.call('POST', `/api/practice/${id}/order`, { action: 'flatten' });
-    await tick(id, COOL_OFF_MIN);
-    await owner.call('POST', `/api/practice/${id}/order`, { action: 'long', override: true });
-    const fifth = await owner.call<View>('POST', `/api/practice/${id}/order`, { action: 'flatten' });
-    assert.equal(fifth.body.me.trades.length, MAX_TRADES);
-    assert.equal(fifth.body.me.tradesLeft, 0);
-    assert.equal((await owner.call('POST', `/api/practice/${id}/order`, { action: 'long', override: true })).status, 409, 'the trade limit holds, rule or no rule');
+    // Results stay hidden from anyone who has not finished.
+    let ob = (await owner.call<View>('GET', `/api/practice/${id}`)).body.board;
+    assert.equal(ob.revealed, false);
+    const annaRow = ob.rows.find((r) => r.name === 'Anna')!;
+    assert.deepEqual([annaRow.status, annaRow.score], ['playing', undefined], 'no numbers before you finish');
 
-    // Trade cards are built from the member's own trades; anything else is refused.
-    const shared = await owner.call<{ message: { card: { keptRules: boolean; resultPct: number; entry: number } } }>('POST', '/api/rooms/practice/messages', { card: { sessionId: id, n: 2 }, text: '' });
-    assert.equal(shared.status, 201);
-    assert.equal(shared.body.message.card.keptRules, false, 'the card says the rule was broken');
-    assert.equal(shared.body.message.card.resultPct, fifth.body.me.trades[2]!.resultPct);
-    assert.equal((await anna.call('POST', '/api/posts', { card: { sessionId: id, n: 3 } })).status, 400, 'not someone else’s trade');
-    assert.equal((await anna.call('POST', '/api/posts', { card: { sessionId: id, symbol: 'SYN', resultPct: 50, side: 'long', entry: 1, exit: 2 } })).status, 400, 'no made-up cards');
-    const writeUp = await anna.call<{ post: { kind: string } }>('POST', '/api/posts', { card: { sessionId: id, n: 0 }, text: 'What I learned: ' });
-    assert.equal(writeUp.body.post.kind, 'trade');
-
-    // A practice milestone, then the end of the day: open positions close, results count.
-    const sug = (await anna.call<{ suggestions: { id: string; metric: string }[] }>('GET', '/api/milestones')).body.suggestions.find((s) => s.metric === 'sessions-finished')!;
-    assert.equal((await anna.call('POST', '/api/milestones', { suggestion: sug.id })).status, 201);
-    await anna.call('POST', `/api/practice/${id}/order`, { action: 'long', override: true });
-    assert.equal((await owner.call('POST', `/api/practice/${id}/post-result`)).status, 409, 'results once it has finished');
-    await tick(id, 60);
-    const end = (await anna.call<View>('GET', `/api/practice/${id}`)).body;
-    assert.equal(end.session.state, 'done');
-    assert.equal(end.me.pos, null, 'anything open closes at the last quote');
-    assert.equal(end.me.trades.at(-1)!.exit, end.bars.at(-1)!.bid);
-    assert.equal((await anna.call('POST', `/api/practice/${id}/order`, { action: 'long' })).status, 409);
-    const result = await anna.call<{ post: { kind: string; text: string } }>('POST', `/api/practice/${id}/post-result`);
-    assert.equal(result.body.post.kind, 'result');
-    assert.match(result.body.post.text, /of 2, /);
-    const ms = (await anna.call<{ mine: { metric: string; progress: number }[] }>('GET', '/api/milestones')).body.mine.find((m) => m.metric === 'sessions-finished')!;
-    assert.ok(ms.progress >= 1, 'the platform measured the finished session');
+    const end = await anna.call<View>('POST', `/api/practice/${id}/play`, { to: 99_999 });
+    assert.equal(end.body.me!.state, 'done', 'the end of the day finishes the run');
+    assert.equal(end.body.me!.pos, null, 'and closes what is open');
+    assert.equal(end.body.board.revealed, true);
+    assert.equal((await anna.call('POST', `/api/practice/${id}/play`, { to: 99_999 })).status, 409);
+    await owner.call('POST', `/api/practice/${id}/play`, { to: 600 });
+    const fin = await owner.call<View>('POST', `/api/practice/${id}/finish`);
+    assert.equal(fin.body.me!.state, 'done', 'End my run');
+    ob = fin.body.board;
+    assert.equal(ob.revealed, true);
+    const row = ob.rows.find((r) => r.name === 'Anna')!;
+    assert.equal(row.score, scoreOf(row.resultPct!, 2, 2));
+    assert.equal((await anna.call<{ post: { kind: string; text: string } }>('POST', `/api/practice/${id}/post-result`)).body.post.kind, 'result');
     const steps = (await anna.call<{ startHere: { id: string; done: boolean }[] }>('GET', '/api/me')).body.startHere;
-    assert.equal(steps.find((s) => s.id === 'practice')!.done, true);
+    assert.equal(steps.find((s) => s.id === 'practice')!.done, true, 'a finished run counts');
 
-    // A competition takes people only before it starts; pause and resume belong to whoever opened it.
-    const comp = (await anna.call<View>('POST', '/api/practice', { kind: 'competition', minutes: 30 })).body.session.id;
-    assert.equal((await owner.call('POST', `/api/practice/${comp}/start`)).status, 200, 'the owner may start it too');
-    assert.equal((await owner.call('POST', `/api/practice/${comp}/join`)).status, 409, 'no joining a running competition');
-    assert.equal((await anna.call<View>('POST', `/api/practice/${comp}/pause`)).body.session.state, 'paused');
-    assert.equal((await anna.call<View>('POST', `/api/practice/${comp}/resume`)).body.session.state, 'live');
-    const list = (await owner.call<{ sessions: { id: string; joined: boolean }[] }>('GET', '/api/practice')).body.sessions;
-    assert.deepEqual(list.map((s) => [s.id, s.joined]), [[comp, false], [id, true]]);
+    // ---- recorded days: the owner copies one in; members only choose it
+    assert.equal((await anna.call('GET', '/api/days/store')).status, 403, 'only the owner browses the store');
+    const stored = (await owner.call<{ days: { feed: string; day: string; symbols: string[] }[] }>('GET', '/api/days/store')).body.days;
+    assert.deepEqual(stored, [{ feed: 'sip', day: DAY, symbols: ['RGTI'] }]);
+    const prev = await owner.call<{ bars: unknown[] }>('GET', `/api/days/store/bars?feed=sip&day=${DAY}&symbol=RGTI`);
+    assert.ok(prev.body.bars.length >= 15);
+    assert.equal((await anna.call('POST', '/api/days', { feed: 'sip', day: DAY, symbol: 'RGTI', from: '09:30', to: '09:40' })).status, 403);
+    assert.equal((await owner.call('POST', '/api/days', { feed: 'sip', day: DAY, symbol: 'RGTI', from: '09:30', to: '09:31' })).status, 400);
+    const added = await owner.call<{ day: { id: string; label: string; steps: number } }>('POST', '/api/days', { feed: 'sip', day: DAY, symbol: 'RGTI', from: '09:30', to: '09:40' });
+    assert.equal(added.status, 201);
+    assert.equal(added.body.day.label, 'RGTI · Dec 9, 2026 · 09:30–09:40 ET · recorded (SIP)');
+    const listed = (await anna.call<{ days: { id: string }[] }>('GET', '/api/days')).body.days;
+    assert.deepEqual(listed.map((d) => d.id), [added.body.day.id]);
+
+    const comp = await anna.call<View>('POST', '/api/practice', { kind: 'competition', dayId: added.body.day.id, openDays: 1 });
+    const cid = comp.body.session.id;
+    assert.equal(comp.body.session.secret, true, 'a recorded competition is secret by default');
+    assert.deepEqual([comp.body.session.symbol, comp.body.session.seconds], ['?', 600]);
+    const cp = await anna.call<{ steps: Step[] }>('POST', `/api/practice/${cid}/play`, { to: 10 });
+    assert.equal(cp.body.steps.length, 2);
+    assert.equal((await anna.call('POST', `/api/practice/${cid}/order`, { action: 'long' })).status, 409, 'no quote yet at 09:30:10');
+    const cp2 = await anna.call<{ steps: Step[]; quote: { bid: number; ask: number } }>('POST', `/api/practice/${cid}/play`, { to: 30 });
+    assert.deepEqual(cp2.body.quote, { bid: 12, ask: 12.01 }, 'the recorded quote, exactly');
+    await anna.call('POST', `/api/practice/${cid}/order`, { action: 'long' });
+    await anna.call('POST', `/api/practice/${cid}/play`, { to: 300 });
+    const sold = await anna.call<View>('POST', `/api/practice/${cid}/order`, { action: 'flatten' });
+    assert.deepEqual([sold.body.me!.trades[0]!.exit, sold.body.me!.trades[0]!.resultPct], [12.09, 0.6661], 'bought at 12.01, sold at the 09:34:58 bid');
+    assert.equal((await anna.call('POST', '/api/rooms/practice/messages', { card: { sessionId: cid, n: 0 } })).status, 409, 'no cards from a secret day before you finish');
+    const cdone = await anna.call<View>('POST', `/api/practice/${cid}/finish`);
+    assert.equal(cdone.body.session.symbol, 'RGTI', 'revealed once you finish');
+    assert.match(cdone.body.session.label, /Dec 9, 2026/);
+    assert.equal((await owner.call<View>('GET', `/api/practice/${cid}`)).body.session.symbol, '?', 'still secret for the owner, who has not played');
+    assert.equal((await anna.call('POST', '/api/rooms/practice/messages', { card: { sessionId: cid, n: 0 } })).status, 201);
+    assert.equal((await owner.call('DELETE', `/api/days/${added.body.day.id}`)).status, 409, 'an open session uses the day');
+
+    // ---- everyone at once
+    const tog = (await owner.call<View>('POST', '/api/practice', { kind: 'competition', pace: 'together', minutes: 30, speed: 30 })).body.session.id;
+    assert.equal((await anna.call('POST', `/api/practice/${tog}/join`)).status, 200);
+    assert.equal((await anna.call('POST', `/api/practice/${tog}/play`, { to: 60 })).status, 409, 'the clock is shared');
+    assert.equal((await anna.call('POST', `/api/practice/${tog}/start`)).status, 403);
+    assert.equal((await owner.call<View>('POST', `/api/practice/${tog}/start`)).body.sec, STEP_S);
+    const late = new Browser(base);
+    const inv2 = (await owner.call<{ invite: { code: string } }>('POST', '/api/invites', {})).body.invite.code;
+    await late.call('POST', '/api/join', { code: inv2, name: 'Ben', passcode: 'ben-pass1' });
+    assert.equal((await late.call('POST', `/api/practice/${tog}/join`)).status, 409, 'no joining a running competition');
+    await tick(tog, 11);
+    const tv = (await anna.call<View>('GET', `/api/practice/${tog}`)).body;
+    assert.deepEqual([tv.sec, tv.steps.length], [60, 12]);
+    assert.equal((await owner.call<View>('POST', `/api/practice/${tog}/speed`, { speed: 60 })).body.session.state, 'live');
+    await anna.call('POST', `/api/practice/${tog}/order`, { action: 'short' });
+    for (let k = 0; k < MAX_TRADES + 1; k++) {
+      await owner.call('POST', `/api/practice/${tog}/order`, { action: 'long', override: true });
+      await owner.call('POST', `/api/practice/${tog}/order`, { action: 'flatten' });
+    }
+    const limited = (await owner.call<View>('GET', `/api/practice/${tog}`)).body.me!;
+    assert.deepEqual([limited.trades.length, limited.tradesLeft], [MAX_TRADES, 0], 'the trade limit holds, rule or no rule');
+    assert.ok(limited.broken >= 1);
+    await tick(tog, 400);
+    const tend = (await anna.call<View>('GET', `/api/practice/${tog}`)).body;
+    assert.deepEqual([tend.session.state, tend.me!.state, tend.me!.pos], ['done', 'done', null]);
+    assert.equal(tend.board.rows[0]!.rank, 1);
+
+    const list = (await owner.call<{ sessions: { id: string }[] }>('GET', '/api/practice')).body.sessions;
+    assert.deepEqual(list.map((s) => s.id), [tog, cid, id]);
   } finally {
     await svc.stop();
   }

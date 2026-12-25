@@ -10,7 +10,7 @@ import { replaceFile } from '@tp/instance';
 
 export type Role = 'owner' | 'member';
 
-/** What the coach may read for this member (0.18.2); each one the member can switch off. */
+/** What the coach may read for this member (0.18.3); each one the member can switch off. */
 export interface AiAccess {
   own: boolean;
   community: boolean;
@@ -121,7 +121,7 @@ export interface State {
   reads: Record<string, Record<string, string>>;
   /** A one-time code for the owner's first sign-in, or to reset the owner's passcode (from pnpm community). */
   setup?: { hash: string; expiresAt: string };
-  /** Practice sessions and competitions (0.18.1) and coach conversations (0.18.2) keep their own fields. */
+  /** Practice sessions and competitions (0.18.1) and coach conversations (0.18.3) keep their own fields. */
   [extra: string]: unknown;
 }
 
@@ -139,6 +139,11 @@ export function emptyState(now = new Date().toISOString()): State {
 export class Store {
   state: State;
   private timer: NodeJS.Timeout | undefined;
+
+  /** The folder the state lives in (recorded practice days sit beside it, 0.18.2). */
+  get dir(): string {
+    return dirname(this.file);
+  }
 
   constructor(private readonly file: string) {
     this.state = existsSync(file) ? { ...emptyState(), ...(JSON.parse(readFileSync(file, 'utf8')) as State) } : emptyState();

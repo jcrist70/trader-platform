@@ -37,7 +37,7 @@ await runAsMain({
       },
       (event, fields) => ctx.log(event, fields),
       (l) => {
-        practice = new Practice(l, store!, (event, fields) => ctx.log(event, fields), ctx.mode === 'test' && process.env.TP_PRACTICE_MS !== undefined ? Number(process.env.TP_PRACTICE_MS) : undefined);
+        practice = new Practice(l, store!, (event, fields) => ctx.log(event, fields), ctx.mode === 'test' && process.env.TP_PRACTICE_CLOCK === 'manual');
         practice.resume();
         return practice.routes();
       },

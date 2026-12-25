@@ -34,13 +34,14 @@ ADR-0025 (proposed) puts the community in AWS. The owner's first real test is pr
   - Home always shows one next step and the whole "Start here" path; each menu item says what it is for.
   - The chat's message box stays in view.
   - On a phone the menu becomes a bottom bar.
-- **Practice together (0.18.1)** runs in this service, with no account and no broker:
-  - each session is a day fabricated from a seed the server keeps, labelled synthetic on every screen and never mixed with recorded data;
-  - one clock for everyone: the server reveals one candle at a time (5×, 10× or 30×), so nobody can look ahead; whoever opened a session (or the owner) starts, pauses and resumes it;
-  - Long, Short and Flatten fill 100 shares at the touch of the latest quote; at most 5 trades; after a losing trade the next one waits 15 session minutes, and "trade anyway" is allowed but counted as a broken rule;
-  - the published score is 60% result and 40% share of trades kept within the rules; a competition takes people only before it starts;
-  - trade cards in chat and the feed are built by the server from the member's own trade, never from what a client sends.
-- **The coach (0.18.2)** runs in this service with a provider interface:
+- **Practice (0.18.1; reworked in 0.18.2)** runs in this service, with no account and no broker:
+  - **On your own time** is the default: someone opens a session and each person plays it when they have time, at their own speed (1×, 2×, 5×, 10×, 30×, 60×, pause). Each person's clock is kept by the server and only moves forward, so nobody sees past it or goes back. A session can stay open for 1, 3 or 7 days, or without limit. **Everyone at once** stays as an option: one clock, run by whoever opened the session (or the owner).
+  - **Made-up days** come from a seed the server keeps, labelled made-up on every screen and never mixed with recorded data.
+  - **Recorded days** (for example 09:30–10:30 ET on Dec 9, 2026): the owner picks a stored day, symbol and window in the app, and the service copies that window once into 5-second steps beside its state. Prices are exactly as recorded: a step with no trade has no price, and before the first quote there is nothing to trade at. For this the service **reads the store folder, read-only** (owner's choice, 0.18.2): only the owner can browse it, it needs no keys and no network, and it still never calls the master. Members get only the copied window. In the family one copy is shared; when hosted (ADR-0025), each person's own store fetches the window and the copies are checked to match before scoring.
+  - Results show to each person once they have finished (or the session has ended); until then the board shows who has started and finished. A competition on a recorded day keeps the day secret until each person finishes (on by default).
+  - Long, Short and Flatten fill 100 shares at the touch of the latest quote; at most 5 trades; after a losing trade the next one waits 15 minutes of day time, and "trade anyway" is allowed but counted as a broken rule. Published score: 60% result, 40% share of trades kept within the rules.
+  - Trade cards in chat and the feed are built by the server from the member's own trade, never from what a client sends.
+- **The coach (0.18.3)** runs in this service with a provider interface:
   - providers are Claude via the owner's Anthropic key first (`ai.anthropic` in the credential store), then OpenAI or a local Ollama;
   - it reads only what each member allows (their own record, the community, trendstat's findings, news once a source is connected);
   - it gives no buy or sell calls and no predictions.

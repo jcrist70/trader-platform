@@ -1,38 +1,48 @@
 /**
- * Practice together (0.18.1): a list of sessions with one clear "Start a session" button, and a session screen
- * with the candles everyone sees on one clock, three big buttons (Long, Short, Flatten), the rules in plain
- * words, a live leaderboard and your own trades, each with a button to share it. Every day here is fabricated.
+ * Practice (0.18.1, reworked in 0.18.2): a list of sessions with one clear "Start a session" card, and a session
+ * screen with the candles, three big buttons (Long, Short, Flatten), the rules in plain words, the board and
+ * your own trades, each with a button to share it.
+ *
+ * - On your own time: Play, Pause and a speed (1× to 60×) of your own; your clock only moves forward.
+ * - Everyone at once: one clock, run by whoever opened the session.
+ * - Made-up days are labelled so; recorded days are copied by the owner from the store (Add a recorded day).
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { CandlestickSeries, ColorType, createChart, type IChartApi, type ISeriesApi, type UTCTimestamp } from 'lightweight-charts';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CandlestickSeries, ColorType, createChart, type CandlestickData, type IChartApi, type ISeriesApi, type UTCTimestamp } from 'lightweight-charts';
 import { ApiError, get, pct, post, type TradeCard } from './api';
 import type { Ctx } from './App';
 import { Avatar, Card } from './bits';
 
-interface Bar {
-  t: number;
-  o: number;
-  h: number;
-  l: number;
-  c: number;
+interface Step {
+  s: number;
+  p: number | null;
   v: number;
-  bid: number;
-  ask: number;
+  bid: number | null;
+  ask: number | null;
 }
-interface SessionSummary {
+interface Summary {
   id: string;
   name: string;
-  symbol: string;
   kind: 'practice' | 'competition';
+  pace: 'own' | 'together';
+  dayKind: 'made-up' | 'recorded';
+  label: string;
+  symbol: string;
+  startClock: string;
   createdBy: string;
   creator: string;
   createdAt: string;
   minutes: number;
+  seconds: number;
+  closesAt?: string;
+  secret: boolean;
   speed: number;
-  state: 'lobby' | 'live' | 'paused' | 'done';
-  index: number;
+  state: 'open' | 'closed' | 'lobby' | 'live' | 'paused' | 'done';
+  sec?: number;
   seats: number;
-  joined?: boolean;
+  finished: number;
+  joined: boolean;
+  myState: 'ready' | 'playing' | 'done' | null;
 }
 interface Trade {
   side: 'long' | 'short';
@@ -46,48 +56,130 @@ interface Trade {
 interface Row {
   memberId: string;
   name: string;
-  resultPct: number;
-  trades: number;
-  kept: number;
-  score: number;
-  rank: number;
-  inPosition: 'long' | 'short' | null;
+  status: 'finished' | 'playing' | 'not started' | 'waiting';
+  progress: number;
+  rank: number | null;
+  resultPct?: number;
+  trades?: number;
+  kept?: number;
+  score?: number;
+  inPosition?: 'long' | 'short' | null;
 }
+interface Mine {
+  state: 'ready' | 'playing' | 'done';
+  pos: { side: 'long' | 'short'; entry: number; openedSec: number; brokeRule: boolean } | null;
+  trades: Trade[];
+  broken: number;
+  coolOffLeft: number;
+  tradesLeft: number;
+}
+type Quote = { bid: number | null; ask: number | null } | null;
 interface View {
-  session: SessionSummary;
-  bars: Bar[];
-  quote: { bid: number; ask: number } | null;
-  board: Row[];
-  me: { pos: { side: 'long' | 'short'; entry: number; openedMin: number; brokeRule: boolean } | null; trades: Trade[]; broken: number; coolOffLeft: number; tradesLeft: number } | null;
-  rules: { maxTrades: number; coolOffMin: number; shares: number; score: string };
+  session: Summary;
+  sec: number;
+  steps: Step[];
+  quote: Quote;
+  board: { revealed: boolean; rows: Row[] };
+  me: Mine | null;
+  rules: { maxTrades: number; coolOffMin: number; shares: number; speeds: number[]; score: string };
+}
+interface DayMeta {
+  id: string;
+  symbol: string;
+  feed: string;
+  day: string;
+  from: string;
+  to: string;
+  label: string;
+  trades: number;
 }
 
-const STATE: Record<SessionSummary['state'], string> = { lobby: 'Waiting to start', live: 'Live', paused: 'Paused', done: 'Finished' };
-/** Session minute → a timestamp the chart can show as a time of day from 9:30. */
-const ts = (t: number) => (Date.UTC(2000, 0, 3, 9, 30) / 1000 + t * 60) as UTCTimestamp;
-const clock = (t: number) => {
-  const m = 9 * 60 + 30 + t;
-  return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
+const SPEEDS = [1, 2, 5, 10, 30, 60];
+const STATE: Record<Summary['state'], string> = { open: 'Open', closed: 'Closed', lobby: 'Waiting to start', live: 'Live', paused: 'Paused', done: 'Finished' };
+const MY: Record<string, string> = { ready: 'Not started', playing: 'In progress', done: 'You finished' };
+const baseOf = (clock: string) => {
+  const [h, m] = clock.split(':').map(Number);
+  return Date.UTC(2000, 0, 3, h!, m!) / 1000;
 };
+const clockAt = (startClock: string, sec: number) => {
+  const [h, m] = startClock.split(':').map(Number);
+  const t = h! * 60 + m! + Math.floor(sec / 60);
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+};
+const shortDate = (iso: string) => new Date(iso).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+const loadSpeed = () => {
+  try {
+    const v = Number(localStorage.getItem('tpc.speed'));
+    return SPEEDS.includes(v) ? v : 5;
+  } catch {
+    return 5;
+  }
+};
+const saveSpeed = (v: number) => {
+  try {
+    localStorage.setItem('tpc.speed', String(v));
+  } catch {
+    /* fine */
+  }
+};
+
+/** One-minute candles from the steps revealed so far; the last one may still be forming. */
+function toCandles(steps: Step[], base: number): CandlestickData<UTCTimestamp>[] {
+  const out: CandlestickData<UTCTimestamp>[] = [];
+  for (const st of steps) {
+    if (st.p === null) continue;
+    const time = (base + Math.floor((st.s - 1) / 60) * 60) as UTCTimestamp;
+    const b = out.at(-1);
+    if (b && b.time === time) Object.assign(b, { high: Math.max(b.high, st.p), low: Math.min(b.low, st.p), close: st.p });
+    else out.push({ time, open: st.p, high: st.p, low: st.p, close: st.p });
+  }
+  return out;
+}
+
+function Chips<T extends string | number>({ value, options, onPick, label }: { value: T; options: { v: T; label: string }[]; onPick: (v: T) => void; label?: string }) {
+  return (
+    <div className="row wrap chips" role="group" aria-label={label}>
+      {options.map((o) => (
+        <button key={String(o.v)} className={`chip ${value === o.v ? 'on' : ''}`} aria-pressed={value === o.v} onClick={() => onPick(o.v)}>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export function Practice({ ctx }: { ctx: Ctx }) {
   return ctx.arg ? <SessionScreen ctx={ctx} id={ctx.arg} /> : <SessionList ctx={ctx} />;
 }
 
+// ---------------------------------------------------------------- the list and the form
+
 function SessionList({ ctx }: { ctx: Ctx }) {
-  const [list, setList] = useState<SessionSummary[] | null>(null);
+  const [list, setList] = useState<Summary[] | null>(null);
+  const [days, setDays] = useState<DayMeta[]>([]);
   const [kind, setKind] = useState<'practice' | 'competition'>('practice');
+  const [pace, setPace] = useState<'own' | 'together'>('own');
+  const [dayId, setDayId] = useState('');
   const [minutes, setMinutes] = useState(60);
   const [speed, setSpeed] = useState(10);
+  const [openDays, setOpenDays] = useState(0);
+  const [secret, setSecret] = useState(true);
+  const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
-  const load = useCallback(() => void get<{ sessions: SessionSummary[] }>('/api/practice').then((r) => setList(r.sessions)), []);
+  const owner = ctx.me.role === 'owner';
+  const load = useCallback(() => {
+    void get<{ sessions: Summary[] }>('/api/practice').then((r) => setList(r.sessions));
+    void get<{ days: DayMeta[] }>('/api/days').then((r) => setDays(r.days));
+  }, []);
   useEffect(load, [load]);
   useEffect(() => ctx.on((e) => (e.type === 'practice' ? load() : undefined)), [ctx, load]);
+  useEffect(() => setOpenDays(kind === 'competition' && pace === 'own' ? 3 : 0), [kind, pace]);
 
+  const day = days.find((d) => d.id === dayId);
   const start = async () => {
     setBusy(true);
     try {
-      const v = await post<View>('/api/practice', { kind, minutes, speed });
+      const v = await post<View>('/api/practice', { kind, pace, minutes, speed, openDays, ...(day ? { dayId: day.id, secret: kind === 'competition' && secret } : {}) });
       ctx.go('practice', v.session.id);
     } catch (e) {
       ctx.say((e as Error).message);
@@ -95,53 +187,85 @@ function SessionList({ ctx }: { ctx: Ctx }) {
       setBusy(false);
     }
   };
-  const open = list?.filter((s) => s.state !== 'done') ?? [];
-  const done = list?.filter((s) => s.state === 'done') ?? [];
+  const open = list?.filter((s) => s.state !== 'done' && s.state !== 'closed') ?? [];
+  const done = list?.filter((s) => s.state === 'done' || s.state === 'closed') ?? [];
+  const length = day ? (Date.parse(`2000-01-01T${day.to}:00Z`) - Date.parse(`2000-01-01T${day.from}:00Z`)) / 60_000 : minutes;
 
   return (
     <div className="page narrow">
       <h1>Practice</h1>
-      <p className="muted">Trade a made-up day together. Everyone sees the same candles on the same clock; nothing is at stake. Each day is fabricated by the platform and labelled so.</p>
+      <p className="muted">Trade a day together, nothing at stake. Start one here; everyone plays it when they have time, at their own speed, or all at once.</p>
 
       <section className="card next">
         <div className="eyebrow">Start a session</div>
-        <h2>Open a made-up day for everyone</h2>
-        <div className="row wrap mt">
+        <h2>Pick a day and how to play it</h2>
+        <div className="form-grid mt">
           <div className="field">
             Kind
-            <div className="row">
-              <button className={`chip ${kind === 'practice' ? 'on' : ''}`} onClick={() => setKind('practice')}>
-                Practice
-              </button>
-              <button className={`chip ${kind === 'competition' ? 'on' : ''}`} onClick={() => setKind('competition')}>
-                Competition
-              </button>
-            </div>
+            <Chips value={kind} onPick={setKind} label="Kind" options={[{ v: 'practice', label: 'Practice' }, { v: 'competition', label: 'Competition' }]} />
           </div>
           <div className="field">
-            Length
-            <div className="row">
-              {[30, 60, 120].map((m) => (
-                <button key={m} className={`chip ${minutes === m ? 'on' : ''}`} onClick={() => setMinutes(m)}>
-                  {m} min
-                </button>
-              ))}
-            </div>
+            How
+            <Chips value={pace} onPick={setPace} label="How" options={[{ v: 'own', label: 'On your own time' }, { v: 'together', label: 'Everyone at once' }]} />
           </div>
-          <div className="field">
-            Speed
-            <div className="row">
-              {[5, 10, 30].map((x) => (
-                <button key={x} className={`chip ${speed === x ? 'on' : ''}`} onClick={() => setSpeed(x)}>
-                  {x}×
+          <div className="field span">
+            Day
+            <div className="row wrap">
+              <select value={dayId} onChange={(e) => setDayId(e.target.value)} aria-label="Day">
+                <option value="">A made-up day</option>
+                {days.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.label}
+                  </option>
+                ))}
+              </select>
+              {owner && (
+                <button className="btn ghost" onClick={() => setAdding((a) => !a)}>
+                  {adding ? 'Close' : '+ Add a recorded day'}
                 </button>
-              ))}
+              )}
             </div>
+            {!owner && days.length === 0 && <span className="muted small">Recorded days appear here once the owner adds them.</span>}
           </div>
+          {adding && owner && (
+            <div className="span">
+              <AddDay
+                ctx={ctx}
+                onAdded={(d) => {
+                  setDays((x) => [d, ...x]);
+                  setDayId(d.id);
+                  setAdding(false);
+                }}
+              />
+            </div>
+          )}
+          {!day && (
+            <div className="field">
+              Length
+              <Chips value={minutes} onPick={setMinutes} label="Length" options={[30, 60, 120].map((m) => ({ v: m, label: `${m} min` }))} />
+            </div>
+          )}
+          {pace === 'together' && (
+            <div className="field">
+              Speed
+              <Chips value={speed} onPick={setSpeed} label="Speed" options={SPEEDS.map((x) => ({ v: x, label: `${x}×` }))} />
+            </div>
+          )}
+          {pace === 'own' && (
+            <div className="field">
+              Open for
+              <Chips value={openDays} onPick={setOpenDays} label="Open for" options={[{ v: 0, label: 'No limit' }, { v: 1, label: '1 day' }, { v: 3, label: '3 days' }, { v: 7, label: '7 days' }]} />
+            </div>
+          )}
+          {day && kind === 'competition' && (
+            <label className="check span">
+              <input type="checkbox" checked={secret} onChange={(e) => setSecret(e.target.checked)} /> Keep the day secret until each person finishes
+            </label>
+          )}
         </div>
         <p className="muted small">
-          {kind === 'competition' ? 'A competition takes people only before it starts, and its results count toward competition milestones. ' : 'People can join a practice session while it runs. '}
-          {minutes} minutes at {speed}× takes about {Math.round((minutes * 60) / speed / 60)} real minutes.
+          {pace === 'own' ? `Each person plays it when they like, at any speed from 1× (real time) to 60×, and can pause. ${length} minutes at 1× takes ${length} minutes; at 10×, about ${Math.max(1, Math.round(length / 10))}.` : `Everyone plays at the same moment. ${length} minutes at ${speed}× takes about ${Math.max(1, Math.round(length / speed))} real minutes; you can change the speed while it runs.`}{' '}
+          Results show to each person once they have finished.
         </p>
         <button className="btn gold big" disabled={busy} onClick={start}>
           Start and invite everyone
@@ -157,14 +281,17 @@ function SessionList({ ctx }: { ctx: Ctx }) {
         <div className="now-list">
           {open.map((s) => (
             <button key={s.id} className="now-item" onClick={() => ctx.go('practice', s.id)}>
-              <span className={`pill ${s.state}`}>{STATE[s.state]}</span>
+              <span className={`pill ${s.state}`}>{s.pace === 'own' ? (s.myState ? MY[s.myState] : 'Open') : STATE[s.state]}</span>
               <span className="grow">
-                <b>{s.name}</b> <span className="muted small">· {s.kind === 'competition' ? 'competition' : 'practice'} · {s.minutes} min · {s.speed}× · started by {s.creator}</span>
+                <b>{s.name}</b>{' '}
+                <span className="muted small">
+                  · {s.kind} · {s.pace === 'own' ? 'own time' : 'all at once'} · {s.minutes} min · by {s.creator}
+                </span>
                 <span className="muted small clip">
-                  {s.seats} taking part{s.joined ? ', you included' : ''}
+                  {s.label} · {s.finished} of {s.seats} finished{s.closesAt ? ` · open until ${shortDate(s.closesAt)}` : ''}
                 </span>
               </span>
-              <span className="btn primary">{s.joined ? 'Open' : 'Join'}</span>
+              <span className="btn primary">{s.myState === 'playing' ? 'Continue' : s.joined && s.myState !== 'done' ? 'Play' : s.myState === 'done' ? 'Results' : 'Open'}</span>
             </button>
           ))}
         </div>
@@ -176,9 +303,9 @@ function SessionList({ ctx }: { ctx: Ctx }) {
           <div className="now-list">
             {done.slice(0, 10).map((s) => (
               <button key={s.id} className="now-item" onClick={() => ctx.go('practice', s.id)}>
-                <span className="pill done">Finished</span>
+                <span className="pill done">{STATE[s.state]}</span>
                 <span className="grow">
-                  <b>{s.name}</b> <span className="muted small">· {s.seats} took part{s.joined ? ', you included' : ''}</span>
+                  <b>{s.name}</b> <span className="muted small">· {s.finished} of {s.seats} finished</span>
                 </span>
                 <span className="muted small">Results →</span>
               </button>
@@ -190,30 +317,142 @@ function SessionList({ ctx }: { ctx: Ctx }) {
   );
 }
 
+// ---------------------------------------------------------------- owner: copy a window of a stored day
+
+function AddDay({ ctx, onAdded }: { ctx: Ctx; onAdded: (d: DayMeta) => void }) {
+  const [stored, setStored] = useState<{ feed: string; day: string; symbols: string[] }[] | null>(null);
+  const [pick, setPick] = useState(0);
+  const [symbol, setSymbol] = useState('');
+  const [from, setFrom] = useState('09:30');
+  const [to, setTo] = useState('10:30');
+  const [bars, setBars] = useState<{ t: string; o: number; h: number; l: number; c: number }[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const el = useRef<HTMLDivElement>(null);
+  useEffect(() => void get<{ days: { feed: string; day: string; symbols: string[] }[] }>('/api/days/store').then((r) => setStored(r.days), (e: Error) => ctx.say(e.message)), [ctx]);
+  const d = stored?.[pick];
+  useEffect(() => {
+    if (d && !d.symbols.includes(symbol)) setSymbol(d.symbols[0] ?? '');
+  }, [d, symbol]);
+  useEffect(() => {
+    setBars(null);
+    if (!d || !symbol) return;
+    void get<{ bars: { t: string; o: number; h: number; l: number; c: number }[] }>(`/api/days/store/bars?feed=${d.feed}&day=${d.day}&symbol=${encodeURIComponent(symbol)}`).then((r) => setBars(r.bars), () => setBars([]));
+  }, [d, symbol]);
+  // The day's candles in New York time, the chosen window in colour and the rest grey.
+  useEffect(() => {
+    if (!el.current || !bars?.length || !d) return;
+    const c = createChart(el.current, { autoSize: true, layout: { background: { type: ColorType.Solid, color: '#0b0f14' }, textColor: '#9fb0c2', attributionLogo: false }, grid: { vertLines: { visible: false }, horzLines: { color: '#141b24' } }, timeScale: { timeVisible: true, borderColor: '#1c2530' }, rightPriceScale: { borderColor: '#1c2530' } });
+    const s = c.addSeries(CandlestickSeries, { upColor: '#3dd68c', downColor: '#f07178', borderVisible: false, wickUpColor: '#3dd68c', wickDownColor: '#f07178' });
+    const et = (iso: string) => {
+      const p = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
+      return p;
+    };
+    s.setData(
+      bars.map((b) => {
+        const hm = et(b.t);
+        const inside = hm >= from && hm < to;
+        return { time: (baseOf(hm)) as UTCTimestamp, open: b.o, high: b.h, low: b.l, close: b.c, ...(inside ? {} : { color: '#3a4655', wickColor: '#3a4655' }) };
+      }).sort((a, b) => a.time - b.time).filter((b, i, a) => i === 0 || b.time !== a[i - 1]!.time),
+    );
+    c.timeScale().fitContent();
+    return () => c.remove();
+  }, [bars, from, to, d]);
+
+  const add = async () => {
+    if (!d) return;
+    setBusy(true);
+    try {
+      const r = await post<{ day: DayMeta }>('/api/days', { feed: d.feed, day: d.day, symbol, from, to });
+      ctx.say(`Added: ${r.day.label}`);
+      onAdded(r.day);
+    } catch (e) {
+      ctx.say((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (stored === null) return <div className="card add-day muted">Reading your stored days…</div>;
+  if (!stored.length) return <div className="card add-day muted">No stored days yet. Days the platform records (or fills from history) show up here.</div>;
+  return (
+    <div className="card add-day">
+      <h3>Add a recorded day</h3>
+      <p className="muted small">Copies one window of a day from your platform's data, once, for the family to play. Prices are exactly as recorded; nothing is filled in.</p>
+      <div className="row wrap">
+        <label className="field">
+          Date
+          <select value={pick} onChange={(e) => setPick(Number(e.target.value))}>
+            {stored.map((x, i) => (
+              <option key={`${x.feed}${x.day}`} value={i}>
+                {x.day} ({x.feed.toUpperCase()}, {x.symbols.length} symbol{x.symbols.length === 1 ? '' : 's'})
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          Symbol
+          <select value={symbol} onChange={(e) => setSymbol(e.target.value)}>
+            {d?.symbols.map((x) => (
+              <option key={x}>{x}</option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          From (ET)
+          <input type="time" value={from} onChange={(e) => setFrom(e.target.value)} step={60} />
+        </label>
+        <label className="field">
+          To (ET)
+          <input type="time" value={to} onChange={(e) => setTo(e.target.value)} step={60} />
+        </label>
+      </div>
+      <div className="preview" ref={el}>
+        {bars === null && <div className="chart-empty muted">Loading the day…</div>}
+        {bars?.length === 0 && <div className="chart-empty muted">No candles stored for this symbol on this day.</div>}
+      </div>
+      <button className="btn primary" disabled={busy || !symbol} onClick={add}>
+        {busy ? 'Copying…' : `Add ${symbol} ${from}–${to}`}
+      </button>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- a session
+
 function SessionScreen({ ctx, id }: { ctx: Ctx; id: string }) {
   const [v, setV] = useState<View | null>(null);
+  const [steps, setSteps] = useState<Step[]>([]);
+  const [sec, setSec] = useState(0);
+  const [quote, setQuote] = useState<Quote>(null);
+  const [me, setMe] = useState<Mine | null>(null);
   const [err, setErr] = useState('');
   const [ask, setAsk] = useState<{ action: 'long' | 'short'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const [speed, setSpeedState] = useState(loadSpeed);
+  const speedRef = useRef(speed);
+  const secRef = useRef(0);
   const chartEl = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
   const series = useRef<ISeriesApi<'Candlestick'> | null>(null);
-  const shown = useRef(0);
 
-  const load = useCallback(
-    () =>
-      void get<View>(`/api/practice/${id}`).then(
-        (r) => {
-          setV(r);
-          setErr('');
-        },
-        (e: Error) => setErr(e.message),
-      ),
-    [id],
-  );
+  const apply = useCallback((r: View) => {
+    setV(r);
+    setSteps(r.steps);
+    setSec(r.sec);
+    secRef.current = r.sec;
+    setQuote(r.quote);
+    setMe(r.me);
+    setErr('');
+  }, []);
+  const load = useCallback(() => void get<View>(`/api/practice/${id}`).then(apply, (e: Error) => setErr(e.message)), [id, apply]);
   useEffect(load, [load]);
 
-  // One chart for the screen; candles are appended as the clock moves.
+  const s = v?.session;
+  const base = useMemo(() => baseOf(s?.startClock ?? '09:30'), [s?.startClock]);
+  const data = useMemo(() => toCandles(steps, base), [steps, base]);
+
+  // One chart for the screen; the whole session's width from the start, so the day fills in from the left.
   useEffect(() => {
     if (!chartEl.current) return;
     const c = createChart(chartEl.current, {
@@ -223,47 +462,96 @@ function SessionScreen({ ctx, id }: { ctx: Ctx; id: string }) {
       rightPriceScale: { borderColor: '#1c2530' },
       timeScale: { borderColor: '#1c2530', timeVisible: true, secondsVisible: false, rightOffset: 4 },
       crosshair: { mode: 0 },
-      localization: { timeFormatter: (t: number) => clock(Math.round((t - ts(0)) / 60)) },
+      localization: { timeFormatter: (t: number) => new Date(t * 1000).toISOString().slice(11, 16) },
     });
     series.current = c.addSeries(CandlestickSeries, { upColor: '#3dd68c', downColor: '#f07178', borderVisible: false, wickUpColor: '#3dd68c', wickDownColor: '#f07178' });
     chart.current = c;
-    shown.current = 0;
     return () => {
       c.remove();
       chart.current = null;
       series.current = null;
     };
   }, [v === null]);
-
+  const shown = useRef(0);
   useEffect(() => {
-    if (!v || !series.current) return;
-    if (v.bars.length < shown.current || shown.current === 0) series.current.setData(v.bars.map((b) => ({ time: ts(b.t), open: b.o, high: b.h, low: b.l, close: b.c })));
-    else for (const b of v.bars.slice(shown.current)) series.current.update({ time: ts(b.t), open: b.o, high: b.h, low: b.l, close: b.c });
-    // The whole session's width from the start, so the day fills in from left to right.
-    if (v.bars.length && shown.current !== v.bars.length) chart.current?.timeScale().setVisibleLogicalRange({ from: -1, to: v.session.minutes + 1 });
-    shown.current = v.bars.length;
-  }, [v]);
+    if (!series.current || !s) return;
+    if (data.length < shown.current || shown.current === 0) series.current.setData(data);
+    else for (const b of data.slice(Math.max(0, shown.current - 1))) series.current.update(b);
+    if (data.length && data.length !== shown.current) chart.current?.timeScale().setVisibleLogicalRange({ from: -1, to: s.minutes + 1 });
+    shown.current = data.length;
+  }, [data, s]);
 
-  // Live: a tick adds a candle here and asks for the board; anything else about this session reloads.
+  // Everyone at once: the shared clock's steps arrive live; anything else about this session reloads.
   useEffect(
     () =>
       ctx.on((e) => {
         if (e.id !== id) return;
-        if (e.type === 'practice-tick') load();
+        if (e.type === 'practice-tick' && Array.isArray(e.steps)) {
+          const add = e.steps as Step[];
+          setSteps((x) => (x.length && add.length && add[0]!.s <= x.at(-1)!.s ? x : [...x, ...add]));
+          setSec(Number(e.sec));
+          const last = [...add].reverse().find((st) => st.bid !== null);
+          if (last) setQuote({ bid: last.bid, ask: last.ask });
+        }
         if (e.type === 'practice') load();
       }),
     [ctx, id, load],
   );
 
+  // On your own time: my clock, at my speed. It asks the server for the steps up to where it stands.
+  useEffect(() => {
+    if (!playing || !v || v.session.pace !== 'own') return;
+    let last = performance.now();
+    let target = secRef.current;
+    let inflight = false;
+    const t = setInterval(() => {
+      const now = performance.now();
+      target += ((now - last) / 1000) * speedRef.current;
+      last = now;
+      const to = Math.floor(target / 5) * 5;
+      if (inflight || to <= secRef.current) return;
+      inflight = true;
+      post<View & { sec: number; steps: Step[]; quote: Quote; me: Mine }>(`/api/practice/${id}/play`, { to })
+        .then((r) => {
+          if (r.session) {
+            apply(r);
+            setPlaying(false);
+            ctx.say('That is the end of the day: your run is finished');
+            return;
+          }
+          setSteps((x) => [...x, ...r.steps]);
+          setSec(r.sec);
+          secRef.current = r.sec;
+          if (r.quote) setQuote(r.quote);
+          setMe(r.me);
+        })
+        .catch((e: Error) => {
+          setPlaying(false);
+          ctx.say(e.message);
+        })
+        .finally(() => {
+          inflight = false;
+        });
+    }, 200);
+    return () => clearInterval(t);
+  }, [playing, v === null, v?.session.pace, id, apply, ctx]);
+
+  const setSpeed = (x: number) => {
+    setSpeedState(x);
+    speedRef.current = x;
+    saveSpeed(x);
+  };
+
   const act = async (path: string, body: unknown = {}) => {
     setBusy(true);
     try {
       const r = await post<View & { filled?: { side: string; price: number } }>(`/api/practice/${id}/${path}`, body);
-      setV(r);
+      apply(r);
       if (r.filled) ctx.say(`${r.filled.side === 'buy' ? 'Bought' : 'Sold'} ${r.rules.shares} at ${r.filled.price.toFixed(2)}`);
+      if (path === 'finish') setPlaying(false);
     } catch (e) {
       const a = e as ApiError;
-      if (a.status === 409 && a.data?.rule === 'cool-off' && (path === 'order') && typeof body === 'object') setAsk({ action: (body as { action: 'long' | 'short' }).action, text: a.message });
+      if (a.status === 409 && a.data?.rule === 'cool-off' && path === 'order' && typeof body === 'object') setAsk({ action: (body as { action: 'long' | 'short' }).action, text: a.message });
       else ctx.say(a.message);
     } finally {
       setBusy(false);
@@ -281,56 +569,96 @@ function SessionScreen({ ctx, id }: { ctx: Ctx; id: string }) {
     }
   };
 
-  if (err) return <div className="page narrow"><div className="error">{err}</div><button className="btn" onClick={() => ctx.go('practice')}>← All sessions</button></div>;
-  if (!v) return <div className="center muted">Loading…</div>;
-  const s = v.session;
-  const me = v.me;
-  const mine = s.createdBy === ctx.me.id || ctx.me.role === 'owner';
-  const last = v.bars.at(-1);
-  const openPct = me?.pos && v.quote ? (((me.pos.side === 'long' ? v.quote.bid : v.quote.ask) - me.pos.entry) / me.pos.entry) * 100 * (me.pos.side === 'long' ? 1 : -1) : 0;
-  const tradable = !!me && (s.state === 'live' || s.state === 'paused');
-  const cards: TradeCard[] = (me?.trades ?? []).map((t) => ({ sessionId: s.id, sessionName: s.name, symbol: s.symbol, side: t.side, entry: t.entry, exit: t.exit, resultPct: t.resultPct, heldMin: t.closedMin - t.openedMin, keptRules: !t.brokeRule }));
-
-  return (
-    <div className="page practice">
-      <div className="row wrap">
-        <button className="link" onClick={() => ctx.go('practice')}>
+  if (err)
+    return (
+      <div className="page narrow">
+        <div className="error">{err}</div>
+        <button className="btn" onClick={() => ctx.go('practice')}>
           ← All sessions
         </button>
       </div>
+    );
+  if (!v || !s) return <div className="center muted">Loading…</div>;
+  const own = s.pace === 'own';
+  const mine = s.createdBy === ctx.me.id || ctx.me.role === 'owner';
+  const lastPrice = [...steps].reverse().find((st) => st.p !== null)?.p;
+  const openPct = me?.pos && quote?.bid != null && quote.ask != null ? (((me.pos.side === 'long' ? quote.bid : quote.ask) - me.pos.entry) / me.pos.entry) * 100 * (me.pos.side === 'long' ? 1 : -1) : 0;
+  const closed = s.state === 'closed' || s.state === 'done';
+  const tradable = !!me && me.state === 'playing' && !closed && (own || s.state === 'live' || s.state === 'paused') && !!quote;
+  const cards: TradeCard[] = (me?.trades ?? []).map((t) => ({ sessionId: s.id, sessionName: s.name, symbol: s.symbol, side: t.side, entry: t.entry, exit: t.exit, resultPct: t.resultPct, heldMin: Math.round(t.closedMin - t.openedMin), keptRules: !t.brokeRule }));
+  const done = me?.state === 'done';
+  const progress = Math.round((sec / s.seconds) * 100);
+
+  return (
+    <div className="page practice">
+      <button className="link" onClick={() => ctx.go('practice')}>
+        ← All sessions
+      </button>
       <div className="row wrap session-head">
         <div className="grow">
-          <div className="eyebrow">{s.kind === 'competition' ? 'Competition' : 'Practice'} · fabricated day</div>
+          <div className="eyebrow">
+            {s.kind === 'competition' ? 'Competition' : 'Practice'} · {own ? 'on your own time' : 'everyone at once'}
+          </div>
           <h1>
-            {s.name} <span className="muted small">{s.symbol}</span>
+            {s.name} {s.symbol !== '?' && <span className="muted small">{s.symbol}</span>}
           </h1>
           <div className="muted small">
-            <span className={`pill ${s.state}`}>{STATE[s.state]}</span> {s.index > 0 ? `${clock(s.index)} · minute ${s.index} of ${s.minutes}` : `${s.minutes} minutes at ${s.speed}×`} · started by {s.creator}
+            <span className={`pill ${s.dayKind}`}>{s.dayKind === 'recorded' ? 'Recorded' : 'Made-up'}</span> {s.label}
+          </div>
+          <div className="muted small mt-xs">
+            {sec > 0 ? `${clockAt(s.startClock, sec)} · minute ${Math.ceil(sec / 60)} of ${s.minutes}` : `${s.minutes} minutes`} · by {s.creator}
+            {s.closesAt ? ` · open until ${shortDate(s.closesAt)}` : ''}
           </div>
         </div>
-        {mine && s.state === 'lobby' && (
+        {!own && mine && s.state === 'lobby' && (
           <button className="btn gold big" disabled={busy} onClick={() => act('start')}>
             Start the clock
           </button>
         )}
-        {mine && s.state === 'live' && (
-          <button className="btn" disabled={busy} onClick={() => act('pause')}>
-            Pause for everyone
-          </button>
-        )}
-        {mine && s.state === 'paused' && (
-          <button className="btn primary" disabled={busy} onClick={() => act('resume')}>
-            Resume
-          </button>
-        )}
-        {!me && s.state !== 'done' && (
+        {!me && !closed && (
           <button className="btn gold big" disabled={busy} onClick={() => act('join')}>
             Join this session
           </button>
         )}
       </div>
 
-      {s.state === 'lobby' && (
+      {own && me && me.state !== 'done' && !closed && (
+        <div className="player card">
+          <button
+            className={`btn big ${playing ? '' : 'gold'}`}
+            onClick={() => setPlaying((p) => !p)}
+            aria-label={playing ? 'Pause' : 'Play'}
+          >
+            {playing ? 'Pause' : me.state === 'ready' ? 'Play' : 'Continue'}
+          </button>
+          <div className="grow">
+            <div className="row wrap">
+              <span className="muted small">Speed</span>
+              <Chips value={speed} onPick={setSpeed} label="Speed" options={SPEEDS.map((x) => ({ v: x, label: `${x}×` }))} />
+            </div>
+            <div className="progress" aria-label={`${progress}% of the day`}>
+              <span style={{ width: `${progress}%` }} />
+            </div>
+          </div>
+          {me.state === 'playing' && (
+            <button className="btn ghost" disabled={busy} onClick={() => confirm('End your run here? Anything open closes at the current quote, and you cannot come back to it.') && act('finish')}>
+              End my run
+            </button>
+          )}
+        </div>
+      )}
+      {!own && mine && (s.state === 'live' || s.state === 'paused') && (
+        <div className="player card">
+          <button className="btn big" disabled={busy} onClick={() => act(s.state === 'live' ? 'pause' : 'resume')}>
+            {s.state === 'live' ? 'Pause for everyone' : 'Resume'}
+          </button>
+          <div className="row wrap grow">
+            <span className="muted small">Speed for everyone</span>
+            <Chips value={s.speed} onPick={(x) => act('speed', { speed: x })} label="Speed" options={SPEEDS.map((x) => ({ v: x, label: `${x}×` }))} />
+          </div>
+        </div>
+      )}
+      {!own && s.state === 'lobby' && (
         <div className="card next">
           <b>Waiting for {mine ? 'you' : s.creator} to start the clock.</b>
           <span className="muted"> Everyone who joins sees the same candles from the same moment. {s.seats} taking part so far.</span>
@@ -340,15 +668,15 @@ function SessionScreen({ ctx, id }: { ctx: Ctx; id: string }) {
       <div className="practice-grid">
         <div className="chart-col">
           <div className="chart-box" ref={chartEl} aria-label={`Candles for ${s.symbol}`}>
-            {s.index === 0 && <div className="chart-empty muted">The first candle appears when the clock starts.</div>}
+            {sec === 0 && <div className="chart-empty muted">{own ? (me ? 'Press Play to start your day.' : 'Join to play this day.') : 'The first candle appears when the clock starts.'}</div>}
           </div>
           <div className="quote row">
-            <span className="muted small">Bid</span> <b className="mono">{v.quote ? v.quote.bid.toFixed(2) : '—'}</b>
-            <span className="muted small">Ask</span> <b className="mono">{v.quote ? v.quote.ask.toFixed(2) : '—'}</b>
+            <span className="muted small">Bid</span> <b className="mono">{quote?.bid != null ? quote.bid.toFixed(2) : '—'}</b>
+            <span className="muted small">Ask</span> <b className="mono">{quote?.ask != null ? quote.ask.toFixed(2) : '—'}</b>
             <span className="spacer" />
-            {last && <span className="muted small mono">Last {last.c.toFixed(2)}</span>}
+            {lastPrice != null && <span className="muted small mono">Last {lastPrice.toFixed(2)}</span>}
           </div>
-          {me && (
+          {me && !done && (
             <div className="trade-bar">
               <button className="btn trade long" disabled={!tradable || busy || !!me.pos || me.tradesLeft <= 0} onClick={() => act('order', { action: 'long' })}>
                 Long
@@ -364,18 +692,19 @@ function SessionScreen({ ctx, id }: { ctx: Ctx; id: string }) {
               </button>
             </div>
           )}
-          {me && (
+          {me && !done && (
             <div className="status row wrap">
               {me.pos ? (
                 <span>
-                  <b className={me.pos.side === 'long' ? 'ok' : 'bad'}>{me.pos.side === 'long' ? 'Long' : 'Short'}</b> {v.rules.shares} from {me.pos.entry.toFixed(2)} ·{' '}
-                  <b className={openPct >= 0 ? 'ok' : 'bad'}>{pct(openPct)}</b> open
+                  <b className={me.pos.side === 'long' ? 'ok' : 'bad'}>{me.pos.side === 'long' ? 'Long' : 'Short'}</b> {v.rules.shares} from {me.pos.entry.toFixed(2)} · <b className={openPct >= 0 ? 'ok' : 'bad'}>{pct(openPct)}</b> open
                 </span>
               ) : (
-                <span className="muted">No position.</span>
+                <span className="muted">No position.{own && me.state === 'playing' && !playing ? ' Paused: you can still trade.' : ''}</span>
               )}
               <span className="spacer" />
-              <span className="muted small">{me.tradesLeft} of {v.rules.maxTrades} trades left</span>
+              <span className="muted small">
+                {me.tradesLeft} of {v.rules.maxTrades} trades left
+              </span>
               {me.coolOffLeft > 0 && !me.pos && <span className="warn small">Wait {me.coolOffLeft} min after that loss</span>}
             </div>
           )}
@@ -383,28 +712,29 @@ function SessionScreen({ ctx, id }: { ctx: Ctx; id: string }) {
 
         <aside className="side-col">
           <section className="card">
-            <h3>Leaderboard</h3>
-            {v.board.length === 0 ? (
+            <h3>{v.board.revealed ? 'Results' : 'Who is playing'}</h3>
+            {!v.board.revealed && <p className="muted small">Results show once you finish, so nobody spoils the day.</p>}
+            {v.board.rows.length === 0 ? (
               <p className="muted small">Nobody yet.</p>
             ) : (
               <ol className="board">
-                {v.board.map((r) => (
+                {v.board.rows.map((r) => (
                   <li key={r.memberId} className={r.memberId === ctx.me.id ? 'me' : ''}>
-                    <span className="rank">{r.rank}</span>
+                    <span className="rank">{r.rank ?? '·'}</span>
                     <Avatar m={ctx.members.get(r.memberId)} size="sm" />
                     <span className="grow">
                       <span className="clip">
                         {r.name}
                         {r.inPosition && <span className="muted small"> · {r.inPosition}</span>}
                       </span>
-                      <span className="muted small">
-                        {r.trades} trade{r.trades === 1 ? '' : 's'} · {r.kept} within the rules
+                      <span className="muted small">{r.score !== undefined ? `${r.trades} trade${r.trades === 1 ? '' : 's'} · ${r.kept} within the rules` : r.status === 'playing' ? `playing · ${r.progress}%` : r.status}</span>
+                    </span>
+                    {r.score !== undefined && (
+                      <span className="right">
+                        <b className="mono">{r.score}</b>
+                        <span className={`small mono ${r.resultPct! >= 0 ? 'ok' : 'bad'}`}>{pct(r.resultPct!)}</span>
                       </span>
-                    </span>
-                    <span className="right">
-                      <b className="mono">{r.score}</b>
-                      <span className={`small mono ${r.resultPct >= 0 ? 'ok' : 'bad'}`}>{pct(r.resultPct)}</span>
-                    </span>
+                    )}
                   </li>
                 ))}
               </ol>
@@ -416,8 +746,9 @@ function SessionScreen({ ctx, id }: { ctx: Ctx; id: string }) {
             <ul className="rules small">
               <li>{v.rules.shares} shares a trade, one position at a time.</li>
               <li>At most {v.rules.maxTrades} trades.</li>
-              <li>After a losing trade, wait {v.rules.coolOffMin} minutes before the next. You can trade anyway; it counts as a broken rule.</li>
+              <li>After a losing trade, wait {v.rules.coolOffMin} minutes (day time) before the next. You can trade anyway; it counts as a broken rule.</li>
               <li>Anything open at the end is closed at the last quote.</li>
+              {own && <li>Your clock only moves forward: pause and change speed as you like, but there is no going back.</li>}
             </ul>
           </section>
         </aside>
@@ -442,9 +773,9 @@ function SessionScreen({ ctx, id }: { ctx: Ctx; id: string }) {
         </section>
       )}
 
-      {s.state === 'done' && me && (
+      {done && (
         <section className="card next mt">
-          <div className="eyebrow">Finished</div>
+          <div className="eyebrow">You finished</div>
           <h2>How did it go?</h2>
           <p className="muted">Post your result so everyone can see it, write up a trade above, or ask the coach what to work on.</p>
           <div className="row wrap">
@@ -466,7 +797,7 @@ function SessionScreen({ ctx, id }: { ctx: Ctx; id: string }) {
           <div className="card modal">
             <h3 id="ask-title">The 15-minute rule</h3>
             <p>{ask.text}</p>
-            <p className="muted small">Waiting after a loss is the habit this practice is for. If you trade anyway it counts as a broken rule on the leaderboard.</p>
+            <p className="muted small">Waiting after a loss is the habit this practice is for. If you trade anyway it counts as a broken rule on the board.</p>
             <div className="row wrap">
               <button className="btn primary" onClick={() => setAsk(null)}>
                 I'll wait
@@ -488,3 +819,4 @@ function SessionScreen({ ctx, id }: { ctx: Ctx; id: string }) {
     </div>
   );
 }
+

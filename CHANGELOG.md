@@ -2,6 +2,26 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.18.2] — 2026-12-25 — Practice on your own time, at your own speed, on recorded days
+
+### Changed
+
+- **On your own time is now the default.** Start a session and each person plays it when they have time. Everyone sets their own speed (1×, 2×, 5×, 10×, 30×, 60×) and can pause, and can trade while paused. Your clock only moves forward. *End my run* stops early; anything open closes at the current quote. A session can stay open for 1, 3 or 7 days, or without limit.
+- **Everyone at once** is still an option. Whoever opened the session (or the owner) starts and pauses it, and can now change the speed for everyone while it runs.
+- **Results show once you finish.** Until then the board shows only who has started, who is playing and how far along, and who has finished, so nobody spoils the day.
+
+### Added
+
+- **Recorded days.** Under Practice, the owner uses *+ Add a recorded day*: pick a stored date, a symbol and a window in New York time (for example 09:30–10:30). A preview shows the whole day with the window in colour. The window is copied once into the community and then shows up in *Day* for everyone.
+  - Prices are exactly as recorded. A moment with no trade has no price, and before the first quote there is nothing to trade at.
+  - The community service reads the data folder read-only for this. Only the owner can browse it; it needs no keys and still never calls the master (ADR-0026).
+- **Secret competitions.** A competition on a recorded day keeps the symbol and date hidden until each person finishes. This is on by default.
+- Trades from a secret day can be shared once you have finished it.
+
+### See it
+
+`pnpm dev` and `pnpm community`. Under Practice, add a recorded day and start a competition on it. Play it at 30× on one device and at 5× on another, at different times.
+
 ## [0.18.1] — 2026-12-24 — Practice together: made-up days on one clock, the 15-minute rule, a live leaderboard
 
 ### Added
