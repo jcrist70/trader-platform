@@ -8,8 +8,9 @@
  * - Made-up days are labelled so; recorded days are copied by the owner from the store (Add a recorded day).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CandlestickSeries, ColorType, createChart, type CandlestickData, type IChartApi, type ISeriesApi, type UTCTimestamp } from 'lightweight-charts';
-import { ApiError, get, pct, post, type TradeCard } from './api';
+import { CandlestickSeries, ColorType, HistogramSeries, LineSeries, LineStyle, createChart, createSeriesMarkers, type IChartApi, type ISeriesApi, type ISeriesMarkersPluginApi, type SeriesMarker, type SeriesType, type Time, type UTCTimestamp } from 'lightweight-charts';
+import { COLORS, STUDIES, bollinger, dualVolume, ema, macd, vwap, type Bar, type StudyId } from './studies';
+import { ApiError, get, initials, money, pct, post, type TradeCard } from './api';
 import type { Ctx } from './App';
 import { Avatar, Card } from './bits';
 
@@ -19,6 +20,8 @@ interface Step {
   v: number;
   bid: number | null;
   ask: number | null;
+  bv?: number;
+  sv?: number;
 }
 interface Summary {
   id: string;
@@ -52,6 +55,9 @@ interface Trade {
   openedMin: number;
   closedMin: number;
   brokeRule: boolean;
+  qty?: number;
+  entries?: number;
+  pnl?: number;
 }
 interface Row {
   memberId: string;
@@ -60,15 +66,39 @@ interface Row {
   progress: number;
   rank: number | null;
   resultPct?: number;
+  pnl?: number;
   trades?: number;
   kept?: number;
   score?: number;
   inPosition?: 'long' | 'short' | null;
+  fills?: Fill[];
+  tradeList?: TradeRow[];
+}
+interface Fill {
+  sec: number;
+  side: 'buy' | 'sell';
+  price: number;
+  qty: number;
+  kind: 'entry' | 'add' | 'exit';
+  n: number;
+}
+interface TradeRow {
+  side: 'long' | 'short';
+  entry: number;
+  exit: number;
+  qty: number;
+  entries: number;
+  openedSec: number;
+  closedSec: number;
+  resultPct: number;
+  pnl: number | null;
+  brokeRule: boolean;
 }
 interface Mine {
   state: 'ready' | 'playing' | 'done';
-  pos: { side: 'long' | 'short'; entry: number; openedSec: number; brokeRule: boolean } | null;
+  pos: { side: 'long' | 'short'; entry: number; qty?: number; entries?: number; openedSec: number; brokeRule: boolean } | null;
   trades: Trade[];
+  fills?: Fill[];
   broken: number;
   coolOffLeft: number;
   tradesLeft: number;
@@ -81,7 +111,7 @@ interface View {
   quote: Quote;
   board: { revealed: boolean; rows: Row[] };
   me: Mine | null;
-  rules: { maxTrades: number; coolOffMin: number; shares: number; speeds: number[]; score: string };
+  rules: { maxTrades: number; maxEntries: number; coolOffMin: number; shares: number; speeds: number[]; score: string };
 }
 interface DayMeta {
   id: string;
@@ -124,17 +154,39 @@ const saveSpeed = (v: number) => {
 };
 
 /** One-minute candles from the steps revealed so far; the last one may still be forming. */
-function toCandles(steps: Step[], base: number): CandlestickData<UTCTimestamp>[] {
-  const out: CandlestickData<UTCTimestamp>[] = [];
+function toCandles(steps: Step[], base: number): Bar[] {
+  const out: Bar[] = [];
   for (const st of steps) {
     if (st.p === null) continue;
-    const time = (base + Math.floor((st.s - 1) / 60) * 60) as UTCTimestamp;
+    const time = base + Math.floor((st.s - 1) / 60) * 60;
     const b = out.at(-1);
-    if (b && b.time === time) Object.assign(b, { high: Math.max(b.high, st.p), low: Math.min(b.low, st.p), close: st.p });
-    else out.push({ time, open: st.p, high: st.p, low: st.p, close: st.p });
+    if (b && b.time === time) Object.assign(b, { high: Math.max(b.high, st.p), low: Math.min(b.low, st.p), close: st.p, volume: b.volume + st.v, buy: b.buy + (st.bv ?? 0), sell: b.sell + (st.sv ?? 0) });
+    else out.push({ time, open: st.p, high: st.p, low: st.p, close: st.p, volume: st.v, buy: st.bv ?? 0, sell: st.sv ?? 0 });
   }
   return out;
 }
+
+const ALL_STUDIES = STUDIES.map((x) => x.id);
+const loadStudies = (): StudyId[] => {
+  try {
+    const v = JSON.parse(localStorage.getItem('tpc.studies') ?? 'null') as StudyId[] | null;
+    return Array.isArray(v) ? v.filter((x) => ALL_STUDIES.includes(x)) : ALL_STUDIES;
+  } catch {
+    return ALL_STUDIES;
+  }
+};
+const saveStudies = (v: StudyId[]) => {
+  try {
+    localStorage.setItem('tpc.studies', JSON.stringify(v));
+  } catch {
+    /* fine */
+  }
+};
+const T = (t: number) => t as UTCTimestamp;
+/** Bright colours for comparing people on the dark chart (avatar colours are too dark there). */
+const PEOPLE = ['#f59e0b', '#22d3ee', '#f472b6', '#a3e635', '#fb923c', '#c084fc', '#facc15', '#38bdf8'];
+/** A price with 2 to 4 decimals (an average entry can have more than cents). */
+const px = (x: number) => x.toFixed(4).replace(/(\.\d\d)(\d*?)0+$/, '$1$2');
 
 function Chips<T extends string | number>({ value, options, onPick, label }: { value: T; options: { v: T; label: string }[]; onPick: (v: T) => void; label?: string }) {
   return (
@@ -452,34 +504,157 @@ function SessionScreen({ ctx, id }: { ctx: Ctx; id: string }) {
   const base = useMemo(() => baseOf(s?.startClock ?? '09:30'), [s?.startClock]);
   const data = useMemo(() => toCandles(steps, base), [steps, base]);
 
-  // One chart for the screen; the whole session's width from the start, so the day fills in from the left.
+  const [studies, setStudiesState] = useState<StudyId[]>(loadStudies);
+  const toggleStudy = (id: StudyId) =>
+    setStudiesState((x) => {
+      const next = x.includes(id) ? x.filter((y) => y !== id) : [...x, id];
+      saveStudies(next);
+      return next;
+    });
+  const panes = (studies.includes('dualVolLeeReady') ? 1 : 0) + (studies.includes('macd') ? 1 : 0);
+
+  // One chart for the screen, in Live Trader's colours; the whole session's width from the start, so the day
+  // fills in from the left. It is rebuilt when the studies change (they decide the panes).
+  const study = useRef<Partial<Record<string, ISeriesApi<SeriesType>>>>({});
   useEffect(() => {
     if (!chartEl.current) return;
     const c = createChart(chartEl.current, {
       autoSize: true,
-      layout: { background: { type: ColorType.Solid, color: '#0b0f14' }, textColor: '#9fb0c2', attributionLogo: false },
+      layout: { background: { type: ColorType.Solid, color: '#0b0f14' }, textColor: '#9fb0c2', attributionLogo: false, panes: { separatorColor: '#2a3140' } },
       grid: { vertLines: { color: '#141b24' }, horzLines: { color: '#141b24' } },
       rightPriceScale: { borderColor: '#1c2530' },
       timeScale: { borderColor: '#1c2530', timeVisible: true, secondsVisible: false, rightOffset: 4 },
       crosshair: { mode: 0 },
       localization: { timeFormatter: (t: number) => new Date(t * 1000).toISOString().slice(11, 16) },
     });
-    series.current = c.addSeries(CandlestickSeries, { upColor: '#3dd68c', downColor: '#f07178', borderVisible: false, wickUpColor: '#3dd68c', wickDownColor: '#f07178' });
+    series.current = c.addSeries(CandlestickSeries, { upColor: COLORS.up, downColor: COLORS.down, borderVisible: false, wickUpColor: COLORS.up, wickDownColor: COLORS.down, priceLineStyle: LineStyle.Dotted });
+    const line = { priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false } as const;
+    const st: Partial<Record<string, ISeriesApi<SeriesType>>> = {};
+    if (studies.includes('ema9')) st.ema9 = c.addSeries(LineSeries, { ...line, color: '#ffeb3b', lineWidth: 2 });
+    if (studies.includes('ema20')) st.ema20 = c.addSeries(LineSeries, { ...line, color: '#87ceeb', lineWidth: 2, lineStyle: LineStyle.Dashed });
+    if (studies.includes('ema100')) st.ema100 = c.addSeries(LineSeries, { ...line, color: '#8b0000', lineWidth: 2 });
+    if (studies.includes('vwap')) st.vwap = c.addSeries(LineSeries, { ...line, color: '#2196f3', lineWidth: 3 });
+    if (studies.includes('bb')) {
+      st.bbMid = c.addSeries(LineSeries, { ...line, color: '#a78bfa', lineWidth: 1 });
+      st.bbUpper = c.addSeries(LineSeries, { ...line, color: '#a78bfa', lineWidth: 1, lineStyle: LineStyle.Dashed });
+      st.bbLower = c.addSeries(LineSeries, { ...line, color: '#a78bfa', lineWidth: 1, lineStyle: LineStyle.Dashed });
+    }
+    let pane = 1;
+    if (studies.includes('dualVolLeeReady')) {
+      st.buy = c.addSeries(HistogramSeries, { ...line, color: COLORS.buyVol, priceFormat: { type: 'volume' } }, pane);
+      st.sell = c.addSeries(HistogramSeries, { ...line, color: COLORS.sellVol, priceFormat: { type: 'volume' } }, pane);
+      pane++;
+    }
+    if (studies.includes('macd')) {
+      st.hist = c.addSeries(HistogramSeries, { ...line }, pane);
+      st.macd = c.addSeries(LineSeries, { ...line, color: COLORS.macdLine, lineWidth: 1 }, pane);
+      st.signal = c.addSeries(LineSeries, { ...line, color: COLORS.macdSignal, lineWidth: 1 }, pane);
+      st.macd.createPriceLine({ price: 0, color: COLORS.macdZero, lineWidth: 1, lineStyle: LineStyle.Solid, axisLabelVisible: false, title: '' });
+    }
+    // Candles get three parts of the height, each study pane one (as in Live Trader's stretch factors).
+    c.panes().forEach((p, i) => p.setStretchFactor(i === 0 ? 3 : 1));
+    study.current = st;
     chart.current = c;
+    shown.current = 0;
     return () => {
       c.remove();
       chart.current = null;
       series.current = null;
+      study.current = {};
+      markers.current = null;
+      tradeLines.current = [];
     };
-  }, [v === null]);
+  }, [v === null, studies.join()]);
   const shown = useRef(0);
   useEffect(() => {
     if (!series.current || !s) return;
-    if (data.length < shown.current || shown.current === 0) series.current.setData(data);
-    else for (const b of data.slice(Math.max(0, shown.current - 1))) series.current.update(b);
+    const candles = data.map((b) => ({ time: T(b.time), open: b.open, high: b.high, low: b.low, close: b.close }));
+    if (data.length < shown.current || shown.current === 0) series.current.setData(candles);
+    else for (const b of candles.slice(Math.max(0, shown.current - 1))) series.current.update(b);
+    // Studies: recomputed from the candles shown so far (a few hundred at most).
+    const st = study.current;
+    const pts = (p: { time: number; value: number }[]) => p.map((x) => ({ time: T(x.time), value: x.value }));
+    st.ema9?.setData(pts(ema(data, 9)));
+    st.ema20?.setData(pts(ema(data, 20)));
+    st.ema100?.setData(pts(ema(data, 100)));
+    st.vwap?.setData(pts(vwap(data)));
+    if (st.bbMid) {
+      const bb = bollinger(data);
+      st.bbMid.setData(pts(bb.mid));
+      st.bbUpper!.setData(pts(bb.upper));
+      st.bbLower!.setData(pts(bb.lower));
+    }
+    if (st.buy) {
+      const dv = dualVolume(data);
+      st.buy.setData(pts(dv.buy));
+      st.sell!.setData(pts(dv.sell));
+    }
+    if (st.hist) {
+      const m = macd(data);
+      st.hist.setData(m.hist.map((x) => ({ time: T(x.time), value: x.value, color: x.color })));
+      st.macd!.setData(pts(m.line));
+      st.signal!.setData(pts(m.signal));
+    }
     if (data.length && data.length !== shown.current) chart.current?.timeScale().setVisibleLogicalRange({ from: -1, to: s.minutes + 1 });
     shown.current = data.length;
-  }, [data, s]);
+  }, [data, s, studies.join()]);
+
+  // Entries and exits on the chart: yours while you play; everyone's you choose once results are open.
+  const [hidden, setHidden] = useState<string[]>([]);
+  const markers = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
+  const tradeLines = useRef<ISeriesApi<'Line'>[]>([]);
+  const colorOf = useMemo(() => {
+    const ids = [ctx.me.id, ...(v?.board.rows.map((r) => r.memberId).filter((x) => x !== ctx.me.id) ?? [])];
+    return (id: string) => PEOPLE[Math.max(0, ids.indexOf(id)) % PEOPLE.length]!;
+  }, [v, ctx.me.id]);
+  const people = useMemo(() => {
+    if (!v) return [];
+    const rows = v.board.rows.filter((r) => r.fills?.length && (r.memberId !== ctx.me.id || !me));
+    const mine = me?.fills?.length ? [{ memberId: ctx.me.id, name: ctx.me.name, fills: me.fills }] : [];
+    return [...mine, ...rows.map((r) => ({ memberId: r.memberId, name: r.name, fills: r.fills! }))].filter((p) => !hidden.includes(p.memberId));
+  }, [v, me, hidden, ctx.me.id, ctx.me.name]);
+  useEffect(() => {
+    const c = chart.current;
+    if (!series.current || !c) return;
+    markers.current ??= createSeriesMarkers(series.current, []);
+    for (const l of tradeLines.current) c.removeSeries(l);
+    tradeLines.current = [];
+    const many = people.length > 1;
+    const out: SeriesMarker<Time>[] = [];
+    const tm = (sec: number) => T(base + Math.floor((Math.max(sec, 1) - 1) / 60) * 60);
+    for (const p of people) {
+      const color = colorOf(p.memberId);
+      const tag = many ? `${initials(p.name)} ` : '';
+      for (const f of p.fills) {
+        const buy = f.side === 'buy';
+        out.push({
+          time: tm(f.sec),
+          position: 'atPriceMiddle',
+          price: f.price,
+          shape: f.kind === 'exit' ? 'circle' : buy ? 'arrowUp' : 'arrowDown',
+          color: many ? color : f.kind === 'exit' ? '#e6edf3' : buy ? COLORS.up : COLORS.down,
+          // Comparing: who and what (the prices are in the table below); on your own: the price too.
+          text: many ? (f.kind === 'exit' ? `${tag}out` : f.kind === 'add' ? '+' : `${tag}${buy ? 'L' : 'S'}`) : f.kind === 'exit' ? `out ${f.price.toFixed(2)}` : `${f.kind === 'add' ? '+' : buy ? 'L' : 'S'} ${f.price.toFixed(2)}`,
+          size: 1,
+        });
+      }
+      // A dashed line from each trade's first entry to its exit.
+      const byTrade = new Map<number, Fill[]>();
+      for (const f of p.fills) byTrade.set(f.n, [...(byTrade.get(f.n) ?? []), f]);
+      for (const fs of byTrade.values()) {
+        const a = fs[0]!;
+        const b = fs.find((f) => f.kind === 'exit');
+        if (!b || tm(a.sec) === tm(b.sec)) continue;
+        const l = c.addSeries(LineSeries, { color: many ? color : '#e6c66a', lineWidth: 1, lineStyle: LineStyle.Dashed, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, pointMarkersVisible: false });
+        l.setData([
+          { time: tm(a.sec), value: a.price },
+          { time: tm(b.sec), value: b.price },
+        ]);
+        tradeLines.current.push(l);
+      }
+    }
+    markers.current.setMarkers(out.sort((x, y) => (x.time as number) - (y.time as number)));
+  }, [people, base, studies.join(), v === null, colorOf]);
 
   // Everyone at once: the shared clock's steps arrive live; anything else about this session reloads.
   useEffect(
@@ -547,7 +722,7 @@ function SessionScreen({ ctx, id }: { ctx: Ctx; id: string }) {
     try {
       const r = await post<View & { filled?: { side: string; price: number } }>(`/api/practice/${id}/${path}`, body);
       apply(r);
-      if (r.filled) ctx.say(`${r.filled.side === 'buy' ? 'Bought' : 'Sold'} ${r.rules.shares} at ${r.filled.price.toFixed(2)}`);
+      if (r.filled) ctx.say(`${r.filled.side === 'buy' ? 'Bought' : 'Sold'} ${r.rules.shares.toLocaleString()} at ${r.filled.price.toFixed(2)}`);
       if (path === 'finish') setPlaying(false);
     } catch (e) {
       const a = e as ApiError;
@@ -582,10 +757,15 @@ function SessionScreen({ ctx, id }: { ctx: Ctx; id: string }) {
   const own = s.pace === 'own';
   const mine = s.createdBy === ctx.me.id || ctx.me.role === 'owner';
   const lastPrice = [...steps].reverse().find((st) => st.p !== null)?.p;
-  const openPct = me?.pos && quote?.bid != null && quote.ask != null ? (((me.pos.side === 'long' ? quote.bid : quote.ask) - me.pos.entry) / me.pos.entry) * 100 * (me.pos.side === 'long' ? 1 : -1) : 0;
+  const posQty = me?.pos?.qty ?? v.rules.shares;
+  const mark = me?.pos && quote?.bid != null && quote.ask != null ? (me.pos.side === 'long' ? quote.bid : quote.ask) : null;
+  const dirn = me?.pos?.side === 'short' ? -1 : 1;
+  const openPct = me?.pos && mark !== null ? ((mark - me.pos.entry) / me.pos.entry) * 100 * dirn * (posQty / v.rules.shares) : 0;
+  const openUsd = me?.pos && mark !== null ? (mark - me.pos.entry) * posQty * dirn : 0;
+  const canEnter = (side: 'long' | 'short') => !!me && (me.pos ? me.pos.side === side && (me.pos.entries ?? 1) < v.rules.maxEntries : me.tradesLeft > 0);
   const closed = s.state === 'closed' || s.state === 'done';
   const tradable = !!me && me.state === 'playing' && !closed && (own || s.state === 'live' || s.state === 'paused') && !!quote;
-  const cards: TradeCard[] = (me?.trades ?? []).map((t) => ({ sessionId: s.id, sessionName: s.name, symbol: s.symbol, side: t.side, entry: t.entry, exit: t.exit, resultPct: t.resultPct, heldMin: Math.round(t.closedMin - t.openedMin), keptRules: !t.brokeRule }));
+  const cards: TradeCard[] = (me?.trades ?? []).map((t) => ({ sessionId: s.id, sessionName: s.name, symbol: s.symbol, side: t.side, entry: t.entry, exit: t.exit, resultPct: t.resultPct, heldMin: Math.round(t.closedMin - t.openedMin), keptRules: !t.brokeRule, qty: t.qty ?? 100, entries: t.entries ?? 1, ...(t.pnl !== undefined ? { pnl: t.pnl } : {}) }));
   const done = me?.state === 'done';
   const progress = Math.round((sec / s.seconds) * 100);
 
@@ -606,7 +786,7 @@ function SessionScreen({ ctx, id }: { ctx: Ctx; id: string }) {
             <span className={`pill ${s.dayKind}`}>{s.dayKind === 'recorded' ? 'Recorded' : 'Made-up'}</span> {s.label}
           </div>
           <div className="muted small mt-xs">
-            {sec > 0 ? `${clockAt(s.startClock, sec)} · minute ${Math.ceil(sec / 60)} of ${s.minutes}` : `${s.minutes} minutes`} · by {s.creator}
+            {own && me?.state === 'done' ? `You finished at ${clockAt(s.startClock, sec)} · the whole day is shown` : sec > 0 ? `${clockAt(s.startClock, sec)} · minute ${Math.ceil(sec / 60)} of ${s.minutes}` : `${s.minutes} minutes`} · by {s.creator}
             {s.closesAt ? ` · open until ${shortDate(s.closesAt)}` : ''}
           </div>
         </div>
@@ -667,7 +847,15 @@ function SessionScreen({ ctx, id }: { ctx: Ctx; id: string }) {
 
       <div className="practice-grid">
         <div className="chart-col">
-          <div className="chart-box" ref={chartEl} aria-label={`Candles for ${s.symbol}`}>
+          <div className="row wrap studies" role="group" aria-label="Indicators">
+            {STUDIES.map((x) => (
+              <button key={x.id} className={`chip small ${studies.includes(x.id) ? 'on' : ''}`} aria-pressed={studies.includes(x.id)} onClick={() => toggleStudy(x.id)} title={x.label}>
+                <span className="swatch" style={{ background: x.color }} />
+                {x.label}
+              </button>
+            ))}
+          </div>
+          <div className="chart-box" ref={chartEl} aria-label={`Candles for ${s.symbol}`} style={{ height: 360 + panes * 110 }}>
             {sec === 0 && <div className="chart-empty muted">{own ? (me ? 'Press Play to start your day.' : 'Join to play this day.') : 'The first candle appears when the clock starts.'}</div>}
           </div>
           <div className="quote row">
@@ -678,13 +866,13 @@ function SessionScreen({ ctx, id }: { ctx: Ctx; id: string }) {
           </div>
           {me && !done && (
             <div className="trade-bar">
-              <button className="btn trade long" disabled={!tradable || busy || !!me.pos || me.tradesLeft <= 0} onClick={() => act('order', { action: 'long' })}>
-                Long
-                <span>buy {v.rules.shares} at the ask</span>
+              <button className="btn trade long" disabled={!tradable || busy || !canEnter('long')} onClick={() => act('order', { action: 'long' })}>
+                {me.pos?.side === 'long' ? 'Add long' : 'Long'}
+                <span>buy {v.rules.shares.toLocaleString()} at the ask</span>
               </button>
-              <button className="btn trade short" disabled={!tradable || busy || !!me.pos || me.tradesLeft <= 0} onClick={() => act('order', { action: 'short' })}>
-                Short
-                <span>sell {v.rules.shares} at the bid</span>
+              <button className="btn trade short" disabled={!tradable || busy || !canEnter('short')} onClick={() => act('order', { action: 'short' })}>
+                {me.pos?.side === 'short' ? 'Add short' : 'Short'}
+                <span>sell {v.rules.shares.toLocaleString()} at the bid</span>
               </button>
               <button className="btn trade flat" disabled={!tradable || busy || !me.pos} onClick={() => act('order', { action: 'flatten' })}>
                 Flatten
@@ -696,7 +884,8 @@ function SessionScreen({ ctx, id }: { ctx: Ctx; id: string }) {
             <div className="status row wrap">
               {me.pos ? (
                 <span>
-                  <b className={me.pos.side === 'long' ? 'ok' : 'bad'}>{me.pos.side === 'long' ? 'Long' : 'Short'}</b> {v.rules.shares} from {me.pos.entry.toFixed(2)} · <b className={openPct >= 0 ? 'ok' : 'bad'}>{pct(openPct)}</b> open
+                  <b className={me.pos.side === 'long' ? 'ok' : 'bad'}>{me.pos.side === 'long' ? 'Long' : 'Short'}</b> {posQty.toLocaleString()}
+                  {(me.pos.entries ?? 1) > 1 ? ` (${me.pos.entries} entries)` : ''} at {px(me.pos.entry)} · <b className={openUsd >= 0 ? 'ok' : 'bad'}>{money(openUsd)}</b> <span className="muted small">({pct(openPct)})</span> open
                 </span>
               ) : (
                 <span className="muted">No position.{own && me.state === 'playing' && !playing ? ' Paused: you can still trade.' : ''}</span>
@@ -733,6 +922,7 @@ function SessionScreen({ ctx, id }: { ctx: Ctx; id: string }) {
                       <span className="right">
                         <b className="mono">{r.score}</b>
                         <span className={`small mono ${r.resultPct! >= 0 ? 'ok' : 'bad'}`}>{pct(r.resultPct!)}</span>
+                        {r.pnl !== undefined && <span className={`small mono ${r.pnl >= 0 ? 'ok' : 'bad'}`}>{money(r.pnl)}</span>}
                       </span>
                     )}
                   </li>
@@ -744,8 +934,9 @@ function SessionScreen({ ctx, id }: { ctx: Ctx; id: string }) {
           <section className="card">
             <h3>The rules</h3>
             <ul className="rules small">
-              <li>{v.rules.shares} shares a trade, one position at a time.</li>
-              <li>At most {v.rules.maxTrades} trades.</li>
+              <li>Each entry is {v.rules.shares.toLocaleString()} shares. Press Long again while long (or Short while short) to add, up to {v.rules.maxEntries} entries; your entry price is the average. Flatten closes it all.</li>
+              <li>A trade runs from the first entry to flat. At most {v.rules.maxTrades} trades.</li>
+              <li>Results count per {v.rules.shares.toLocaleString()}-share lot, so adding doubles both the gain and the loss.</li>
               <li>After a losing trade, wait {v.rules.coolOffMin} minutes (day time) before the next. You can trade anyway; it counts as a broken rule.</li>
               <li>Anything open at the end is closed at the last quote.</li>
               {own && <li>Your clock only moves forward: pause and change speed as you like, but there is no going back.</li>}
@@ -753,6 +944,76 @@ function SessionScreen({ ctx, id }: { ctx: Ctx; id: string }) {
           </section>
         </aside>
       </div>
+
+      {v.board.revealed && v.board.rows.some((r) => r.tradeList?.length) && (
+        <section className="card mt compare">
+          <h3>Compare</h3>
+          <p className="muted small">Everyone's entries and exits on the same day. Choose whose to show on the chart.</p>
+          {v.board.rows
+            .filter((r) => r.tradeList)
+            .map((r) => {
+              const color = colorOf(r.memberId);
+              const on = !hidden.includes(r.memberId);
+              return (
+                <div key={r.memberId} className="cmp-person">
+                  <div className="row wrap">
+                    <button className={`chip small ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => setHidden((h) => (on ? [...h, r.memberId] : h.filter((x) => x !== r.memberId)))}>
+                      <span className="swatch" style={{ background: color }} />
+                      {r.name}
+                      {r.memberId === ctx.me.id ? ' (you)' : ''}
+                    </button>
+                    <span className="muted small">
+                      {r.rank ? `#${r.rank} · ` : ''}score {r.score} · {pct(r.resultPct ?? 0)} · {money(r.pnl ?? 0)} · {r.trades} trade{r.trades === 1 ? '' : 's'}, {r.kept} within the rules
+                    </span>
+                  </div>
+                  {r.tradeList!.length === 0 ? (
+                    <p className="muted small">No trades: sat this one out.</p>
+                  ) : (
+                    <div className="table-wrap">
+                      <table className="cmp">
+                        <thead>
+                          <tr>
+                            <th>#</th>
+                            <th>Side</th>
+                            <th>Size</th>
+                            <th>In</th>
+                            <th>Out</th>
+                            <th>Held</th>
+                            <th className="num">Result</th>
+                            <th className="num">$</th>
+                            <th>Rules</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {r.tradeList!.map((t, i) => (
+                            <tr key={i}>
+                              <td>{i + 1}</td>
+                              <td className={t.side === 'long' ? 'ok' : 'bad'}>{t.side === 'long' ? 'Long' : 'Short'}</td>
+                              <td>
+                                {t.qty.toLocaleString()}
+                                {t.entries > 1 ? <span className="muted"> ({t.entries})</span> : null}
+                              </td>
+                              <td className="mono">
+                                {clockAt(s.startClock, t.openedSec)} @ {px(t.entry)}
+                              </td>
+                              <td className="mono">
+                                {clockAt(s.startClock, t.closedSec)} @ {t.exit.toFixed(2)}
+                              </td>
+                              <td>{Math.max(0, Math.round((t.closedSec - t.openedSec) / 60))} min</td>
+                              <td className={`num mono ${t.resultPct >= 0 ? 'ok' : 'bad'}`}>{pct(t.resultPct)}</td>
+                              <td className={`num mono ${(t.pnl ?? 0) >= 0 ? 'ok' : 'bad'}`}>{t.pnl === null ? '—' : money(t.pnl)}</td>
+                              <td>{t.brokeRule ? <span className="warn">broke</span> : <span className="ok">kept</span>}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+        </section>
+      )}
 
       {me && cards.length > 0 && (
         <section className="card mt">

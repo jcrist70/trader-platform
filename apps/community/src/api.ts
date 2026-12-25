@@ -33,6 +33,10 @@ export interface TradeCard {
   resultPct: number;
   heldMin: number;
   keptRules: boolean;
+  /** 0.18.3: shares, how many entries built the position, and the result in dollars. */
+  qty?: number;
+  entries?: number;
+  pnl?: number;
 }
 export interface Room {
   id: string;
@@ -173,4 +177,6 @@ export const initials = (name: string) => {
   const words = name.split(/[\s._-]+/).filter(Boolean);
   return (words.length > 1 ? words.slice(0, 2).map((w) => w[0]!) : [...(words[0] ?? name).slice(0, 2)]).join('').toUpperCase();
 };
+/** Dollars with a sign: +$1,234 / −$56. */
+export const money = (x: number) => `${x > 0 ? '+' : x < 0 ? '−' : ''}$${Math.abs(Math.round(x)).toLocaleString('en-US')}`;
 export const pct = (x: number) => `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(x).toFixed(2)}%`;

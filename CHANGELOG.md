@@ -2,6 +2,37 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.18.4] — 2026-12-25 — Practice: entries and exits, and comparing everyone's trades
+
+### Added
+
+- **Entries and exits on the chart.** While you play, each entry shows as an arrow at its price: L for long, S for short, + for an add. Each exit shows as a circle marked "out". A dashed line joins each trade's first entry to its exit.
+- **Compare**, once you have finished (or the session has ended):
+  - The whole day is shown.
+  - The chart carries everyone's entries and exits, each person in their own colour and labelled with their initials. You choose whose to show.
+  - A table per person lists each trade: side, size (and how many entries), in and out with time and price, time held, result, dollars, and whether the rules were kept. Each person's score and totals sit above their table.
+  - Before you finish, other people's entries and exits stay hidden, like their results.
+- Every fill is now kept: entries, adds and exits, each with its moment and price. Trades from before this rev show their average entry and their exit.
+
+## [0.18.3] — 2026-12-25 — Practice: 1,000 shares, add to a position, Live Trader's studies
+
+### Changed
+
+- **1,000 shares an entry.**
+- **Add to a position.** Press *Long* again while long, or *Short* again while short, to add another 1,000 at the touch, up to 5 entries. The button says *Add long* or *Add short*. The position shows its shares, entries and average entry. *Flatten* closes it all. Going the other way still needs *Flatten* first.
+- A trade runs from the first entry to flat. Its result counts per 1,000-share lot, so adding doubles both the gain and the loss. Results also show in dollars: on the position, the board, trade cards and posted results.
+
+### Added
+
+- **Studies on the practice chart**, with Live Trader's maths and colours, each switchable (remembered per device):
+  - EMA 9 (yellow), EMA 20 (dashed light blue) and EMA 100 (dark red);
+  - VWAP (session RTH, blue);
+  - Bollinger Bands (16, 2σ, violet);
+  - Dual Volume Lee–Ready (quote vs mid): buys up in green, sells down in red;
+  - MACD (12, 26, 9 EMA): blue line, orange signal, four-colour histogram.
+  - The candles use Live Trader's green and red.
+- Recorded days carry buy and sell volume from Lee–Ready on the recorded trades and quotes. Days added before this rev are copied again from the store, with the same window, when the community starts.
+
 ## [0.18.2] — 2026-12-25 — Practice on your own time, at your own speed, on recorded days
 
 ### Changed

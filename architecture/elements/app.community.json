@@ -4,9 +4,9 @@
   "title": "Community (apps/community)",
   "status": "is",
   "milestone": "R1",
-  "rev": "0.18.2",
+  "rev": "0.18.4",
   "home": "apps/community",
-  "summary": "The community's screens, served by the community service on the home network: sign-in, join and setup; Home with one next step and the Start here path; chat with the message box always in view; feed; milestones with suggestions; Practice (made-up or recorded days, on your own time at your own speed or everyone at once; Long/Short/Flatten, the 15-minute rule, results once you finish, trades to share; the owner adds recorded days from the store); Family (owner: invitations and members); settings (what the coach may read). A bottom bar on phones. Coach (0.18.3) to follow.",
+  "summary": "The community's screens, served by the community service on the home network: sign-in, join and setup; Home with one next step and the Start here path; chat with the message box always in view; feed; milestones with suggestions; Practice (made-up or recorded days, on your own time at your own speed or everyone at once; Long/Short/Flatten with adding in one direction, Live Trader's base studies (EMA 9/20/100, VWAP, Bollinger, Dual Volume Lee\u2013Ready, MACD), the 15-minute rule, results once you finish, then everyone\u2019s entries and exits on the chart and in a table to compare, trades to share; the owner adds recorded days from the store); Family (owner: invitations and members); settings (what the coach may read). A bottom bar on phones. Coach (0.18.5) to follow.",
   "dependsOn": [
     "svc.community"
   ],

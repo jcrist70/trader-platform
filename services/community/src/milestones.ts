@@ -18,6 +18,10 @@ export interface PracticeTrade {
   openedMin: number;
   closedMin: number;
   brokeRule: boolean;
+  /** Shares at the close (0.18.3: a position can be added to) and the result in dollars. */
+  qty?: number;
+  entries?: number;
+  pnl?: number;
 }
 /** A practice session a member took part in, as the practice engine keeps them. */
 export interface PracticeEntry {

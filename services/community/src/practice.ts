@@ -11,8 +11,11 @@
  * - Results: a person sees the others' numbers once they have finished themselves (or the session has
  *   ended); until then the board shows only who has started and finished.
  *
- * Orders fill 100 shares at the touch of the latest quote (long at the ask, short at the bid; flatten the
- * other side). Rules: at most five trades; no new trade within 15 session minutes of a losing one, unless the
+ * Orders fill 1,000 shares at the touch of the latest quote (long at the ask, short at the bid; flatten the
+ * other side). Pressing Long while long (or Short while short) adds another 1,000 at the touch, up to five
+ * entries; the position's entry is the average. A trade is one position from first entry to flat. Its result
+ * is counted per 1,000-share lot (price change in percent × lots), so adding doubles both gain and loss; the
+ * dollars are shown too. Rules: at most five trades; no new trade within 15 session minutes of a losing one, unless the
  * member chooses to break the rule, which is counted. Published score: 60% result (50 + 20 per percent,
  * from 0 to 100) + 40% share of trades within the rules.
  */
@@ -25,7 +28,9 @@ import type { Message, Post, State, Store, TradeCard } from './store.ts';
 
 export const MAX_TRADES = 5;
 export const COOL_OFF_MIN = 15;
-export const SHARES = 100;
+export const SHARES = 1000;
+/** Entries in one direction that build one position (0.18.3). */
+export const MAX_ENTRIES = 5;
 export const SPEEDS = [1, 2, 5, 10, 30, 60] as const;
 const r4 = (x: number) => Math.round(x * 10000) / 10000;
 export const scoreOf = (resultPct: number, trades: number, kept: number) => Math.round(Math.max(0, Math.min(100, 50 + resultPct * 20)) * 0.6 + (trades ? kept / trades : 1) * 100 * 0.4);
@@ -57,7 +62,10 @@ export interface Session {
 
 interface Position {
   side: 'long' | 'short';
+  /** Average entry. */
   entry: number;
+  qty: number;
+  entries: number;
   openedSec: number;
   brokeRule: boolean;
 }
@@ -73,7 +81,20 @@ interface Seat {
   broken: number;
   lastLossSec: number;
   joinedAt: string;
+  /** Every fill, in order (0.18.4): entries, adds and exits, for the chart and for comparing. */
+  fills?: Fill[];
   finishedAt?: string;
+}
+
+/** One fill of a practice trade: where it happened on the day (seconds from the start) and at what price. */
+export interface Fill {
+  sec: number;
+  side: 'buy' | 'sell';
+  price: number;
+  qty: number;
+  kind: 'entry' | 'add' | 'exit';
+  /** Which trade (0-based) it belongs to. */
+  n: number;
 }
 
 interface Book {
@@ -100,6 +121,7 @@ export class Practice {
   ) {
     this.files = new DayFiles(join(store.dir, 'days'));
     lan.cardFor = (memberId, ref) => this.cardFor(memberId, ref);
+    void this.upgradeDays();
   }
 
   private get s(): State {
@@ -149,6 +171,20 @@ export class Practice {
       s.state = 'closed';
       s.endedAt = new Date().toISOString();
       this.store.changed();
+    }
+  }
+
+  /** Days copied before 0.18.3 have no buy and sell volume: copy the same window again from the store. */
+  private async upgradeDays(): Promise<void> {
+    for (const d of this.book.days) {
+      try {
+        if (this.files.load(d.id)[0]?.bv !== undefined) continue;
+        const again = await recordedSteps(d.feed, d.day, d.symbol, d.from, d.to);
+        this.files.save(d.id, again.steps);
+        this.log('practice_day_upgraded', { symbol: d.symbol, day: d.day });
+      } catch (e) {
+        this.log('practice_day_upgrade_failed', { symbol: d.symbol, day: d.day, error: (e as Error).message });
+      }
     }
   }
 
@@ -213,14 +249,30 @@ export class Practice {
     const pos = seat.pos!;
     const q = this.lastQuote(s, sec);
     const exit = pos.side === 'long' ? q.bid! : q.ask!;
-    const pct = ((exit - pos.entry) / pos.entry) * 100 * (pos.side === 'long' ? 1 : -1);
-    const t: PracticeTrade = { memberId: seat.memberId, sessionId: s.id, side: pos.side, entry: pos.entry, exit, resultPct: r4(pct), openedMin: pos.openedSec / 60, closedMin: sec / 60, brokeRule: pos.brokeRule };
+    const qty = pos.qty ?? SHARES;
+    const dir = pos.side === 'long' ? 1 : -1;
+    const pct = ((exit - pos.entry) / pos.entry) * 100 * dir * (qty / SHARES);
+    const pnl = Math.round((exit - pos.entry) * qty * dir * 100) / 100;
+    const t: PracticeTrade = { memberId: seat.memberId, sessionId: s.id, side: pos.side, entry: pos.entry, exit, resultPct: r4(pct), openedMin: pos.openedSec / 60, closedMin: sec / 60, brokeRule: pos.brokeRule, qty, entries: pos.entries ?? 1, pnl };
+    this.addFill(seat, { sec, side: pos.side === 'long' ? 'sell' : 'buy', price: exit, qty, kind: 'exit', n: seat.trades.length });
     seat.trades.push(t);
     this.book.trades.push(t);
     if (pct < 0) seat.lastLossSec = sec;
     seat.pos = null;
     return t;
   }
+  private addFill(seat: Seat, f: Fill): void {
+    (seat.fills ??= []).push(f);
+  }
+  /** A seat's fills; trades from before 0.18.4 give their (average) entry and exit. */
+  private fillsOf(seat: Seat): Fill[] {
+    if (seat.fills) return seat.fills;
+    return seat.trades.flatMap((t, n) => [
+      { sec: Math.round(t.openedMin * 60), side: t.side === 'long' ? ('buy' as const) : ('sell' as const), price: t.entry, qty: t.qty ?? SHARES, kind: 'entry' as const, n },
+      { sec: Math.round(t.closedMin * 60), side: t.side === 'long' ? ('sell' as const) : ('buy' as const), price: t.exit, qty: t.qty ?? SHARES, kind: 'exit' as const, n },
+    ]);
+  }
+
   /** The last quote at or before this moment (a recorded day can have steps without a fresh one). */
   private lastQuote(s: Session, sec: number) {
     const st = this.steps(s);
@@ -252,14 +304,18 @@ export class Practice {
       const sec = this.clockOf(s, seat);
       const q = seat.pos ? this.lastQuote(s, sec) : null;
       const realized = seat.trades.reduce((a, t) => a + t.resultPct, 0);
-      const open = seat.pos && q?.bid != null && q.ask != null ? (((seat.pos.side === 'long' ? q.bid : q.ask) - seat.pos.entry) / seat.pos.entry) * 100 * (seat.pos.side === 'long' ? 1 : -1) : 0;
+      const qty = seat.pos?.qty ?? SHARES;
+      const mark = seat.pos && q?.bid != null && q.ask != null ? (seat.pos.side === 'long' ? q.bid : q.ask) : null;
+      const dir = seat.pos?.side === 'short' ? -1 : 1;
+      const open = seat.pos && mark !== null ? ((mark - seat.pos.entry) / seat.pos.entry) * 100 * dir * (qty / SHARES) : 0;
+      const pnl = Math.round((seat.trades.reduce((a, t) => a + (t.pnl ?? 0), 0) + (seat.pos && mark !== null ? (mark - seat.pos.entry) * qty * dir : 0)) * 100) / 100;
       const trades = seat.trades.length + (seat.pos ? 1 : 0);
       const kept = trades - seat.broken;
       const resultPct = r4(realized + open);
       const status = seat.state === 'done' ? 'finished' : s.pace === 'together' ? (s.state === 'lobby' ? 'waiting' : 'playing') : seat.state === 'playing' ? 'playing' : 'not started';
       const base = { memberId: seat.memberId, name: this.s.members.find((m) => m.id === seat.memberId)?.name ?? 'a former member', status, progress: steps.length ? Math.round((sec / s.seconds) * 100) : 0 };
       const started = s.pace === 'together' ? s.state !== 'lobby' : seat.state !== 'ready';
-      return started && (show || seat.memberId === viewer) ? { ...base, resultPct, trades, kept, score: scoreOf(resultPct, trades, kept), inPosition: seat.pos?.side ?? null } : base;
+      return started && (show || seat.memberId === viewer) ? { ...base, resultPct, pnl, trades, kept, score: scoreOf(resultPct, trades, kept), inPosition: seat.pos?.side ?? null, fills: this.fillsOf(seat), tradeList: seat.trades.map((t) => ({ side: t.side, entry: t.entry, exit: t.exit, qty: t.qty ?? SHARES, entries: t.entries ?? 1, openedSec: Math.round(t.openedMin * 60), closedSec: Math.round(t.closedMin * 60), resultPct: t.resultPct, pnl: t.pnl ?? null, brokeRule: t.brokeRule })) } : base;
     });
     const ranked = rows.filter((r) => 'score' in r && (r.status === 'finished' || s.pace === 'together')).sort((a, b) => (b as { score: number }).score - (a as { score: number }).score || (b as { resultPct: number }).resultPct - (a as { resultPct: number }).resultPct);
     const rest = rows.filter((r) => !ranked.includes(r));
@@ -302,7 +358,9 @@ export class Practice {
     this.settle(s);
     const seat = this.seat(s, memberId);
     const sec = this.clockOf(s, seat);
-    const steps = s.pace === 'together' || seat ? this.steps(s).slice(0, sec / STEP_S) : [];
+    // Once you have finished (or the session has ended) the whole day is yours to look over.
+    const review = seat?.state === 'done' || s.state === 'done' || s.state === 'closed';
+    const steps = review && (seat || s.pace === 'together') ? this.steps(s) : s.pace === 'together' || seat ? this.steps(s).slice(0, sec / STEP_S) : [];
     const q = this.lastQuote(s, sec);
     return {
       session: this.summary(s, memberId),
@@ -311,7 +369,7 @@ export class Practice {
       quote: sec > 0 && q.bid !== null ? q : null,
       board: this.board(s, memberId),
       me: seat ? this.mine(s, seat) : null,
-      rules: { maxTrades: MAX_TRADES, coolOffMin: COOL_OFF_MIN, shares: SHARES, speeds: SPEEDS, score: '60% result (50 + 20 per percent, from 0 to 100) + 40% share of trades within the rules' },
+      rules: { maxTrades: MAX_TRADES, maxEntries: MAX_ENTRIES, coolOffMin: COOL_OFF_MIN, shares: SHARES, speeds: SPEEDS, score: '60% result (50 + 20 per percent per 1,000-share lot, from 0 to 100) + 40% share of trades within the rules' },
     };
   }
   private mine(s: Session, seat: Seat) {
@@ -320,6 +378,7 @@ export class Practice {
       state: seat.state,
       pos: seat.pos,
       trades: seat.trades,
+      fills: this.fillsOf(seat),
       broken: seat.broken,
       coolOffLeft: seat.lastLossSec >= 0 ? Math.max(0, Math.ceil(COOL_OFF_MIN - (sec - seat.lastLossSec) / 60)) : 0,
       tradesLeft: MAX_TRADES - seat.trades.length - (seat.pos ? 1 : 0),
@@ -334,7 +393,7 @@ export class Practice {
     if (!s || !t) throw new ApiError(400, 'That is not one of your practice trades.');
     if (s.secret && !this.revealed(s, memberId)) throw new ApiError(409, 'Share trades from a secret day once you have finished it.');
     const sum = this.summary(s, memberId);
-    return { sessionId: s.id, sessionName: s.name, symbol: sum.symbol, side: t.side, entry: t.entry, exit: t.exit, resultPct: t.resultPct, heldMin: Math.round(t.closedMin - t.openedMin), keptRules: !t.brokeRule };
+    return { sessionId: s.id, sessionName: s.name, symbol: sum.symbol, side: t.side, entry: t.entry, exit: t.exit, resultPct: t.resultPct, heldMin: Math.round(t.closedMin - t.openedMin), keptRules: !t.brokeRule, qty: t.qty ?? SHARES, entries: t.entries ?? 1, ...(t.pnl !== undefined ? { pnl: t.pnl } : {}) };
   }
 
   // ------------------------------------------------------------ routes
@@ -610,7 +669,19 @@ export class Practice {
             return fill(t.side === 'long' ? 'sell' : 'buy', t.exit);
           }
           if (action !== 'long' && action !== 'short') throw new ApiError(400, 'action is long, short or flatten');
-          if (seat.pos) throw new ApiError(409, 'You already have a position: flatten it first.');
+          if (seat.pos && seat.pos.side !== action) throw new ApiError(409, `You are ${seat.pos.side}: flatten first to go ${action}.`);
+          if (seat.pos) {
+            // Adding in the same direction: another lot at the touch, the entry becomes the average.
+            const n = seat.pos.entries ?? 1;
+            if (n >= MAX_ENTRIES) throw new ApiError(409, `${MAX_ENTRIES} entries is the most one position can have.`);
+            const px = action === 'long' ? q.ask : q.bid;
+            const qty = seat.pos.qty ?? SHARES;
+            seat.pos.entry = Math.round(((seat.pos.entry * qty + px * SHARES) / (qty + SHARES)) * 10000) / 10000;
+            seat.pos.qty = qty + SHARES;
+            seat.pos.entries = n + 1;
+            this.addFill(seat, { sec, side: action === 'long' ? 'buy' : 'sell', price: px, qty: SHARES, kind: 'add', n: seat.trades.length });
+            return fill(action === 'long' ? 'buy' : 'sell', px);
+          }
           if (seat.trades.length >= MAX_TRADES) throw new ApiError(409, `All ${MAX_TRADES} trades used: that is the session's limit.`);
           const sinceMin = seat.lastLossSec >= 0 ? (sec - seat.lastLossSec) / 60 : Infinity;
           const breaking = sinceMin < COOL_OFF_MIN;
@@ -619,7 +690,8 @@ export class Practice {
             return { status: 409, body: { error: `Your last trade was a loss ${ago < 1 ? 'less than a minute' : `${ago} minute${ago === 1 ? '' : 's'}`} ago. The rule is ${COOL_OFF_MIN} minutes before the next one.`, rule: 'cool-off', minutesLeft: Math.ceil(COOL_OFF_MIN - sinceMin) } };
           }
           if (breaking) seat.broken++;
-          seat.pos = { side: action, entry: action === 'long' ? q.ask : q.bid, openedSec: sec, brokeRule: breaking };
+          seat.pos = { side: action, entry: action === 'long' ? q.ask : q.bid, qty: SHARES, entries: 1, openedSec: sec, brokeRule: breaking };
+          if (seat.fills || !seat.trades.length) this.addFill(seat, { sec, side: action === 'long' ? 'buy' : 'sell', price: seat.pos.entry, qty: SHARES, kind: 'entry', n: seat.trades.length });
           return fill(action === 'long' ? 'buy' : 'sell', seat.pos.entry);
         },
       },
@@ -632,9 +704,10 @@ export class Practice {
           const seat = this.seat(s, me!.id);
           if (!seat || seat.state !== 'done') throw new ApiError(409, 'Post the result once you have finished.');
           const { rows } = this.board(s, me!.id);
-          const row = rows.find((r) => r.memberId === me!.id) as unknown as { rank: number | null; resultPct: number; trades: number; kept: number };
+          const row = rows.find((r) => r.memberId === me!.id) as unknown as { rank: number | null; resultPct: number; pnl: number; trades: number; kept: number };
           const finished = rows.filter((r) => r.status === 'finished').length;
           const sign = (x: number) => `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(x).toFixed(2)}%`;
+          const usd = (x: number) => `${x > 0 ? '+' : x < 0 ? '−' : ''}$${Math.abs(Math.round(x)).toLocaleString('en-US')}`;
           const nth = (n: number) => (n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : `${n}th`);
           const extra = typeof body.text === 'string' ? body.text.trim().slice(0, 2000) : '';
           const sum = this.summary(s, me!.id);
@@ -643,7 +716,7 @@ export class Practice {
             memberId: me!.id,
             ts: new Date().toISOString(),
             kind: 'result',
-            text: `${s.kind === 'competition' ? 'Competition' : 'Practice'} "${s.name}" (${sum.label}): ${row.rank ? `${nth(row.rank)} of ${finished} so far, ` : ''}${sign(row.resultPct)}, ${row.trades} trade${row.trades === 1 ? '' : 's'}, ${row.kept} within the rules.${extra ? `\n\n${extra}` : ''}`,
+            text: `${s.kind === 'competition' ? 'Competition' : 'Practice'} "${s.name}" (${sum.label}): ${row.rank ? `${nth(row.rank)} of ${finished} so far, ` : ''}${sign(row.resultPct)} (${usd(row.pnl)}), ${row.trades} trade${row.trades === 1 ? '' : 's'}, ${row.kept} within the rules.${extra ? `\n\n${extra}` : ''}`,
             reactions: [],
             comments: [],
           };

@@ -197,6 +197,19 @@ code, .code { font-family: ui-monospace, Menlo, monospace; }
 .add-day .row { gap: 12px; align-items: flex-end; }
 .add-day .preview { position: relative; height: 220px; margin: 12px 0; border: 1px solid #1c2530; border-radius: 10px; overflow: hidden; }
 
+.studies { gap: 6px; margin-bottom: 8px; }
+.chip.small { font-size: 12px; padding: 4px 10px; display: inline-flex; align-items: center; gap: 6px; }
+.swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+.trade-card .right-col { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+
+.compare .cmp-person { padding: 10px 0; border-top: 1px solid #1c2530; }
+.compare .cmp-person:first-of-type { border-top: 0; }
+.table-wrap { overflow-x: auto; margin-top: 8px; }
+table.cmp { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.cmp th { text-align: left; color: #9fb0c2; font-weight: 600; padding: 6px 8px; border-bottom: 1px solid #1c2530; white-space: nowrap; }
+table.cmp td { padding: 6px 8px; border-bottom: 1px solid #141b24; white-space: nowrap; }
+table.cmp .num { text-align: right; }
+
 /* phones and small tablets: the menu becomes a bottom bar; chat rooms become a row of chips */
 @media (max-width: 820px) {
   .body { flex-direction: column-reverse; }

@@ -11,7 +11,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { STEP_S, candles, madeUpDay, recordedSteps } from '../services/community/src/days.ts';
-import { COOL_OFF_MIN, MAX_TRADES, scoreOf } from '../services/community/src/practice.ts';
+import { COOL_OFF_MIN, MAX_ENTRIES, MAX_TRADES, SHARES, scoreOf } from '../services/community/src/practice.ts';
 import { spawnService, tempHome, tokenFor } from './helpers.ts';
 
 const DAY = '2026-12-09';
@@ -58,14 +58,15 @@ class Browser {
 }
 
 type Step = { s: number; p: number | null; bid: number | null; ask: number | null };
-type Row = { name: string; status: string; score?: number; resultPct?: number; trades?: number; kept?: number; rank: number | null };
+type Fill = { sec: number; side: string; price: number; qty: number; kind: string; n: number };
+type Row = { name: string; status: string; score?: number; resultPct?: number; trades?: number; kept?: number; rank: number | null; fills?: Fill[]; tradeList?: { openedSec: number; closedSec: number }[] };
 type View = {
   session: { id: string; state: string; label: string; symbol: string; seconds: number; secret: boolean; pace: string };
   sec: number;
   steps: Step[];
   quote: { bid: number; ask: number } | null;
   board: { revealed: boolean; rows: Row[] };
-  me: { state: string; pos: { side: string; entry: number } | null; trades: { resultPct: number; brokeRule: boolean; exit: number }[]; broken: number; tradesLeft: number; coolOffLeft: number } | null;
+  me: { state: string; fills: Fill[]; pos: { side: string; entry: number } | null; trades: { resultPct: number; brokeRule: boolean; exit: number }[]; broken: number; tradesLeft: number; coolOffLeft: number } | null;
 };
 
 test('practice: made-up and recorded days', async () => {
@@ -89,6 +90,12 @@ test('practice: made-up and recorded days', async () => {
   assert.ok(gap.length === 6 && gap.every((st) => st.p === null), 'no trade, no price: nothing is filled in');
   assert.ok(gap.every((st) => st.bid !== null), 'the quote carries through');
   assert.equal(r.steps.at(-1)!.p, 12.19);
+  // Lee–Ready: every trade here prints at the bid, below the mid, so it is a sell; none before the first quote.
+  const late = r.steps.filter((st) => st.s > 15);
+  assert.ok(late.every((st) => st.bv === 0 && st.sv === st.v));
+  assert.equal(r.steps[0]!.bv! + r.steps[0]!.sv!, 0, 'no quote yet: not classified');
+  const m = madeUpDay(7, 30);
+  assert.ok(m.every((st) => st.bv! + st.sv! === st.v), 'a made-up day splits its own volume');
   await assert.rejects(recordedSteps('sip', DAY, 'RGTI', '09:30', '09:32', join(home, 'store')), /5 minutes/);
   await assert.rejects(recordedSteps('sip', DAY, 'RGTI', '11:00', '11:30', join(home, 'store')), /no trades stored/);
   await assert.rejects(recordedSteps('sip', DAY, 'NOPE', '09:30', '09:40', join(home, 'store')), /nothing stored/);
@@ -141,12 +148,17 @@ test('practice: on your own time, everyone at once, recorded days', async () => 
     let ob = (await owner.call<View>('GET', `/api/practice/${id}`)).body.board;
     assert.equal(ob.revealed, false);
     const annaRow = ob.rows.find((r) => r.name === 'Anna')!;
-    assert.deepEqual([annaRow.status, annaRow.score], ['playing', undefined], 'no numbers before you finish');
+    assert.deepEqual([annaRow.status, annaRow.score, annaRow.fills], ['playing', undefined, undefined], 'no numbers and no entries before you finish');
 
     const end = await anna.call<View>('POST', `/api/practice/${id}/play`, { to: 99_999 });
     assert.equal(end.body.me!.state, 'done', 'the end of the day finishes the run');
     assert.equal(end.body.me!.pos, null, 'and closes what is open');
     assert.equal(end.body.board.revealed, true);
+    assert.equal(end.body.steps.length, (30 * 60) / STEP_S, 'once finished, the whole day to look over');
+    assert.deepEqual(end.body.me!.fills.map((f) => [f.kind, f.side, f.n]), [['entry', 'buy', 0], ['exit', 'sell', 0], ['entry', 'sell', 1], ['exit', 'buy', 1]], 'every entry and exit, in order');
+    assert.equal(end.body.me!.fills[0]!.sec, 300);
+    assert.equal(end.body.me!.fills[0]!.price, o1.body.me!.pos!.entry);
+    assert.equal(end.body.me!.fills.at(-1)!.sec, 1800, 'the close at the end of the day');
     assert.equal((await anna.call('POST', `/api/practice/${id}/play`, { to: 99_999 })).status, 409);
     await owner.call('POST', `/api/practice/${id}/play`, { to: 600 });
     const fin = await owner.call<View>('POST', `/api/practice/${id}/finish`);
@@ -154,6 +166,8 @@ test('practice: on your own time, everyone at once, recorded days', async () => 
     ob = fin.body.board;
     assert.equal(ob.revealed, true);
     const row = ob.rows.find((r) => r.name === 'Anna')!;
+    assert.equal(row.fills!.length, 4, 'after finishing, the others\u2019 entries and exits to compare');
+    assert.deepEqual(row.tradeList!.map((t) => [t.openedSec, t.closedSec]), [[300, 300], [300 + COOL_OFF_MIN * 60, 1800]]);
     assert.equal(row.score, scoreOf(row.resultPct!, 2, 2));
     assert.equal((await anna.call<{ post: { kind: string; text: string } }>('POST', `/api/practice/${id}/post-result`)).body.post.kind, 'result');
     const steps = (await anna.call<{ startHere: { id: string; done: boolean }[] }>('GET', '/api/me')).body.startHere;
@@ -216,6 +230,26 @@ test('practice: on your own time, everyone at once, recorded days', async () => 
     const limited = (await owner.call<View>('GET', `/api/practice/${tog}`)).body.me!;
     assert.deepEqual([limited.trades.length, limited.tradesLeft], [MAX_TRADES, 0], 'the trade limit holds, rule or no rule');
     assert.ok(limited.broken >= 1);
+
+    // Adding in one direction: another 1,000 at the touch, the average entry, results per lot and in dollars.
+    const add = (await anna.call<View & { me: { pos: { qty: number; entries: number; entry: number } } }>('GET', `/api/practice/${tog}`)).body;
+    assert.equal(add.me.pos!.qty, SHARES, 'one lot');
+    const a2 = await anna.call<{ me: { pos: { qty: number; entries: number; entry: number } }; quote: { bid: number } }>('POST', `/api/practice/${tog}/order`, { action: 'short' });
+    assert.deepEqual([a2.body.me.pos.qty, a2.body.me.pos.entries], [2 * SHARES, 2]);
+    assert.equal(a2.body.me.pos.entry, Math.round(((add.me.pos!.entry + a2.body.quote.bid) / 2) * 10000) / 10000, 'the average of the two entries');
+    assert.equal((await anna.call('POST', `/api/practice/${tog}/order`, { action: 'long' })).status, 409, 'flatten first to turn around');
+    for (let k = 2; k < MAX_ENTRIES; k++) assert.equal((await anna.call('POST', `/api/practice/${tog}/order`, { action: 'short' })).status, 200);
+    assert.equal((await anna.call('POST', `/api/practice/${tog}/order`, { action: 'short' })).status, 409, 'five entries at most');
+    await tick(tog, 3);
+    const out = await anna.call<{ me: { trades: { qty: number; entries: number; entry: number; exit: number; resultPct: number; pnl: number }[] } }>('POST', `/api/practice/${tog}/order`, { action: 'flatten' });
+    const t5 = out.body.me.trades.at(-1)!;
+    assert.deepEqual([t5.qty, t5.entries], [MAX_ENTRIES * SHARES, MAX_ENTRIES]);
+    const af = (await anna.call<View>('GET', `/api/practice/${tog}`)).body.me!.fills.filter((f) => f.n === 0);
+    assert.deepEqual(af.map((f) => f.kind), ['entry', 'add', 'add', 'add', 'add', 'exit'], 'adds are fills of their own');
+    assert.equal(t5.pnl, Math.round((t5.entry - t5.exit) * t5.qty * 100) / 100, 'short: dollars are (entry − exit) × shares');
+    assert.equal(t5.resultPct, Math.round(((t5.entry - t5.exit) / t5.entry) * 100 * MAX_ENTRIES * 10000) / 10000, 'counted per 1,000-share lot');
+    const card = await anna.call<{ message: { card: { qty: number; entries: number; pnl: number } } }>('POST', '/api/rooms/practice/messages', { card: { sessionId: tog, n: out.body.me.trades.length - 1 } });
+    assert.deepEqual([card.body.message.card.qty, card.body.message.card.entries, card.body.message.card.pnl], [t5.qty, t5.entries, t5.pnl]);
     await tick(tog, 400);
     const tend = (await anna.call<View>('GET', `/api/practice/${tog}`)).body;
     assert.deepEqual([tend.session.state, tend.me!.state, tend.me!.pos], ['done', 'done', null]);

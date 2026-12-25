@@ -28,6 +28,12 @@ export interface Step {
   v: number;
   bid: number | null;
   ask: number | null;
+  /**
+   * Buy and sell volume in the step (0.18.3). Recorded: Lee–Ready, each trade against the midpoint of the quote
+   * in force when it printed (above: buy, below: sell, at the mid: the tick rule). Made-up: made up with the day.
+   */
+  bv?: number;
+  sv?: number;
 }
 
 export interface DayMeta {
@@ -91,7 +97,10 @@ export function madeUpDay(seed: number, minutes: number): Step[] {
       const traded = rnd() < 0.85;
       const bid = r2(p - (wide ? 0.01 : rnd() < 0.5 ? 0 : 0.01));
       const ask = r2(bid + (wide && p >= 15 ? 0.02 : 0.01));
-      steps.push({ s: (i * per + k + 1) * STEP_S, p: traded ? p : null, v: traded ? Math.round(300 + 30000 * sigma * 100 * rnd() * (i < 15 ? 2 : 1)) : 0, bid, ask });
+      const v = traded ? Math.round(300 + 30000 * sigma * 100 * rnd() * (i < 15 ? 2 : 1)) : 0;
+      const up = steps.length && steps.at(-1)!.p !== null && traded ? Math.sign(p - steps.at(-1)!.p!) : 0;
+      const bv = Math.round(v * Math.min(0.9, Math.max(0.1, 0.5 + up * 0.2 + (rnd() - 0.5) * 0.3)));
+      steps.push({ s: (i * per + k + 1) * STEP_S, p: traded ? p : null, v, bid, ask, bv, sv: v - bv });
     }
   }
   return steps;
@@ -148,22 +157,39 @@ export async function recordedSteps(feed: string, day: string, symbol: string, f
   let bid: number | null = null;
   let ask: number | null = null;
   let inWindow = 0;
+  let lastPx: number | null = null;
+  let lastSide: 1 | -1 | 0 = 0;
   for (let k = 0; k < n; k++) {
     const end = t0 + (k + 1) * STEP_S * 1000;
     let p: number | null = null;
     let v = 0;
-    while (ti < trades.length && trades[ti]!.ms < end) {
-      p = trades[ti]!.price;
-      v += trades[ti]!.size;
+    let bv = 0;
+    let sv = 0;
+    // Quotes and trades in time order (a quote at the same moment as a trade counts as before it).
+    for (;;) {
+      const qNext = qi < quotes.length && quotes[qi]!.ms < end ? quotes[qi]! : undefined;
+      const tNext = ti < trades.length && trades[ti]!.ms < end ? trades[ti]! : undefined;
+      if (!qNext && !tNext) break;
+      if (qNext && (!tNext || qNext.ms <= tNext.ms)) {
+        if (qNext.ms >= t0) inWindow++;
+        bid = qNext.bid;
+        ask = qNext.ask;
+        qi++;
+        continue;
+      }
+      const t = tNext!;
       ti++;
+      const mid = bid !== null && ask !== null ? (bid + ask) / 2 : null;
+      let side: 1 | -1 | 0 = mid === null ? 0 : t.price > mid + 1e-9 ? 1 : t.price < mid - 1e-9 ? -1 : 0;
+      if (side === 0) side = lastPx === null || t.price === lastPx ? lastSide : t.price > lastPx ? 1 : -1;
+      if (side === 1) bv += t.size;
+      else if (side === -1) sv += t.size;
+      if (side !== 0) lastSide = side;
+      lastPx = t.price;
+      p = t.price;
+      v += t.size;
     }
-    while (qi < quotes.length && quotes[qi]!.ms < end) {
-      if (quotes[qi]!.ms >= t0) inWindow++;
-      bid = quotes[qi]!.bid;
-      ask = quotes[qi]!.ask;
-      qi++;
-    }
-    steps.push({ s: (k + 1) * STEP_S, p, v, bid, ask });
+    steps.push({ s: (k + 1) * STEP_S, p, v, bid, ask, bv, sv });
   }
   return { steps, trades: trades.length, quotes: inWindow };
 }

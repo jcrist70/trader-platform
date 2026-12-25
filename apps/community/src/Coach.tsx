@@ -1,4 +1,4 @@
-/** Coach (0.18.0 placeholder): the AI coach arrives in 0.18.3. */
+/** Coach (0.18.0 placeholder): the AI coach arrives in 0.18.5. */
 import type { Ctx } from './App';
 
 export function Coach({ ctx }: { ctx: Ctx }) {
