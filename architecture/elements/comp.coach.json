@@ -1,0 +1,23 @@
+{
+  "id": "comp.coach",
+  "kind": "component",
+  "title": "Coach",
+  "status": "is",
+  "milestone": "R1",
+  "rev": "0.19.3",
+  "home": "services/community/src/coach.ts",
+  "summary": "The AI coach in the community service: private conversations per person, one per practice session (current or past) and general ones; Claude by default (ai.anthropic), OpenAI or Ollama by the owner's choice, the model from the provider's own list, keys added in Settings (left menu, or from the coach itself) on the platform's Mac; no limits of the platform's own on answer length, effort, history or questions; beside each session, without leaving it; reads only what each person allows (their own record up to their clock, others' trades once revealed, their Tutor screen when asked from the Tutor); no buy or sell calls, predictions or personal financial advice. Shown in the community and in the Tutor's Coach tab.",
+  "dependsOn": [
+    "svc.community",
+    "comp.practice"
+  ],
+  "adr": [
+    "0026"
+  ],
+  "evidence": [
+    "services/community/src/coach.ts",
+    "apps/community/src/Coach.tsx",
+    "apps/tutor/src/renderer/src/CoachPanel.tsx",
+    "tests/coach.test.ts"
+  ]
+}

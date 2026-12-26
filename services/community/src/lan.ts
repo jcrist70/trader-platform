@@ -9,7 +9,8 @@
  * behalf); the WebSocket checks the Origin the same way; a strict Content-Security-Policy; no CORS at all.
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { networkInterfaces } from 'node:os';
+import { execFileSync } from 'node:child_process';
+import { hostname, networkInterfaces } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { checkPasscode, clearCookie, cookieOf, hashPasscode, newCode, newToken, sessionCookie, sha256, Throttle, validName, validPasscode, SESSION_DAYS } from './auth.ts';
@@ -58,10 +59,46 @@ const str = (v: unknown, max: number, what: string): string => {
   return s;
 };
 
+/**
+ * The addresses family devices can open, best first (0.19.4). A Mac has addresses no phone can reach: the bridge
+ * a virtual machine makes (bridge100, 192.168.64.1 for the Claude app's workspace, Docker, UTM), VPN tunnels
+ * (utun), AirDrop's (awdl, llw) and self-assigned 169.254 ones. Those are left out; the Wi-Fi or Ethernet address
+ * (en0, en1…) on a home range is kept, after the Mac's Bonjour name (name.local, 0.19.5), which stays the same when
+ * the router gives the Mac a new number. The addresses are read fresh each time they are shown. TP_COMMUNITY_ADDRESS, if set, comes first of all.
+ */
+let bonjour: string | null | undefined;
+/** The Mac's Bonjour name (System Settings → General → Sharing → Local hostname), e.g. "Johns-Mac". */
+export function bonjourName(): string | null {
+  if (bonjour !== undefined) return bonjour;
+  let n = '';
+  if (process.platform === 'darwin') {
+    try {
+      n = execFileSync('scutil', ['--get', 'LocalHostName'], { encoding: 'utf8', timeout: 2000 }).trim();
+    } catch {
+      n = '';
+    }
+  }
+  if (!n) n = hostname().split('.')[0] ?? '';
+  bonjour = /^[a-z0-9-]{1,63}$/i.test(n) ? n : null;
+  return bonjour;
+}
+
 export function lanAddresses(port: number): string[] {
-  const out: string[] = [];
-  for (const list of Object.values(networkInterfaces())) for (const a of list ?? []) if (a.family === 'IPv4' && !a.internal) out.push(`http://${a.address}:${port}`);
-  return out;
+  const nets = networkInterfaces();
+  const rank = (iface: string, ip: string) => (/^(en|eth|wl)/.test(iface) ? 0 : 2) + (/^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip) ? 0 : 1);
+  const found: { url: string; r: number }[] = [];
+  for (const [iface, list] of Object.entries(nets))
+    for (const a of list ?? [])
+      if (a.family === 'IPv4' && !a.internal && !/^(bridge|utun|vmnet|vboxnet|docker|br-|veth|llw|awdl|anpi|ap\d|gif|stf|tun|tap)/.test(iface) && !a.address.startsWith('169.254.'))
+        found.push({ url: `http://${a.address}:${port}`, r: rank(iface, a.address) });
+  found.sort((x, y) => x.r - y.r);
+  const out = found.map((f) => f.url);
+  // The Bonjour name first: it stays the same when the router hands the Mac a new number.
+  const name = bonjourName();
+  if (out.length && name) out.unshift(`http://${name}.local:${port}`);
+  const fixed = process.env.TP_COMMUNITY_ADDRESS?.trim().replace(/\/$/, '');
+  if (fixed) out.unshift(/:\d+$/.test(fixed) ? fixed : `${fixed}:${port}`);
+  return [...new Set(out)];
 }
 
 export const publicMember = (m: Member) => ({ id: m.id, name: m.name, role: m.role, color: m.color, createdAt: m.createdAt });
@@ -73,6 +110,8 @@ export class Lan {
   private throttle = new Throttle();
   private routes: ApiRoute[];
   port = 0;
+  /** Origins allowed to frame /embed/ pages (0.19.0): the master's own, on this Mac. */
+  framers: () => string[] = () => [];
   /** Set by the practice engine (0.18.1): turns {sessionId, n} into a card from the member's own trade. */
   cardFor: (memberId: string, ref: unknown) => TradeCard | undefined = () => {
     throw new ApiError(400, 'no practice trades to share yet');
@@ -165,7 +204,7 @@ export class Lan {
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const url = new URL(req.url ?? '/', 'http://x');
     const send = (status: number, body: string | Buffer, type: string, headers: Record<string, string> = {}) => {
-      res.writeHead(status, {
+      const all: Record<string, string> = {
         'content-type': type,
         'cache-control': 'no-store',
         'x-content-type-options': 'nosniff',
@@ -173,7 +212,10 @@ export class Lan {
         'referrer-policy': 'no-referrer',
         'content-security-policy': "default-src 'self'; connect-src 'self' ws: wss:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
         ...headers,
-      });
+      };
+      // An empty value drops the header (the /embed/ pages drop x-frame-options and use frame-ancestors).
+      for (const k of Object.keys(all)) if (all[k] === '') delete all[k];
+      res.writeHead(status, all);
       res.end(body);
     };
     try {
@@ -185,6 +227,15 @@ export class Lan {
           return a ? send(200, a.body, a.type) : send(404, 'not found', 'text/plain');
         }
         if (url.pathname === '/favicon.ico') return send(204, '', 'text/plain');
+        // The coach may be shown inside the Tutor (0.19.0): only /embed/ pages, and only framed by the master's
+        // own pages on this Mac.
+        if (url.pathname.startsWith('/embed/')) {
+          const framers = this.framers();
+          return send(200, this.app.html(), 'text/html; charset=utf-8', {
+            'x-frame-options': '',
+            'content-security-policy': `default-src 'self'; connect-src 'self' ws: wss:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; frame-ancestors ${framers.length ? framers.join(' ') : "'none'"}; base-uri 'none'; form-action 'self'`,
+          });
+        }
         return send(200, this.app.html(), 'text/html; charset=utf-8');
       }
       const method = (req.method ?? 'GET') as ApiRoute['method'];

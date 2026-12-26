@@ -4,17 +4,20 @@
  * unlike them it also answers on the home network (lan.ts), where members sign in from their own devices.
  * It holds no trading or market-data keys and never calls the order engine or the master.
  *
- * Network: TP_COMMUNITY_HOST (default 0.0.0.0 in DEV and PROD, 127.0.0.1 in TEST) and TP_COMMUNITY_PORT (default
+ * Network: TP_COMMUNITY_ADDRESS (the address put first in invitation links, 0.19.4), TP_COMMUNITY_HOST (default 0.0.0.0 in DEV and PROD, 127.0.0.1 in TEST) and TP_COMMUNITY_PORT (default
  * 47545 in DEV, 47445 in PROD, any free port in TEST). The address members use is written to run/community-lan.json.
  */
 import type { IncomingMessage } from 'node:http';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { HttpError, PLATFORM_VERSION, readJson, runAsMain } from '@tp/service-kit';
+import { readServiceRecord } from '@tp/instance';
 import { communityHtml, buildCommunity } from '../../../apps/community/build.ts';
 import { newCode, sha256, validName } from './auth.ts';
 import { Lan, lanAddresses } from './lan.ts';
 import { Practice } from './practice.ts';
+import { toolRoutes } from './tools.ts';
+import { Coach } from './coach.ts';
 import { Store } from './store.ts';
 
 let store: Store | undefined;
@@ -39,7 +42,19 @@ await runAsMain({
       (l) => {
         practice = new Practice(l, store!, (event, fields) => ctx.log(event, fields), ctx.mode === 'test' && process.env.TP_PRACTICE_CLOCK === 'manual');
         practice.resume();
-        return practice.routes();
+        l.framers = () => {
+          const m = readServiceRecord(ctx.root, 'master');
+          return m ? [`http://127.0.0.1:${m.port}`, `http://localhost:${m.port}`] : [];
+        };
+        const coach = new Coach(
+          l,
+          store!,
+          practice,
+          (name) => ctx.store.get(name),
+          (name, value) => (value === undefined ? void ctx.store.delete(name) : ctx.store.set(name, value)),
+          (event, fields) => ctx.log(event, fields),
+        );
+        return [...practice.routes(), ...coach.routes(), ...toolRoutes(ctx.root, ctx.mode)];
       },
     );
     const owner = () => store!.state.members.find((m) => m.role === 'owner');

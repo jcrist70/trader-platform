@@ -50,6 +50,8 @@ export interface DayMeta {
   trades: number;
   quotes: number;
   steps: number;
+  /** Picked at random for one session (0.18.8): not listed among the added days. */
+  random?: boolean;
 }
 
 const r2 = (x: number) => Math.round(x * 100) / 100;
@@ -145,10 +147,30 @@ export async function recordedSteps(feed: string, day: string, symbol: string, f
   const t1 = etToEpoch(day, to);
   const minutes = (t1 - t0) / 60_000;
   if (minutes < 5 || minutes > 390) throw new Error('a window is 5 minutes to 6½ hours');
+  const tape = await loadTape(feed, day, symbol, store);
+  return stepsOf(tape, day, symbol, from, to);
+}
+
+interface Tape {
+  trades: { ms: number; price: number; size: number }[];
+  quotes: { ms: number; bid: number; ask: number }[];
+}
+
+/** A stored day's trades and quotes, in time order (read once, used for as many windows as needed). */
+async function loadTape(feed: string, day: string, symbol: string, store: string): Promise<Tape> {
   const dir = join(store, 'tapes', feed, day, symbol);
   if (!existsSync(dir)) throw new Error(`nothing stored for ${symbol} on ${day} (${feed})`);
-  const trades = ((await readTape(dir, 'trades')) as { ts: string; price: number; size: number }[]).map((t) => ({ ms: msOf(t.ts), price: t.price, size: t.size })).filter((t) => t.ms >= t0 && t.ms < t1).sort((a, b) => a.ms - b.ms);
-  const quotes = ((await readTape(dir, 'quotes')) as { ts: string; bid: number; ask: number }[]).map((q) => ({ ms: msOf(q.ts), bid: q.bid, ask: q.ask })).filter((q) => q.ms < t1 && q.bid > 0 && q.ask > 0).sort((a, b) => a.ms - b.ms);
+  const trades = ((await readTape(dir, 'trades')) as { ts: string; price: number; size: number }[]).map((t) => ({ ms: msOf(t.ts), price: t.price, size: t.size })).sort((a, b) => a.ms - b.ms);
+  const quotes = ((await readTape(dir, 'quotes')) as { ts: string; bid: number; ask: number }[]).map((q) => ({ ms: msOf(q.ts), bid: q.bid, ask: q.ask })).filter((q) => q.bid > 0 && q.ask > 0).sort((a, b) => a.ms - b.ms);
+  return { trades, quotes };
+}
+
+function stepsOf(tape: Tape, day: string, symbol: string, from: string, to: string): { steps: Step[]; trades: number; quotes: number } {
+  const t0 = etToEpoch(day, from);
+  const t1 = etToEpoch(day, to);
+  const minutes = (t1 - t0) / 60_000;
+  const trades = tape.trades.filter((t) => t.ms >= t0 && t.ms < t1);
+  const quotes = tape.quotes.filter((q) => q.ms < t1);
   if (!trades.length) throw new Error(`no trades stored for ${symbol} between ${from} and ${to} ET on ${day}`);
   const n = Math.round((minutes * 60) / STEP_S);
   const steps: Step[] = [];
@@ -215,4 +237,64 @@ export class DayFiles {
     if (!s) this.cache.set(id, (s = JSON.parse(readFileSync(join(this.dir, `${id}.json`), 'utf8')) as Step[]));
     return s;
   }
+}
+
+// ------------------------------------------------------------------ a random recorded window
+
+export interface RandomAsk {
+  /** A symbol, or undefined for any stored symbol. */
+  symbol?: string;
+  /** A stored day (YYYY-MM-DD), or undefined for any. */
+  day?: string;
+  /** A start (HH:MM ET), or undefined for any start in regular hours. */
+  from?: string;
+  minutes: number;
+}
+
+const hhmm = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+
+/**
+ * Picks a stored day, symbol and start at random, within what the person fixed, and copies that window. Only a
+ * window with real trading in it (at least one trade a minute on average) is taken; up to 20 tries.
+ */
+export async function randomWindow(ask: RandomAsk, store = storeRoot(), rnd: () => number = Math.random): Promise<{ feed: string; day: string; symbol: string; from: string; to: string; steps: Step[]; trades: number; quotes: number }> {
+  if (!Number.isInteger(ask.minutes) || ask.minutes < 5 || ask.minutes > 390) throw new Error('a window is 5 minutes to 6½ hours');
+  if (ask.symbol !== undefined && !SYMBOL.test(ask.symbol)) throw new Error('symbol is not valid');
+  if (ask.day !== undefined && !DAY.test(ask.day)) throw new Error('day is not valid');
+  if (ask.from !== undefined && !HHMM.test(ask.from)) throw new Error('start is HH:MM (ET)');
+  // One candidate per day and symbol: SIP where both feeds were stored.
+  const pairs = new Map<string, { feed: string; day: string; symbol: string }>();
+  for (const d of storedDays(store)) {
+    if (ask.day && d.day !== ask.day) continue;
+    for (const sym of d.symbols) {
+      if (ask.symbol && sym !== ask.symbol) continue;
+      const key = `${d.day} ${sym}`;
+      if (!pairs.has(key) || d.feed === 'sip') pairs.set(key, { feed: d.feed, day: d.day, symbol: sym });
+    }
+  }
+  const all = [...pairs.values()];
+  if (!all.length) throw new Error(`nothing stored${ask.symbol ? ` for ${ask.symbol}` : ''}${ask.day ? ` on ${ask.day}` : ''}`);
+  const open = 9 * 60 + 30;
+  const latest = 16 * 60 - ask.minutes;
+  if (ask.from) {
+    const [h, m] = ask.from.split(':').map(Number);
+    if (h! * 60 + m! + ask.minutes > 20 * 60) throw new Error('that window runs past 20:00 ET');
+  }
+  const tapes = new Map<string, Tape>();
+  for (let tries = 0; tries < 20; tries++) {
+    const c = all[Math.floor(rnd() * all.length)]!;
+    const startMin = ask.from ? Number(ask.from.slice(0, 2)) * 60 + Number(ask.from.slice(3)) : open + 5 * Math.floor((rnd() * (Math.max(open, latest) - open + 5)) / 5);
+    const from = hhmm(startMin);
+    const to = hhmm(startMin + ask.minutes);
+    const key = `${c.feed} ${c.day} ${c.symbol}`;
+    let tape = tapes.get(key);
+    if (!tape) tapes.set(key, (tape = await loadTape(c.feed, c.day, c.symbol, store)));
+    try {
+      const got = stepsOf(tape, c.day, c.symbol, from, to);
+      if (got.trades >= ask.minutes) return { ...c, from, to, ...got };
+    } catch {
+      /* no trades in this window: try another */
+    }
+  }
+  throw new Error('no window with enough trading was found; fix the symbol, day or start, or store more days');
 }

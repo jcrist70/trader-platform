@@ -25,6 +25,7 @@ import {
   type IndicatorConfig,
 } from "./indicatorConfig";
 import { IndicatorPanel } from "./IndicatorPanel";
+import { CoachPanel } from "./CoachPanel";
 import { rthOpenSecForUnixSec } from "./indicators";
 import { SessionAssistHud } from "./SessionAssistHud";
 import { Ema9CloseStateHud } from "./Ema9CloseStateHud";
@@ -180,6 +181,7 @@ export function App() {
   const [barRecvCount, setBarRecvCount] = useState(0);
   const [chartPaint, setChartPaint] = useState("none");
   const [indPanelOpen, setIndPanelOpen] = useState(false);
+  const [coachOpen, setCoachOpen] = useState(false);
   const [indicatorConfig, setIndicatorConfig] = useState<IndicatorConfig>(() => loadIndicatorConfig());
   /** SIP tick-rule buy/sell by bar time — never invent when absent */
   const [footprints, setFootprints] = useState(() => new Map<number, FootprintBar>());
@@ -994,15 +996,37 @@ export function App() {
               position: "relative",
             }}
           >
+            {!coachOpen ? (
             <IndicatorPanel
               open={indPanelOpen}
-              onOpenChange={setIndPanelOpen}
+              onOpenChange={(o) => {
+                setIndPanelOpen(o);
+                if (o) setCoachOpen(false);
+              }}
               config={indicatorConfig}
               onConfigChange={(cfg) => {
                 setIndicatorConfig(cfg);
                 saveIndicatorConfig(cfg);
               }}
             />
+            ) : null}
+            {!indPanelOpen ? (
+              <CoachPanel
+                open={coachOpen}
+                onOpenChange={setCoachOpen}
+                screen={() => {
+                  // What the coach may see of the Tutor (platform 0.19.0): only the replay up to its current time.
+                  const et = (ms: number) => new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(ms));
+                  const bars = sessionBars.filter((b) => simNowMs == null || b.time * 1000 < simNowMs).slice(-60);
+                  const rows = ledger.slice(-20);
+                  return [
+                    `Tutor: ${symbol} on ${date} (a recorded day replayed), replay time ${simNowMs != null ? `${et(simNowMs)} ET` : "not started"}. Orders: ${qty} shares.`,
+                    rows.length ? `Their ledger (newest last):\n${rows.map((r) => `${r.side} ${r.qty} @ ${r.entryAvg}${r.status === "closed" ? ` → ${r.exitAvg ?? "?"}, P/L ${r.realizedPl ?? "?"}` : " (open)"}`).join("\n")}` : "No trades yet on this replay.",
+                    bars.length ? `Last ${bars.length} one-minute candles they have seen (time open high low close volume):\n${bars.map((b) => `${et(b.time * 1000)} ${b.open} ${b.high} ${b.low} ${b.close} ${b.volume}`).join("\n")}` : "",
+                  ].filter(Boolean).join("\n\n");
+                }}
+              />
+            ) : null}
             <CandleChart
               sessionBars={sessionBars}
               resetBars={resetBars}

@@ -65,6 +65,8 @@ export interface Reply {
   status: number;
   body: unknown;
   contentType?: string;
+  /** Extra response headers (0.18.5: the master's sign-in cookie). */
+  headers?: Record<string, string>;
 }
 
 export interface Route {
@@ -149,10 +151,10 @@ interface ChannelState {
   clients: Set<WebSocket>;
 }
 
-function json(res: ServerResponse, status: number, body: unknown, contentType = 'application/json'): void {
+function json(res: ServerResponse, status: number, body: unknown, contentType = 'application/json', headers: Record<string, string> = {}): void {
   // A Buffer goes out as bytes (0.17.0: report images); anything else as JSON or text.
   const payload = Buffer.isBuffer(body) ? body : contentType === 'application/json' ? JSON.stringify(body) : String(body);
-  res.writeHead(status, { 'content-type': contentType, 'cache-control': 'no-store' });
+  res.writeHead(status, { 'content-type': contentType, 'cache-control': 'no-store', ...headers });
   res.end(payload);
 }
 
@@ -288,7 +290,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     }
     try {
       const reply = await route.handler(req, ctx);
-      json(res, reply.status, reply.body, reply.contentType);
+      json(res, reply.status, reply.body, reply.contentType, reply.headers);
     } catch (err) {
       if (err instanceof HttpError) return json(res, err.status, { error: 'request', detail: err.message });
       log('route_error', { path: url.pathname, message: (err as Error).message });

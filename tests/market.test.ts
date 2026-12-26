@@ -114,7 +114,8 @@ describe('market hub with keys', () => {
       env: { ...process.env, TP_HOME: home, TP_SECRET_STORE: 'file' },
     });
     assert.equal(r.status, 0, r.stderr);
-    assert.equal(r.stdout.trim(), `http://127.0.0.1:${master.port}/desk#t=${tokenFor(master.root, 'test', 'master')}`, 'no order engine running: master token only');
+    // 0.18.5: through /signin, which keeps this browser signed in for the community's Tools links.
+    assert.equal(r.stdout.trim(), `http://127.0.0.1:${master.port}/signin#t=${tokenFor(master.root, 'test', 'master')}&to=desk`, 'no order engine running: master token only');
   });
 });
 

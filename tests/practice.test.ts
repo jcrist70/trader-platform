@@ -10,8 +10,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { STEP_S, candles, madeUpDay, recordedSteps } from '../services/community/src/days.ts';
-import { COOL_OFF_MIN, MAX_ENTRIES, MAX_TRADES, SHARES, scoreOf } from '../services/community/src/practice.ts';
+import { STEP_S, candles, madeUpDay, randomWindow, recordedSteps } from '../services/community/src/days.ts';
+import { COOL_OFF_MIN, SHARES, scoreOf } from '../services/community/src/practice.ts';
 import { spawnService, tempHome, tokenFor } from './helpers.ts';
 
 const DAY = '2026-12-09';
@@ -66,8 +66,10 @@ type View = {
   steps: Step[];
   quote: { bid: number; ask: number } | null;
   board: { revealed: boolean; rows: Row[] };
-  me: { state: string; fills: Fill[]; pos: { side: string; entry: number } | null; trades: { resultPct: number; brokeRule: boolean; exit: number }[]; broken: number; tradesLeft: number; coolOffLeft: number } | null;
+  me: { state: string; fills: Fill[]; pos: { side: string; entry: number } | null; trades: { resultPct: number; brokeRule: boolean; exit: number }[]; broken: number; coolOffLeft: number } | null;
 };
+
+const MAX_ENTRIES = 5;
 
 test('practice: made-up and recorded days', async () => {
   const a = madeUpDay(12345, 60);
@@ -100,6 +102,13 @@ test('practice: made-up and recorded days', async () => {
   await assert.rejects(recordedSteps('sip', DAY, 'RGTI', '11:00', '11:30', join(home, 'store')), /no trades stored/);
   await assert.rejects(recordedSteps('sip', DAY, 'NOPE', '09:30', '09:40', join(home, 'store')), /nothing stored/);
   await assert.rejects(recordedSteps('sip', '../x', 'RGTI', '09:30', '09:40', join(home, 'store')), /not valid/);
+
+  // A random window: within what was fixed, with real trading in it.
+  const w = await randomWindow({ minutes: 10 }, join(home, 'store'), () => 0);
+  assert.deepEqual([w.symbol, w.day, w.from, w.to, w.steps.length], ['RGTI', DAY, '09:30', '09:40', 120]);
+  assert.deepEqual(w.steps, r.steps, 'the same copy as picking it by hand');
+  await assert.rejects(randomWindow({ minutes: 10, from: '11:00' }, join(home, 'store')), /no window with enough trading/);
+  await assert.rejects(randomWindow({ minutes: 10, symbol: 'NOPE' }, join(home, 'store')), /nothing stored for NOPE/);
 });
 
 test('practice: on your own time, everyone at once, recorded days', async () => {
@@ -169,9 +178,21 @@ test('practice: on your own time, everyone at once, recorded days', async () => 
     assert.equal(row.fills!.length, 4, 'after finishing, the others\u2019 entries and exits to compare');
     assert.deepEqual(row.tradeList!.map((t) => [t.openedSec, t.closedSec]), [[300, 300], [300 + COOL_OFF_MIN * 60, 1800]]);
     assert.equal(row.score, scoreOf(row.resultPct!, 2, 2));
-    assert.equal((await anna.call<{ post: { kind: string; text: string } }>('POST', `/api/practice/${id}/post-result`)).body.post.kind, 'result');
+    const shared = await anna.call<{ post: { kind: string; text: string } }>('POST', `/api/practice/${id}/post-result`, { text: 'Waited after the loss.' });
+    assert.equal(shared.body.post.kind, 'result');
+    assert.match(shared.body.post.text, /1\. Long 1,000: 9:35 @ [\d.]+ → 9:35 @ [\d.]+, −[\d.]+% \(−\$\d+\), rules kept\n2\. Short 1,000: 9:50/, 'every trade in the one post');
+    assert.match(shared.body.post.text, /Waited after the loss\.$/);
+    assert.equal((await anna.call('POST', `/api/practice/${id}/post-result`)).status, 409, 'once per session');
+    assert.equal((await anna.call<View & { me: { shared: boolean } }>('GET', `/api/practice/${id}`)).body.me.shared, true);
+    const line = (await owner.call<{ messages: { text: string }[] }>('GET', '/api/rooms/practice/messages')).body.messages.at(-1);
+    assert.match(line?.text ?? '', /^Shared my session/, 'a line in #practice points to it');
     const steps = (await anna.call<{ startHere: { id: string; done: boolean }[] }>('GET', '/api/me')).body.startHere;
     assert.equal(steps.find((s) => s.id === 'practice')!.done, true, 'a finished run counts');
+
+    // ---- tools: the owner's links to the master (no tokens); nobody else sees them
+    assert.equal((await anna.call('GET', '/api/tools')).status, 403);
+    const tools = (await owner.call<{ running: boolean; tools: { id: string; url: string | null }[] }>('GET', '/api/tools')).body;
+    assert.deepEqual([tools.running, tools.tools.map((t) => t.id)], [false, ['trader', 'tutor', 'stat', 'trendstat', 'desk']], 'no master in this test: links closed');
 
     // ---- recorded days: the owner copies one in; members only choose it
     assert.equal((await anna.call('GET', '/api/days/store')).status, 403, 'only the owner browses the store');
@@ -208,8 +229,18 @@ test('practice: on your own time, everyone at once, recorded days', async () => 
     assert.equal((await anna.call('POST', '/api/rooms/practice/messages', { card: { sessionId: cid, n: 0 } })).status, 201);
     assert.equal((await owner.call('DELETE', `/api/days/${added.body.day.id}`)).status, 409, 'an open session uses the day');
 
+    // Random picks: the owner from the store (kept secret, even from the owner), anyone from the added days.
+    const rnd = await owner.call<View & { session: { random: unknown; seconds: number } }>('POST', '/api/practice', { kind: 'competition', random: { symbol: 'RGTI', from: '09:35', minutes: 15 } });
+    assert.equal(rnd.status, 201);
+    assert.deepEqual([rnd.body.session.secret, rnd.body.session.symbol, rnd.body.session.seconds], [true, '?', 900], 'secret for whoever opened it too');
+    assert.deepEqual(rnd.body.session.random, { symbol: 'RGTI', from: '09:35', minutes: 15 }, 'kept, to pick the same way again');
+    assert.deepEqual((await anna.call<{ days: { id: string }[] }>('GET', '/api/days')).body.days.map((d) => d.id), [added.body.day.id], 'a random pick is not listed among the added days');
+    assert.equal((await anna.call('POST', '/api/practice', { kind: 'competition', random: { minutes: 15 } })).status, 403, 'only the owner picks from the store');
+    const fromAdded = await anna.call<View & { session: { random: unknown } }>('POST', '/api/practice', { kind: 'practice', random: 'added' });
+    assert.deepEqual([fromAdded.status, fromAdded.body.session.random, fromAdded.body.session.seconds], [201, 'added', 600]);
+
     // ---- everyone at once
-    const tog = (await owner.call<View>('POST', '/api/practice', { kind: 'competition', pace: 'together', minutes: 30, speed: 30 })).body.session.id;
+    const tog = (await owner.call<View>('POST', '/api/practice', { kind: 'competition', pace: 'together', minutes: 30, speed: 30, maxEntries: MAX_ENTRIES })).body.session.id;
     assert.equal((await anna.call('POST', `/api/practice/${tog}/join`)).status, 200);
     assert.equal((await anna.call('POST', `/api/practice/${tog}/play`, { to: 60 })).status, 409, 'the clock is shared');
     assert.equal((await anna.call('POST', `/api/practice/${tog}/start`)).status, 403);
@@ -223,12 +254,22 @@ test('practice: on your own time, everyone at once, recorded days', async () => 
     assert.deepEqual([tv.sec, tv.steps.length], [60, 12]);
     assert.equal((await owner.call<View>('POST', `/api/practice/${tog}/speed`, { speed: 60 })).body.session.state, 'live');
     await anna.call('POST', `/api/practice/${tog}/order`, { action: 'short' });
-    for (let k = 0; k < MAX_TRADES + 1; k++) {
+    for (let k = 0; k < 8; k++) {
       await owner.call('POST', `/api/practice/${tog}/order`, { action: 'long', override: true });
       await owner.call('POST', `/api/practice/${tog}/order`, { action: 'flatten' });
     }
     const limited = (await owner.call<View>('GET', `/api/practice/${tog}`)).body.me!;
-    assert.deepEqual([limited.trades.length, limited.tradesLeft], [MAX_TRADES, 0], 'the trade limit holds, rule or no rule');
+    assert.equal(limited.trades.length, 8, 'no limit on the number of trades');
+
+    // Limits only when the session is opened with them.
+    const capped = (await owner.call<View & { session: { maxTrades: number } }>('POST', '/api/practice', { kind: 'competition', minutes: 30, maxTrades: 2 })).body;
+    assert.equal(capped.session.maxTrades, 2);
+    await owner.call('POST', `/api/practice/${capped.session.id}/play`, { to: 60 });
+    for (let k = 0; k < 2; k++) {
+      await owner.call('POST', `/api/practice/${capped.session.id}/order`, { action: 'long', override: true });
+      await owner.call('POST', `/api/practice/${capped.session.id}/order`, { action: 'flatten' });
+    }
+    assert.equal((await owner.call('POST', `/api/practice/${capped.session.id}/order`, { action: 'long', override: true })).status, 409, 'this one allows 2 trades');
     assert.ok(limited.broken >= 1);
 
     // Adding in one direction: another 1,000 at the touch, the average entry, results per lot and in dollars.
@@ -239,7 +280,7 @@ test('practice: on your own time, everyone at once, recorded days', async () => 
     assert.equal(a2.body.me.pos.entry, Math.round(((add.me.pos!.entry + a2.body.quote.bid) / 2) * 10000) / 10000, 'the average of the two entries');
     assert.equal((await anna.call('POST', `/api/practice/${tog}/order`, { action: 'long' })).status, 409, 'flatten first to turn around');
     for (let k = 2; k < MAX_ENTRIES; k++) assert.equal((await anna.call('POST', `/api/practice/${tog}/order`, { action: 'short' })).status, 200);
-    assert.equal((await anna.call('POST', `/api/practice/${tog}/order`, { action: 'short' })).status, 409, 'five entries at most');
+    assert.equal((await anna.call('POST', `/api/practice/${tog}/order`, { action: 'short' })).status, 409, 'the session was opened with 5 entries a position');
     await tick(tog, 3);
     const out = await anna.call<{ me: { trades: { qty: number; entries: number; entry: number; exit: number; resultPct: number; pnl: number }[] } }>('POST', `/api/practice/${tog}/order`, { action: 'flatten' });
     const t5 = out.body.me.trades.at(-1)!;
@@ -255,8 +296,14 @@ test('practice: on your own time, everyone at once, recorded days', async () => 
     assert.deepEqual([tend.session.state, tend.me!.state, tend.me!.pos], ['done', 'done', null]);
     assert.equal(tend.board.rows[0]!.rank, 1);
 
+    // Use again: the very same day, with the settings picked anew.
+    const again = await anna.call<View & { session: { id: string; seconds: number } }>('POST', '/api/practice', { kind: 'practice', sameDayAs: tog });
+    assert.equal(again.body.session.seconds, 1800);
+    const replay = await anna.call<{ steps: Step[] }>('POST', `/api/practice/${again.body.session.id}/play`, { to: 60 });
+    assert.deepEqual(replay.body.steps, tv.steps, 'the same made-up day, step for step');
+    assert.equal((await anna.call('POST', '/api/practice', { sameDayAs: 'nope' })).status, 400);
     const list = (await owner.call<{ sessions: { id: string }[] }>('GET', '/api/practice')).body.sessions;
-    assert.deepEqual(list.map((s) => s.id), [tog, cid, id]);
+    assert.deepEqual(list.map((s) => s.id), [again.body.session.id, capped.session.id, tog, fromAdded.body.session.id, rnd.body.session.id, cid, id]);
   } finally {
     await svc.stop();
   }

@@ -10,7 +10,8 @@ import './styles.css';
 
 const hash = new URLSearchParams(location.hash.slice(1));
 for (const k of ['t', 'sp', 'st']) if (hash.get(k)) sessionStorage.setItem(`tp.stat.${k}`, hash.get(k)!);
-if (location.hash) history.replaceState(null, '', location.pathname);
+// Keep the page asked for (#page=studies from the community's Tools menu, 0.18.5); drop the tokens.
+if (location.hash) history.replaceState(null, '', location.pathname + (hash.get('page') ? `#${hash.get('page')}` : ''));
 const token = sessionStorage.getItem('tp.stat.t');
 const sp = sessionStorage.getItem('tp.stat.sp');
 const st = sessionStorage.getItem('tp.stat.st');

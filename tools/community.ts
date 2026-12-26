@@ -62,5 +62,7 @@ if (command === 'invite') {
 } else {
   console.log(`Community: owner ${info.owner}, ${info.members} member${info.members === 1 ? '' : 's'}, ${info.online} online.`);
   where();
-  open(info.lan.local);
+  // Through the master's sign-in when it runs, so the Tools links work too (0.18.9).
+  if (argv.includes('--print')) console.log(info.lan.local);
+  else spawn(process.execPath, ['--import', 'tsx', 'tools/open.ts', '--mode', mode], { stdio: 'inherit' });
 }

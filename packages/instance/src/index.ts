@@ -344,7 +344,9 @@ function migrateFileStore(root: string, mode: ModeT, to: OsSecretStore): void {
  */
 export const SECRET_SCOPES: Record<ServiceNameT, readonly string[]> = {
   // token.record: the narrow token apps use to append to the record (R1); it opens nothing else.
-  master: ['token.master', 'token.record', 'data.'],
+  // token.order-engine and token.stats, read only (0.18.9, ADR-0026): so the owner's signed-in browser can open
+  // the tools from the community's Tools menu after a restart; the master reads them only to answer its own pages.
+  master: ['token.master', 'token.record', 'data.', 'token.order-engine', 'token.stats'],
   // token.record: the order engine writes the desk's decisions, order states and fills to the record (R1).
   'order-engine': ['token.order-engine', 'token.record', 'broker.'],
   // The stats service holds no market-data or trading keys: its data comes from the platform store.
@@ -366,18 +368,27 @@ export class SecretScopeError extends Error {
   }
 }
 
+/** Items a service may read but never set or delete (0.18.9): another service's token. */
+export const SECRET_READ_ONLY: Partial<Record<ServiceNameT, readonly string[]>> = {
+  master: ['token.order-engine', 'token.stats'],
+};
+
 /** A view of a store limited to one service's scope. Every service gets only this view. */
 export function scopedStore(store: SecretStore, service: ServiceNameT): SecretStore {
   const check = (name: string) => {
     if (!inScope(service, name)) throw new SecretScopeError(service, name);
+  };
+  const write = (name: string) => {
+    check(name);
+    if (SECRET_READ_ONLY[service]?.includes(name)) throw new SecretScopeError(service, name);
   };
   return {
     namespace: store.namespace,
     backend: store.backend,
     description: store.description,
     get: (n) => (check(n), store.get(n)),
-    set: (n, v) => (check(n), store.set(n, v)),
-    delete: (n) => (check(n), store.delete(n)),
+    set: (n, v) => (write(n), store.set(n, v)),
+    delete: (n) => (write(n), store.delete(n)),
   };
 }
 

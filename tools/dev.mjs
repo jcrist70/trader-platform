@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 /**
- * `pnpm dev` — both services in DEV with file watching, on macOS and Windows (ADR-0009). Each service
- * restarts by itself when its code changes; the other keeps running (P2). Output is prefixed per service.
+ * `pnpm dev` — the services in DEV with file watching, on macOS and Windows (ADR-0009). Each service
+ * restarts by itself when its code changes; the others keep running (P2). Output is prefixed per service.
+ * `pnpm start` (--prod, 0.18.9) — the same in PROD, without watching.
+ * Once the master and the community answer, it opens your browser once, signed in (tools/open.ts); --no-open
+ * (or TP_NO_OPEN=1) skips that.
  * Ctrl-C stops both cleanly: the services are stopped by closing their stdin, which works on Windows
  * where a child process cannot be sent SIGTERM.
  */
@@ -9,10 +12,11 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const mode = process.env.TP_MODE ?? 'dev';
+const prod = process.argv.includes('--prod');
+const mode = prod ? 'prod' : (process.env.TP_MODE ?? 'dev');
 const services = ['master', 'order-engine', 'stats', 'community'];
 const children = services.map((svc) => {
-  const child = spawn(process.execPath, ['--import', 'tsx', '--watch', `services/${svc}/src/main.ts`], {
+  const child = spawn(process.execPath, ['--import', 'tsx', ...(prod ? [] : ['--watch']), `services/${svc}/src/main.ts`], {
     cwd: ROOT,
     env: { ...process.env, TP_MODE: mode, TP_STOP_ON_STDIN_CLOSE: '1' },
     stdio: ['pipe', 'pipe', 'pipe'],
@@ -31,6 +35,13 @@ const children = services.map((svc) => {
   pipe(child.stderr, process.stderr);
   return child;
 });
+
+// One browser tab, signed in, once everything answers (not again when a service restarts on a code change).
+if (!process.argv.includes('--no-open') && process.env.TP_NO_OPEN !== '1') {
+  const opener = spawn(process.execPath, ['--import', 'tsx', 'tools/open.ts', '--mode', mode, '--wait', '90'], { cwd: ROOT, env: process.env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const tag = '[open]'.padEnd(22);
+  for (const [stream, out] of [[opener.stdout, process.stdout], [opener.stderr, process.stderr]]) stream.on('data', (d) => out.write(String(d).split(/\r?\n/).filter(Boolean).map((l) => `${tag} ${l}\n`).join('')));
+}
 
 let stopping = false;
 const stop = () => {

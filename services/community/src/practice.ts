@@ -12,25 +12,25 @@
  *   ended); until then the board shows only who has started and finished.
  *
  * Orders fill 1,000 shares at the touch of the latest quote (long at the ask, short at the bid; flatten the
- * other side). Pressing Long while long (or Short while short) adds another 1,000 at the touch, up to five
- * entries; the position's entry is the average. A trade is one position from first entry to flat. Its result
+ * other side). Pressing Long while long (or Short while short) adds another 1,000 at the touch, as many
+ * entries as the session allows; the position's entry is the average. A trade is one position from first entry to flat. Its result
  * is counted per 1,000-share lot (price change in percent × lots), so adding doubles both gain and loss; the
- * dollars are shown too. Rules: at most five trades; no new trade within 15 session minutes of a losing one, unless the
+ * dollars are shown too. Rules (no limit on trades or entries unless the session sets one, 0.18.7): no new trade within 15 session minutes of a losing one, unless the
  * member chooses to break the rule, which is counted. Published score: 60% result (50 + 20 per percent,
  * from 0 to 100) + 40% share of trades within the rules.
  */
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { DayFiles, STEP_S, dayLabel, madeUpDay, recordedSteps, storedBars, storedDays, type DayMeta, type Step } from './days.ts';
+import { DayFiles, STEP_S, dayLabel, madeUpDay, randomWindow, recordedSteps, type RandomAsk, storedBars, storedDays, type DayMeta, type Step } from './days.ts';
 import { ApiError, type ApiRoute, type Lan } from './lan.ts';
 import type { PracticeEntry, PracticeTrade } from './milestones.ts';
 import type { Message, Post, State, Store, TradeCard } from './store.ts';
 
-export const MAX_TRADES = 5;
 export const COOL_OFF_MIN = 15;
 export const SHARES = 1000;
 /** Entries in one direction that build one position (0.18.3). */
-export const MAX_ENTRIES = 5;
+/** Limits are off unless whoever opens a session sets them (0.18.7). */
+const capOf = (v: unknown, max: number): number | undefined => (Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= max ? Number(v) : undefined);
 export const SPEEDS = [1, 2, 5, 10, 30, 60] as const;
 const r4 = (x: number) => Math.round(x * 10000) / 10000;
 export const scoreOf = (resultPct: number, trades: number, kept: number) => Math.round(Math.max(0, Math.min(100, 50 + resultPct * 20)) * 0.6 + (trades ? kept / trades : 1) * 100 * 0.4);
@@ -52,6 +52,13 @@ export interface Session {
   closesAt?: string;
   /** Recorded competitions: the day stays secret until each person finishes. */
   secret: boolean;
+  /** Optional limits, set when the session is opened (0.18.7); none means no limit. */
+  maxTrades?: number;
+  maxEntries?: number;
+  /** How the day was picked at random, if it was (0.18.8): to pick again the same way. */
+  random?: RandomAsk | 'added';
+  /** How many days an own-time session stays open (0.18.8). */
+  openDays?: number;
   // Everyone at once:
   speed: number;
   state: 'open' | 'closed' | 'lobby' | 'live' | 'paused' | 'done';
@@ -84,6 +91,8 @@ interface Seat {
   /** Every fill, in order (0.18.4): entries, adds and exits, for the chart and for comparing. */
   fills?: Fill[];
   finishedAt?: string;
+  /** The feed post this person shared their session in (once per session, 0.18.5). */
+  sharedPostId?: string;
 }
 
 /** One fill of a practice trade: where it happened on the day (seconds from the start) and at what price. */
@@ -344,6 +353,11 @@ export class Practice {
       seconds: s.seconds,
       closesAt: s.closesAt,
       secret: s.secret,
+      maxTrades: s.maxTrades ?? null,
+      maxEntries: s.maxEntries ?? null,
+      openDays: s.openDays ?? null,
+      // How it was picked: in full for whoever opened it or once revealed, else only that it was random.
+      random: s.random === undefined ? null : s.random === 'added' || s.createdBy === viewer || !hide ? s.random : { minutes: s.seconds / 60 },
       speed: s.speed,
       state: s.state,
       sec: s.pace === 'together' ? s.sec : undefined,
@@ -369,7 +383,7 @@ export class Practice {
       quote: sec > 0 && q.bid !== null ? q : null,
       board: this.board(s, memberId),
       me: seat ? this.mine(s, seat) : null,
-      rules: { maxTrades: MAX_TRADES, maxEntries: MAX_ENTRIES, coolOffMin: COOL_OFF_MIN, shares: SHARES, speeds: SPEEDS, score: '60% result (50 + 20 per percent per 1,000-share lot, from 0 to 100) + 40% share of trades within the rules' },
+      rules: { maxTrades: s.maxTrades ?? null, maxEntries: s.maxEntries ?? null, coolOffMin: COOL_OFF_MIN, shares: SHARES, speeds: SPEEDS, score: '60% result (50 + 20 per percent per 1,000-share lot, from 0 to 100) + 40% share of trades within the rules' },
     };
   }
   private mine(s: Session, seat: Seat) {
@@ -379,10 +393,89 @@ export class Practice {
       pos: seat.pos,
       trades: seat.trades,
       fills: this.fillsOf(seat),
+      shared: !!seat.sharedPostId,
+      tradesLeft: s.maxTrades ? Math.max(0, s.maxTrades - seat.trades.length - (seat.pos ? 1 : 0)) : null,
       broken: seat.broken,
       coolOffLeft: seat.lastLossSec >= 0 ? Math.max(0, Math.ceil(COOL_OFF_MIN - (sec - seat.lastLossSec) / 60)) : 0,
-      tradesLeft: MAX_TRADES - seat.trades.length - (seat.pos ? 1 : 0),
     };
+  }
+
+  /** Sessions this person can talk to the coach about (0.19.0): ones they joined, newest first. */
+  sessionsOf(memberId: string): { id: string; name: string; kind: string; label: string; state: string; myState: string; createdAt: string }[] {
+    return [...this.book.sessions]
+      .reverse()
+      .filter((s) => this.seat(s, memberId))
+      .map((s) => {
+        const sum = this.summary(s, memberId);
+        return { id: s.id, name: s.name, kind: s.kind, label: sum.label, state: s.state, myState: this.seat(s, memberId)!.state, createdAt: s.createdAt };
+      });
+  }
+
+  /**
+   * What the coach may read about practice (0.19.0), as plain text: one session in full (the person's trades and
+   * fills, the candles up to where their clock stands, or the whole day once revealed; the others' trades only
+   * once revealed and if allowed), and the person's recent results. Nothing that the person could not see.
+   */
+  coachContext(memberId: string, sessionId: string | undefined, allow: { own: boolean; community: boolean }): string {
+    if (!allow.own) return '';
+    const out: string[] = [];
+    const clock = (s: Session, sec: number) => {
+      const [h, m] = s.startClock.split(':').map(Number);
+      const t = h! * 60 + m! + Math.floor(sec / 60);
+      return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+    };
+    const s = sessionId ? this.book.sessions.find((x) => x.id === sessionId) : undefined;
+    const seat = s && this.seat(s, memberId);
+    if (s && seat) {
+      const sum = this.summary(s, memberId);
+      const revealed = this.revealed(s, memberId);
+      const sec = revealed ? s.seconds : this.clockOf(s, seat);
+      out.push(`## Session "${s.name}" (${s.kind}, ${s.pace === 'own' ? 'on their own time' : 'everyone at once'})`);
+      out.push(`Day: ${sum.label}${s.source.kind === 'made-up' ? ' (a made-up day the platform generated)' : ''}. Length ${s.seconds / 60} min from ${s.startClock} ET. Their state: ${seat.state}${seat.state !== 'done' ? `, their clock at ${clock(s, sec)}` : ''}.`);
+      out.push(`Rules: ${SHARES} shares an entry; adding in one direction allowed${s.maxEntries ? ` up to ${s.maxEntries} entries` : ''}; ${s.maxTrades ? `${s.maxTrades} trades at most` : 'no trade limit'}; after a losing trade wait ${COOL_OFF_MIN} minutes (day time) before the next; "trade anyway" counts as a broken rule. Score: 60% result (50 + 20 per percent per lot, 0–100) + 40% share of trades within the rules.`);
+      const trades = seat.trades;
+      out.push(trades.length ? 'Their trades:' : 'They made no trades.');
+      trades.forEach((t, i) => out.push(`${i + 1}. ${t.side} ${(t.qty ?? SHARES).toLocaleString('en-US')} sh${(t.entries ?? 1) > 1 ? ` in ${t.entries} entries` : ''}: in ${clock(s, t.openedMin * 60)} @ ${t.entry}, out ${clock(s, t.closedMin * 60)} @ ${t.exit}, ${t.resultPct >= 0 ? '+' : ''}${t.resultPct.toFixed(2)}% per lot${t.pnl !== undefined ? `, ${t.pnl >= 0 ? '+' : '-'}$${Math.abs(t.pnl).toFixed(0)}` : ''}, ${t.brokeRule ? 'broke the 15-minute rule' : 'rules kept'}`));
+      if (seat.pos) out.push(`Open now: ${seat.pos.side} ${(seat.pos.qty ?? SHARES).toLocaleString('en-US')} at ${seat.pos.entry} since ${clock(s, seat.pos.openedSec)}.`);
+      const fills = this.fillsOf(seat);
+      if (fills.length) out.push(`Their fills: ${fills.map((f) => `${clock(s, f.sec)} ${f.kind} ${f.side} ${f.qty} @ ${f.price}`).join('; ')}`);
+      // The candles they have seen, one line a minute: time open high low close volume buy sell.
+      const steps = this.steps(s).slice(0, sec / STEP_S);
+      const rows: string[] = [];
+      let cur: { t: number; o: number; h: number; l: number; c: number; v: number; b: number; sv: number } | undefined;
+      const flush = () => cur && rows.push(`${clock(s, cur.t * 60)} ${cur.o} ${cur.h} ${cur.l} ${cur.c} ${cur.v} ${cur.b} ${cur.sv}`);
+      for (const st of steps) {
+        const t = Math.floor((st.s - 1) / 60);
+        if (!cur || cur.t !== t) {
+          flush();
+          cur = st.p === null ? undefined : { t, o: st.p, h: st.p, l: st.p, c: st.p, v: 0, b: 0, sv: 0 };
+        }
+        if (!cur) continue;
+        if (st.p !== null) Object.assign(cur, { h: Math.max(cur.h, st.p), l: Math.min(cur.l, st.p), c: st.p });
+        cur.v += st.v;
+        cur.b += st.bv ?? 0;
+        cur.sv += st.sv ?? 0;
+      }
+      flush();
+      if (rows.length) out.push(`1-minute candles ${revealed ? 'for the whole session' : 'up to their clock (they have not seen past it: do not guess what comes next)'} (time open high low close volume buyVolume sellVolume; buy/sell by Lee–Ready):\n${rows.join('\n')}`);
+      if (revealed && allow.community) {
+        const others = this.seatsOf(s).filter((x) => x.memberId !== memberId && x.state === 'done');
+        for (const o of others) {
+          const name = this.s.members.find((m) => m.id === o.memberId)?.name ?? 'someone';
+          const res = o.trades.reduce((a, t) => a + t.resultPct, 0);
+          out.push(`${name} on the same day: ${o.trades.length} trades, ${res >= 0 ? '+' : ''}${res.toFixed(2)}% per lot: ${o.trades.map((t) => `${t.side} in ${clock(s, t.openedMin * 60)} @ ${t.entry} out ${clock(s, t.closedMin * 60)} @ ${t.exit}`).join('; ')}`);
+        }
+      }
+    }
+    const mine = this.book.entries.filter((e) => e.memberId === memberId);
+    if (mine.length) {
+      out.push('## Their recent finished sessions');
+      for (const e of mine) {
+        const x = this.book.sessions.find((y) => y.id === e.sessionId);
+        out.push(`${(e.finishedAt ?? "").slice(0, 10)} "${x?.name ?? 'a session'}": ${e.resultPct >= 0 ? '+' : ''}${e.resultPct.toFixed(2)}% per lot, ${e.trades} trades, ${e.brokenRules} broken rules${e.competition ? ' (competition)' : ''}`);
+      }
+    }
+    return out.join('\n');
   }
 
   cardFor(memberId: string, ref: unknown): TradeCard | undefined {
@@ -421,7 +514,7 @@ export class Practice {
         method: 'GET',
         path: /^\/api\/days$/,
         who: 'member',
-        handler: () => ({ body: { days: [...this.book.days].reverse() } }),
+        handler: () => ({ body: { days: [...this.book.days].filter((d) => !d.random).reverse() } }),
       },
       {
         method: 'GET',
@@ -493,7 +586,7 @@ export class Practice {
           return {
             body: {
               sessions: [...this.book.sessions].reverse().slice(0, 50).map((s) => this.summary(s, me!.id)),
-              rules: { maxTrades: MAX_TRADES, coolOffMin: COOL_OFF_MIN, shares: SHARES, speeds: SPEEDS },
+              rules: { coolOffMin: COOL_OFF_MIN, shares: SHARES, speeds: SPEEDS },
             },
           };
         },
@@ -502,20 +595,62 @@ export class Practice {
         method: 'POST',
         path: /^\/api\/practice$/,
         who: 'member',
-        handler: ({ me, body }) => {
+        handler: async ({ me, body }) => {
           const kind = body.kind === 'competition' ? 'competition' : 'practice';
           const pace = body.pace === 'together' ? 'together' : 'own';
           const seed = Math.floor(Math.random() * 2 ** 31);
-          let source: Source;
-          let seconds: number;
+          let source!: Source;
+          let seconds!: number;
           let startClock = '09:30';
           let secret = false;
-          if (typeof body.dayId === 'string' && body.dayId) {
-            const day = this.book.days.find((d) => d.id === body.dayId);
-            if (!day) throw new ApiError(400, 'That recorded day is not in the list.');
+          let random: RandomAsk | 'added' | undefined;
+          const recorded = (day: DayMeta) => {
             source = { kind: 'recorded', dayId: day.id };
             seconds = day.steps * STEP_S;
             startClock = day.from;
+          };
+          const like = typeof body.sameDayAs === 'string' ? this.book.sessions.find((x) => x.id === body.sameDayAs) : undefined;
+          if (typeof body.sameDayAs === 'string' && !like) throw new ApiError(400, 'That session is not in the list.');
+          if (like) {
+            // Again, on the very same day (made-up from the same seed, or the same recorded window).
+            source = like.source;
+            seconds = like.seconds;
+            startClock = like.startClock;
+            secret = like.secret || (kind === 'competition' && like.source.kind === 'recorded' && body.secret !== false);
+          } else if (body.random === 'added') {
+            // Any of the recorded days already added (anyone may ask for this).
+            const pool = this.book.days.filter((d) => !d.random);
+            if (!pool.length) throw new ApiError(409, 'No recorded days have been added yet.');
+            recorded(pool[Math.floor(Math.random() * pool.length)]!);
+            random = 'added';
+            secret = body.secret !== false;
+          } else if (body.random && typeof body.random === 'object') {
+            // A random window from the store, within what was fixed (the owner only: it reads the store).
+            if (me!.role !== 'owner') throw new ApiError(403, 'Only the owner can pick from the stored days.');
+            const r = body.random as Record<string, unknown>;
+            const ask: RandomAsk = {
+              minutes: [15, 30, 60, 90, 120].includes(Number(r.minutes)) ? Number(r.minutes) : 60,
+              ...(typeof r.symbol === 'string' && r.symbol ? { symbol: r.symbol.toUpperCase() } : {}),
+              ...(typeof r.day === 'string' && r.day ? { day: r.day } : {}),
+              ...(typeof r.from === 'string' && r.from ? { from: r.from } : {}),
+            };
+            let got: Awaited<ReturnType<typeof randomWindow>>;
+            try {
+              got = await randomWindow(ask);
+            } catch (e) {
+              throw new ApiError(400, (e as Error).message);
+            }
+            const meta: DayMeta = { id: randomUUID(), symbol: got.symbol, feed: got.feed, day: got.day, from: got.from, to: got.to, label: '', dataset: 'shared', addedBy: me!.id, addedAt: new Date().toISOString(), trades: got.trades, quotes: got.quotes, steps: got.steps.length, random: true };
+            meta.label = dayLabel(meta);
+            this.files.save(meta.id, got.steps);
+            this.book.days.push(meta);
+            recorded(meta);
+            random = ask;
+            secret = body.secret !== false;
+          } else if (typeof body.dayId === 'string' && body.dayId) {
+            const day = this.book.days.find((d) => d.id === body.dayId);
+            if (!day) throw new ApiError(400, 'That recorded day is not in the list.');
+            recorded(day);
             secret = kind === 'competition' ? body.secret !== false : body.secret === true;
           } else {
             const minutes = [30, 60, 120].includes(Number(body.minutes)) ? Number(body.minutes) : 60;
@@ -539,6 +674,10 @@ export class Practice {
             speed: speedOf(body.speed, 10),
             state: pace === 'own' ? 'open' : 'lobby',
             sec: 0,
+            ...(random ? { random } : {}),
+            ...(days ? { openDays: days } : {}),
+            ...(capOf(body.maxTrades, 100) ? { maxTrades: capOf(body.maxTrades, 100) } : {}),
+            ...(capOf(body.maxEntries, 100) ? { maxEntries: capOf(body.maxEntries, 100) } : {}),
             ...(pace === 'own' && days ? { closesAt: new Date(Date.now() + days * 86_400_000).toISOString() } : {}),
           };
           this.book.sessions.push(s);
@@ -673,7 +812,7 @@ export class Practice {
           if (seat.pos) {
             // Adding in the same direction: another lot at the touch, the entry becomes the average.
             const n = seat.pos.entries ?? 1;
-            if (n >= MAX_ENTRIES) throw new ApiError(409, `${MAX_ENTRIES} entries is the most one position can have.`);
+            if (s.maxEntries && n >= s.maxEntries) throw new ApiError(409, `This session allows ${s.maxEntries} entr${s.maxEntries === 1 ? 'y' : 'ies'} per position.`);
             const px = action === 'long' ? q.ask : q.bid;
             const qty = seat.pos.qty ?? SHARES;
             seat.pos.entry = Math.round(((seat.pos.entry * qty + px * SHARES) / (qty + SHARES)) * 10000) / 10000;
@@ -682,7 +821,7 @@ export class Practice {
             this.addFill(seat, { sec, side: action === 'long' ? 'buy' : 'sell', price: px, qty: SHARES, kind: 'add', n: seat.trades.length });
             return fill(action === 'long' ? 'buy' : 'sell', px);
           }
-          if (seat.trades.length >= MAX_TRADES) throw new ApiError(409, `All ${MAX_TRADES} trades used: that is the session's limit.`);
+          if (s.maxTrades && seat.trades.length >= s.maxTrades) throw new ApiError(409, `This session allows ${s.maxTrades} trade${s.maxTrades === 1 ? '' : 's'}.`);
           const sinceMin = seat.lastLossSec >= 0 ? (sec - seat.lastLossSec) / 60 : Infinity;
           const breaking = sinceMin < COOL_OFF_MIN;
           if (breaking && body.override !== true) {
@@ -702,7 +841,8 @@ export class Practice {
         handler: ({ params, me, body }) => {
           const s = find(params[0]!);
           const seat = this.seat(s, me!.id);
-          if (!seat || seat.state !== 'done') throw new ApiError(409, 'Post the result once you have finished.');
+          if (!seat || seat.state !== 'done') throw new ApiError(409, 'Share your session once you have finished.');
+          if (seat.sharedPostId) throw new ApiError(409, 'You have shared this session already.');
           const { rows } = this.board(s, me!.id);
           const row = rows.find((r) => r.memberId === me!.id) as unknown as { rank: number | null; resultPct: number; pnl: number; trades: number; kept: number };
           const finished = rows.filter((r) => r.status === 'finished').length;
@@ -711,18 +851,33 @@ export class Practice {
           const nth = (n: number) => (n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : `${n}th`);
           const extra = typeof body.text === 'string' ? body.text.trim().slice(0, 2000) : '';
           const sum = this.summary(s, me!.id);
+          // Every trade in one place: the person shares the whole session once, not trade by trade.
+          const at = (sec: number) => {
+            const [h, m] = s.startClock.split(':').map(Number);
+            const t = h! * 60 + m! + Math.floor(sec / 60);
+            return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+          };
+          const tradeLines = seat.trades
+            .map((t, i) => `${i + 1}. ${t.side === 'long' ? 'Long' : 'Short'} ${(t.qty ?? SHARES).toLocaleString('en-US')}${(t.entries ?? 1) > 1 ? ` in ${t.entries} entries` : ''}: ${at(t.openedMin * 60)} @ ${t.entry} → ${at(t.closedMin * 60)} @ ${t.exit.toFixed(2)}, ${sign(t.resultPct)}${t.pnl !== undefined ? ` (${usd(t.pnl)})` : ''}, ${t.brokeRule ? 'broke the 15-minute rule' : 'rules kept'}`)
+            .join('\n');
           const p: Post = {
             id: randomUUID(),
             memberId: me!.id,
             ts: new Date().toISOString(),
             kind: 'result',
-            text: `${s.kind === 'competition' ? 'Competition' : 'Practice'} "${s.name}" (${sum.label}): ${row.rank ? `${nth(row.rank)} of ${finished} so far, ` : ''}${sign(row.resultPct)} (${usd(row.pnl)}), ${row.trades} trade${row.trades === 1 ? '' : 's'}, ${row.kept} within the rules.${extra ? `\n\n${extra}` : ''}`,
+            text: `${s.kind === 'competition' ? 'Competition' : 'Practice'} "${s.name}" (${sum.label}): ${row.rank ? `${nth(row.rank)} of ${finished} so far, ` : ''}${sign(row.resultPct)} (${usd(row.pnl)}), ${row.trades} trade${row.trades === 1 ? '' : 's'}, ${row.kept} within the rules.${tradeLines ? `\n\n${tradeLines}` : ''}${extra ? `\n\n${extra}` : ''}`,
             reactions: [],
             comments: [],
           };
           this.s.posts.push(p);
+          seat.sharedPostId = p.id;
           this.lan.push({ type: 'post', post: p });
+          // A line in #practice points everyone to it.
+          const note: Message = { id: randomUUID(), roomId: 'practice', memberId: me!.id, ts: new Date().toISOString(), text: `Shared my session "${s.name}": ${sign(row.resultPct)} (${usd(row.pnl)}), ${row.trades} trade${row.trades === 1 ? '' : 's'}. The trades and my notes are in the Feed.`, reactions: [] };
+          this.s.messages.push(note);
+          this.lan.push({ type: 'message', message: note });
           this.lan.milestonesMoved();
+          this.store.changed();
           return { status: 201, body: { post: p } };
         },
       },

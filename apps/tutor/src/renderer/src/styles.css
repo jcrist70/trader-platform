@@ -1669,3 +1669,45 @@ select {
 /* Platform 0.16.6: recording switch in the ledger bar */
 .recToggle.recOn { color: #fca5a5; border-color: #b91c1c; }
 .recToggle.recOff { color: #94a3b8; }
+
+/* The Coach tab (platform 0.19.0), just below the Ind tab on the chart's left edge. */
+.coachPanel {
+  position: absolute;
+  left: 0;
+  display: flex;
+  flex-direction: row;
+  z-index: 21;
+  pointer-events: none;
+}
+.coachPanel.isClosed {
+  top: calc(50% + 42px);
+  pointer-events: auto;
+}
+.coachPanel.isOpen {
+  top: 0;
+  bottom: 0;
+  pointer-events: auto;
+  background: rgba(15, 23, 32, 0.98);
+  border-right: 1px solid var(--border);
+  box-shadow: 4px 0 18px rgba(0, 0, 0, 0.35);
+}
+.coachPanel__toggle {
+  color: #e6c66a;
+}
+.coachPanel__body {
+  width: min(420px, calc(92vw - 28px));
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--border);
+}
+.coachPanel__frame {
+  flex: 1;
+  width: 100%;
+  border: 0;
+  background: #0b0f14;
+}
+.coachPanel__note {
+  padding: 1rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}

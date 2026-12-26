@@ -2,6 +2,151 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.19.5] — 2026-12-26 — Invitation links by the Mac's name
+
+### Fixed
+
+- **Links died when the router gave the Mac a new number** (192.168.1.245 became 192.168.1.253 while the community ran). Links now lead with the Mac's Bonjour name, `http://<Local hostname>.local:47545` (System Settings → General → Sharing → Local hostname), which stays the same. The number comes second, for devices that do not find `.local` names (some Android and Windows ones); it is read fresh each time it is shown.
+- 0.19.4 built the name from the computer name, which on this Mac has a router suffix, so no name link was made; it now comes from `scutil --get LocalHostName`.
+
+### Also needed on the Mac (not code)
+
+- The Mac's firewall must let `node` accept incoming connections, or other devices are refused even though the Mac reaches itself.
+- Chrome on a Mac asks for Local Network access; after allowing it, quit Chrome (⌘Q) and reopen.
+
+## [0.19.4] — 2026-12-26 — Invitation links that reach the family's devices
+
+### Fixed
+
+- **"The link cannot be reached."** Invitation links were made from every network address the Mac has, in no order. A Mac also has addresses no phone can reach: the bridge a virtual machine makes (192.168.64.1 for the Claude app's workspace, Docker, UTM), VPN tunnels, AirDrop's and self-assigned 169.254 ones. The first link could be one of those.
+  - Those are now left out. The Wi-Fi or Ethernet address on a home range comes first, then the Mac's Bonjour name (`name.local`), which iPhones, iPads and Macs find without the number.
+  - `TP_COMMUNITY_ADDRESS` puts an address of your choice first.
+- **Pending invitations keep their link**: *Copy link* beside each one in *Waiting to be used*.
+- **Family → "The link does not open on their device?"**: same Wi-Fi (not a guest network), the Mac's firewall (allow `node`), the other addresses, the Mac awake.
+
+### How to see it
+
+- Family → Create invitation: the first link is the Wi-Fi address. `pnpm dev` prints the same list.
+- `pnpm test` → `family addresses`.
+
+## [0.19.3] — 2026-12-26 — The coach without limits of its own; Settings in the menu
+
+### Changed
+
+- **No limits of the platform's own on the coach.** This is proving the design, not a public service.
+  - Answer length: the model's own maximum. The coach asks Claude for 128,000 tokens; if a model takes fewer, the API names its maximum, and the coach asks again with exactly that and remembers it for that model.
+  - Thinking: the model's own default effort. The owner may choose low, medium, high, extra high or max in Settings (OpenAI reasoning models get the nearest level).
+  - The whole conversation and the person's whole practice record go with each question; no cap on question or screen length; no questions-per-hour cap; the coach's list shows every session.
+  - Claude's answers are streamed from Anthropic, as it advises for long answers, and may take up to 15 minutes.
+- **Settings is in the left menu** for everyone. The owner can also open the AI set-up from the coach itself: the ⚙ line under its title (provider · model · effort) opens it in place, in the community, beside a session and in the Tutor's Coach tab; *Add a key and choose the AI* when it is not ready. There: **Remove** deletes a key, **Save key** adds or replaces one, the provider and model selectors and **Use this** switch models.
+
+### How to see it
+
+- Left menu → *Settings* → *The coach's AI (owner)*. Or in any coach, click the ⚙ line under its title.
+- `pnpm test` → `coach`: the first request asks for 128,000 tokens and is streamed; a model whose maximum is 64,000 is asked again with 64,000; the effort is sent only when the owner chose one; the whole conversation is sent.
+
+## [0.19.2] — 2026-12-26 — Fix: the coach's empty answers from Claude
+
+### Fixed
+
+- **"The AI provider sent an empty answer."** Claude 5.x models (Sonnet 5.5 and the others) think before they answer by default, and that thinking counts toward the answer's length limit. The coach allowed only 1,500 tokens, so Claude could use them all on thinking and send no text.
+  - The coach now allows 16,000 tokens and asks for medium effort, which suits a conversation. A model that does not take the effort setting is asked again without it.
+- If Claude still sends no text, the coach says why in plain words: it ran out of room while thinking, it declined, or how it stopped. Each reply's stop reason and token use are logged, never its content.
+
+## [0.19.1] — 2026-12-26 — The coach beside the session; keys and models in Settings
+
+### Changed
+
+- **The coach opens beside the session, not on another page.**
+  - A session has a *💬 Coach* button, and *Ask the coach about it* opens the same panel. It holds that session's conversation, at the side of the screen (full screen on a phone), and the session stays in view and usable.
+  - Talk while you play. The coach sees your trades and the candles up to where your clock stands, nothing beyond. While you play, the suggested questions change: "How am I doing so far?", "What do you see on my chart right now?"…
+
+### Added
+
+- **Settings → The coach's AI** (owner):
+  - **Model** is a list that matches the provider. It shows Anthropic's own models (read with your key; Claude Sonnet 5.5, Opus 5.5, Haiku 5.5 and Fable 5.2 until then), OpenAI's chat models, or the models installed in your Ollama.
+  - **Add the key right there**: paste it, *Save key*, and it is checked against the provider at once, with *Remove* to delete it. It goes straight into the Mac's credential store and is never shown or sent back.
+  - Keys can only be added from the platform's own Mac, so a key never crosses the Wi-Fi. On another device the page says so.
+
+## [0.19.0] — 2026-12-26 — The coach: a chat about every session, in the community and in the Tutor
+
+### Added
+
+- **Coach** (community, ADR-0026, `comp.coach`): a real chat.
+  - On the left are your conversations: one for each practice session you took part in, current or past, plus general questions (*+ New question*). On the right is the conversation, with the box to write in always in view. Enter sends and Shift+Enter adds a line.
+  - Suggested first questions help you start ("How did I do in this session?", "Did I wait long enough after losses?"…).
+  - Answers keep their paragraphs, bullet lists and bold text.
+  - *Ask the coach about it* on a session opens that session's conversation. *Open the session* goes back to it.
+- **What it reads**, following each person's switches in Settings:
+  - your trades, fills and results;
+  - the candles you have seen in that session, up to your clock and never past it (the whole day once you have finished);
+  - your recent sessions;
+  - once a day is revealed to you, the others' trades on it.
+  - Conversations are private to each person.
+- **It never gives buy or sell calls, never predicts prices, and gives no personal financial advice.** It coaches process: timing, rules, size and habits.
+- **The Tutor's Coach tab**, right below *Ind* on the chart's left edge. It opens the community's coach inside the Tutor, in a *Tutor* conversation. When you send, it also sees what is on the Tutor's screen: the symbol, the day, the replay's time, your ledger and the candles up to the replay's time.
+- **Connect it once**: `pnpm secrets set ai.anthropic` on the platform's Mac asks for your Anthropic API key, hidden. It is stored in the credential store and readable only by the community service.
+  - Claude (`claude-sonnet-5-5`) is the default. As owner, you can choose OpenAI (`pnpm secrets set ai.openai`) or a local Ollama, and the model, in **Settings → The coach's AI**.
+  - Problems are said in plain words: no key yet, a key not accepted, too many requests, Ollama not running. At most 30 questions an hour per person.
+
+## [0.18.9] — 2026-12-26 — One way in: start-up opens the community signed in
+
+### Changed
+
+- **`pnpm dev` opens your browser once everything answers**, signed in, on the community. The first time, that is the page where you choose your owner name and passcode, with the setup code already filled in. The community's *Tools* open Live Trader, Tutor, tradeStat, trendstat studies and the desk without any "sign in once" page. This keeps working after a code change or a restart. `--no-open` (or `TP_NO_OPEN=1`) skips the browser.
+- **`pnpm start`** does the same in PROD (all services, no watching). **`pnpm open`** opens the platform signed in any time. `pnpm community` and `pnpm desk` still work and go the same way.
+- `pnpm dev` prints the home Wi-Fi link for your family. They sign in there with their name and passcode, and stay signed in for 30 days.
+- Under the hood (ADR-0026): the master keeps only the hash of the browser's sign-in cookie, in its state. So the cookie survives restarts.
+  - The master may now read the order engine's and the stats service's own tokens. These are read only and can never be changed, and broker keys are excluded. This lets it open the tools for that signed-in browser.
+  - The community still holds no token.
+
+## [0.18.8] — 2026-12-26 — Practice: clearer entries and exits, random days, use a past session again
+
+### Changed
+
+- **Entry and exit tags you can read.**
+  - Larger, brighter markers sit beside the candle, not on it: a long's entries below and its exit above, a short's the other way round.
+  - Labels say LONG, SHORT, ADD with the price, and OUT with the trade's dollars.
+  - A small dot marks the exact price, and the dashed line from entry to exit is thicker.
+  - Tags on the same candle are joined into one label so they never overlap.
+  - The chart's text is a little larger and lighter.
+
+### Added
+
+- **Random day** (*Day → Random recorded*, owner). The platform picks a window from your stored days with real trading in it. Fix any of symbol, date and start (ET), or leave them on *Any*, and choose a length (15–120 min).
+  - Examples: a random day at 09:30–10:30; a random time on Dec 9; a random day and time for RGTI.
+  - The day stays secret from everyone, you included, until each person finishes.
+  - Family members can pick at random among the days you have added.
+- **Past sessions → Use again.** Sessions that have ended, or that you have finished, are listed with how their day was picked. *Use again* fills the form with their settings and the very same day (or the same random pick, to draw a new day the same way). Change anything, then start.
+
+## [0.18.7] — 2026-12-25 — Practice: limits only when a session sets them
+
+### Changed
+
+- **No limit on trades or on entries per position**, unless whoever opens the session sets one. *Start a session* has two new choices: *Trades* (No limit, 3, 5, 10) and *Entries per position* (No limit, 1 for no adding, 3, 5). Both default to *No limit*.
+- A session's limits show in the list, in its header and in its rules. With a trade limit set, the status line shows how many trades are left.
+
+## [0.18.6] — 2026-12-25 — Practice: no limit on the number of trades
+
+### Fixed
+
+- **Long and Short no longer switch off after 5 trades.** There is no limit on the number of trades. The position line shows how many you have made so far. Adding to a position stays at up to 5 entries (5,000 shares).
+
+## [0.18.5] — 2026-12-25 — The community as your hub: Tools; entry lines; share a session once
+
+### Added
+
+- **Tools in the community** (owner only, on the platform's Mac): a *Tools* menu and a *Your tools* row at the top of Home. They link to Live Trader, Tutor, tradeStat, trendstat studies and the desk, each opening in a new tab, signed in. Your family never sees them.
+  - The community never holds a token. The links go to the master's new `/open` page, which signs your browser in with the master's own cookie.
+  - `pnpm desk` (or `pnpm trader`, `pnpm tutor`, `pnpm stat`) signs the browser in once. After that the links work until the platform restarts. If a link says *Sign in once on this Mac*, run `pnpm desk`.
+  - tradeStat now opens on the page a link asks for (trendstat studies open on *Studies*).
+- **Entry lines** for your open position on the practice chart: a thin dotted line for each entry, and a solid line at the average entry labelled with side, size and open dollars.
+
+### Changed
+
+- **Share your session once**, not trade by trade. When you finish, *Share your session* takes your notes and posts one Feed post with every trade: side, size and entries, in and out with times and prices, result, dollars, and the rules. A line in #practice points to it. A session can be shared once.
+- *Your trades so far* shows while you play, without buttons. Once you finish, the Compare table carries them.
+
 ## [0.18.4] — 2026-12-25 — Practice: entries and exits, and comparing everyone's trades
 
 ### Added

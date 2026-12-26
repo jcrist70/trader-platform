@@ -50,7 +50,8 @@ if (page === 'tutor' && mode === 'prod') {
   console.error('The tutor practises on replayed sessions, which run in DEV only: pnpm tutor (without --mode prod).');
   process.exit(2);
 }
-const url = `http://127.0.0.1:${rec.port}/${page}#${frag}`;
+// Through /signin, so this browser stays signed in for the community's Tools links (0.18.5).
+const url = `http://127.0.0.1:${rec.port}/signin#${frag}&to=${page}`;
 if (argv.includes('--print')) {
   console.log(url);
   process.exit(0);

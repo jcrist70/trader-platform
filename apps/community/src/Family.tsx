@@ -55,12 +55,15 @@ export function Family({ ctx }: { ctx: Ctx }) {
           <div className="invite-made">
             <div className="eyebrow">Send them this</div>
             {made.links.length ? (
-              made.links.map((l) => (
-                <div key={l} className="row">
-                  <code className="grow">{l}</code>
-                  <button className="btn" onClick={() => void copy(l)}>
-                    Copy link
-                  </button>
+              made.links.map((l, i) => (
+                <div key={l}>
+                  {i === 1 && <div className="small muted mt">If that one does not open, one of these may:</div>}
+                  <div className="row">
+                    <code className="grow">{l}</code>
+                    <button className={i === 0 ? 'btn primary' : 'btn'} onClick={() => void copy(l)}>
+                      Copy link
+                    </button>
+                  </div>
                 </div>
               ))
             ) : (
@@ -80,6 +83,11 @@ export function Family({ ctx }: { ctx: Ctx }) {
               <span className="code">{i.code}</span>
               <span className="grow">{i.forName ?? 'anyone'}</span>
               <span className="muted small">expires {when(i.expiresAt)}</span>
+              {addresses[0] && (
+                <button className="link small" onClick={() => void copy(`${addresses[0]}/join?code=${i.code}`)}>
+                  Copy link
+                </button>
+              )}
               <button className="link small" onClick={() => del(`/api/invites/${i.code}`).then(load)}>
                 Cancel
               </button>
@@ -87,6 +95,24 @@ export function Family({ ctx }: { ctx: Ctx }) {
           ))}
         </section>
       ) : null}
+      <details className="card help-card">
+        <summary>
+          <b>The link does not open on their device?</b>
+        </summary>
+        <ol className="small">
+          <li>
+            They must be on <b>your home Wi-Fi</b>, not mobile data and not a guest network (guest networks keep devices from seeing each other).
+          </li>
+          <li>
+            The Mac's firewall may be stopping it. On the Mac: System Settings → Network → Firewall → Options. If <b>node</b> is listed as <i>Block incoming connections</i>, set it to <i>Allow</i>; if it is not listed, press + and add it, or turn the firewall off at home. Then restart the platform.
+          </li>
+          <li>
+            Try the other addresses above, one at a time. This Mac's addresses now:{' '}
+            {addresses.length ? addresses.map((a) => <code key={a}>{a} </code>) : <span className="warn">none: the Mac is not on a network</span>}
+          </li>
+          <li>The Mac must be awake with the platform running (<code>pnpm dev</code>).</li>
+        </ol>
+      </details>
       <section className="card">
         <h3>Members · {members.length}</h3>
         {members.map((m) => (

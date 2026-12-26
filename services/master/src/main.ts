@@ -11,6 +11,7 @@ import { RecordStore, recordRoutes } from './record/record.ts';
 import { statRoutes } from './stat/routes.ts';
 import { buildStat, statHtml } from '../../../apps/stat/build.ts';
 import { buildTrader, traderHtml } from '../../../apps/trader/build.ts';
+import { sessionRoutes } from './session.ts';
 import { buildTutor, tutorHtml } from '../../../apps/tutor/build.ts';
 import { MarketHub } from './market/hub.ts';
 import { replayAllowed } from './market/replay.ts';
@@ -100,6 +101,8 @@ await runAsMain({
       { method: 'GET', path: '/stat/app.js', auth: false, handler: async () => ({ status: 200, body: (await buildStat()).js, contentType: 'text/javascript; charset=utf-8' }) },
       { method: 'GET', path: '/stat/app.css', auth: false, handler: async () => ({ status: 200, body: (await buildStat()).css, contentType: 'text/css; charset=utf-8' }) },
       ...hub.routes(),
+      // Signed-in links for the owner's browser (0.18.5): the community's Tools menu opens these.
+      ...sessionRoutes({ root: ctx.root, secret: (name) => ctx.store.get(name) }),
       {
         method: 'GET',
         path: '/openapi.json',

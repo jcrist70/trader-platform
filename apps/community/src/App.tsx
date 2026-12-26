@@ -13,6 +13,7 @@ import { Family } from './Family';
 import { Settings } from './Settings';
 import { Practice } from './Practice';
 import { Coach } from './Coach';
+import { Tools } from './Tools';
 import { Icon } from './icons';
 
 declare const __TP_VERSION__: string;
@@ -40,7 +41,9 @@ const NAV: { id: Page; label: string; hint: string; icon: string; owner?: boolea
   { id: 'practice', label: 'Practice', hint: 'Play a day, your time or together', icon: 'practice' },
   { id: 'milestones', label: 'Milestones', hint: 'Goals the platform tracks', icon: 'star' },
   { id: 'coach', label: 'Coach', hint: 'Ask the AI about how it went', icon: 'coach' },
+  { id: 'tools', label: 'Tools', hint: 'Live Trader, Tutor, tradeStat, desk', icon: 'tools', owner: true },
   { id: 'family', label: 'Family', hint: 'Invite people, manage members', icon: 'people', owner: true },
+  { id: 'settings', label: 'Settings', hint: 'The coach’s AI and keys, what it reads, sign out', icon: 'gear' },
 ];
 
 export function App() {
@@ -54,8 +57,13 @@ export function App() {
 }
 
 function pageFromPath(): { page: Page; arg?: string } {
+  // The Tutor's Coach tab (0.19.0): /embed/coach[/<session id>].
+  if (location.pathname.startsWith('/embed/coach')) {
+    const id = location.pathname.split('/')[3];
+    return { page: 'coach', ...(id ? { arg: decodeURIComponent(id) } : {}) };
+  }
   const [, p, arg] = location.pathname.split('/');
-  const page = (NAV.some((n) => n.id === p) || p === 'settings' ? p : 'home') as Page;
+  const page = (NAV.some((n) => n.id === p) ? p : 'home') as Page;
   return { page, ...(arg ? { arg: decodeURIComponent(arg) } : {}) };
 }
 
@@ -138,6 +146,16 @@ function Shell({ onOut }: { onOut: () => void }) {
     [me, members, online, go, route.arg, on, refresh, say],
   );
   if (!ctx) return <div className="center muted">Loading…</div>;
+  // Inside the Tutor: the coach alone, no menu; links that would leave it open the community in a new tab.
+  if (location.pathname.startsWith('/embed/')) {
+    const embedCtx: Ctx = { ...ctx, go: (page, arg) => void window.open(`/${page === 'home' ? '' : page}${arg ? `/${encodeURIComponent(arg)}` : ''}`, '_blank', 'noopener') };
+    return (
+      <div className="embed-shell">
+        <Coach ctx={embedCtx} embed />
+        {toast ? <div className="toast">{toast}</div> : null}
+      </div>
+    );
+  }
   const unreadTotal = Object.values(ctx.unread).reduce((a, b) => a + b, 0);
   const nextStep = ctx.steps.find((s) => !s.done);
   const nav = NAV.filter((n) => !n.owner || ctx.me.role === 'owner');
@@ -209,6 +227,7 @@ function Shell({ onOut }: { onOut: () => void }) {
           {route.page === 'milestones' ? <Milestones ctx={ctx} /> : null}
           {route.page === 'practice' ? <Practice ctx={ctx} /> : null}
           {route.page === 'coach' ? <Coach ctx={ctx} /> : null}
+          {route.page === 'tools' && ctx.me.role === 'owner' ? <Tools ctx={ctx} /> : null}
           {route.page === 'family' && ctx.me.role === 'owner' ? <Family ctx={ctx} /> : null}
           {route.page === 'settings' ? <Settings ctx={ctx} onOut={onOut} /> : null}
         </main>

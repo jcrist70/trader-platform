@@ -10,7 +10,7 @@ import { replaceFile } from '@tp/instance';
 
 export type Role = 'owner' | 'member';
 
-/** What the coach may read for this member (0.18.5); each one the member can switch off. */
+/** What the coach may read for this member (0.19.0); each one the member can switch off. */
 export interface AiAccess {
   own: boolean;
   community: boolean;
@@ -125,7 +125,7 @@ export interface State {
   reads: Record<string, Record<string, string>>;
   /** A one-time code for the owner's first sign-in, or to reset the owner's passcode (from pnpm community). */
   setup?: { hash: string; expiresAt: string };
-  /** Practice sessions and competitions (0.18.1) and coach conversations (0.18.5) keep their own fields. */
+  /** Practice sessions and competitions (0.18.1) and coach conversations (0.19.0) keep their own fields. */
   [extra: string]: unknown;
 }
 
