@@ -2,6 +2,39 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.20.0] — 2026-12-26 — Every family member their own tools (ADR-0027)
+
+### Added
+
+- **A cell per person.** Each family member gets their own master, order engine and stats service: their own folders (`…/dev/users/<id>`), their own keychain namespace (`trader-platform.dev.u.<id>`), their own data (`~/trader-platform-data/users/<id>`: store, record, stats), on ports the system picks. Nothing inside the services changed; a cell is an instance with a user in its address (`TP_USER`). Health and logs name the user.
+- **The gateway: the one way in over Wi-Fi.** A new service on the address the family already uses (DEV 47545, PROD 47445).
+  - It asks the community who a session belongs to and sends that person to their own cell only. The cell comes from the session, never from the request.
+  - It puts the cell's token on each request and drops whatever the browser sent. Browsers never hold a service token. Changes and streams need a page of this same address.
+  - A member's cell starts the first time they open a tool ("Starting your own services…", a few seconds) and stops after 30 minutes unused (`TP_CELL_IDLE_MIN`). Members' cells stop with the platform.
+  - The community moved behind it, to loopback (DEV 47546). Sign-ins, invitations and links keep working; nobody signs up again.
+- **Tools for everyone.** Live Trader, Tutor, tradeStat, trendstat studies and the desk, in the menu and on Home for every member, each on their own cell. The pages run behind the gateway with no token (`pnpm trader`, `pnpm desk` and the others still work on the Mac). The Tutor's Coach tab finds the community on the same address.
+- **Your Alpaca account** (Settings), for members: paste your own paper key on your own device. Alpaca's paper API checks it, so a live key is refused ("paper first"). It is stored in your own cell, where the gateway can write it but never read it back, as `broker.paper` (trading) and `data.alpaca` (your market data). Your services restart with it. Remove takes it out.
+- **Paper first, twice.** Each member's cell has `config/policy.json` `{ "live": false }`, and the order engine refuses a live account while it is false, in every mode. The owner's own instance keeps today's rules.
+- **Family → Everyone's own services** (owner): each person's cell, running or stopped, key stored or not, paper or live; Restart, Stop, and **Help (open their tools)**.
+- **Support view** (owner): the member's tools, with a banner on every page. Looking only; **Allow changes…** asks you to confirm and opens changes for 5 minutes. Every visit and change is recorded in the member's cell, and the member sees them under Settings.
+- `pnpm user`: each person's cell, running or not, and its folder.
+
+### Changed
+
+- The community's listener is on loopback; the gateway fronts it. Invitation links and `pnpm dev`'s printout use the gateway's port. The coach's "add AI keys only on this Mac" rule uses the device's real address, which the gateway passes on.
+- `pnpm dev` and `pnpm start` also run the gateway, and open the community through it.
+
+### How to see it
+
+- `pnpm dev`, then on a family member's device sign in and open **Tools → Live Trader**: "Starting your own services…", then their own Live Trader (the simulator account until they add a key). Settings → **Your Alpaca account** takes their paper key.
+- On your Mac: Family → **Everyone's own services**; **Help** opens their tools with the support banner. `pnpm user` lists the cells.
+- `pnpm test` → `gateway`: each person reaches only their own cell; another cell's token in a request changes nothing; changes and streams need this address; a live key is refused, a paper key lands in the member's cell only and never comes back; support is looking only until confirmed, and the member sees every step; the owner stops a cell.
+
+### Not yet (ADR-0027)
+
+- The market-data order of §3a (SIP history for everyone, your SIP relayed to the people you allow) and practice from a member's own days (§3c) come next; members use their own key's feed (IEX on Alpaca's free plan) for now.
+- Live trading for a member needs TLS on the gateway, your switch, and PROD.
+
 ## [0.19.5] — 2026-12-26 — Invitation links by the Mac's name
 
 ### Fixed

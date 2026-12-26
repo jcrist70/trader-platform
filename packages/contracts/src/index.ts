@@ -17,9 +17,9 @@ export const Mode = z.enum(['prod', 'dev', 'test']).meta({
 });
 export type Mode = z.infer<typeof Mode>;
 
-export const ServiceName = z.enum(['master', 'order-engine', 'stats', 'community']).meta({
+export const ServiceName = z.enum(['master', 'order-engine', 'stats', 'community', 'gateway']).meta({
   id: 'ServiceName',
-  description: 'The services (ADR-0001, ADR-0008, ADR-0026). The order engine alone touches money; the community service alone answers on the home network, and never touches money or market-data keys.',
+  description: 'The services (ADR-0001, ADR-0008, ADR-0026, ADR-0027). The order engine alone touches money; the gateway alone answers on the home network and routes each signed-in person to their own cell; the community never touches money or market-data keys.',
 });
 export type ServiceName = z.infer<typeof ServiceName>;
 
@@ -41,6 +41,7 @@ export const Health = z
     startedAt: z.string().describe('ISO time of this boot.'),
     uptimeMs: z.number().int().nonnegative(),
     pid: z.number().int().positive(),
+    user: z.string().optional().describe('The user whose cell this service belongs to (ADR-0027); absent for the owner\'s cell.'),
   })
   .meta({ id: 'Health', description: 'Liveness of one service instance. Open on loopback without a token.' });
 export type Health = z.infer<typeof Health>;

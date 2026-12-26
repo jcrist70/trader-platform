@@ -189,10 +189,9 @@ test('practice: on your own time, everyone at once, recorded days', async () => 
     const steps = (await anna.call<{ startHere: { id: string; done: boolean }[] }>('GET', '/api/me')).body.startHere;
     assert.equal(steps.find((s) => s.id === 'practice')!.done, true, 'a finished run counts');
 
-    // ---- tools: the owner's links to the master (no tokens); nobody else sees them
-    assert.equal((await anna.call('GET', '/api/tools')).status, 403);
-    const tools = (await owner.call<{ running: boolean; tools: { id: string; url: string | null }[] }>('GET', '/api/tools')).body;
-    assert.deepEqual([tools.running, tools.tools.map((t) => t.id)], [false, ['trader', 'tutor', 'stat', 'trendstat', 'desk']], 'no master in this test: links closed');
+    // ---- tools: everyone's own (0.20.0), by the gateway's paths on this address; no tokens, no ports
+    const tools = (await anna.call<{ running: boolean; tools: { id: string; url: string | null }[] }>('GET', '/api/tools')).body;
+    assert.deepEqual(tools.tools.map((t) => [t.id, t.url]), [['trader', '/trader'], ['tutor', '/tutor'], ['stat', '/stat#page=data'], ['trendstat', '/stat#page=studies'], ['desk', '/desk']]);
 
     // ---- recorded days: the owner copies one in; members only choose it
     assert.equal((await anna.call('GET', '/api/days/store')).status, 403, 'only the owner browses the store');

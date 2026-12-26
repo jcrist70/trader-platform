@@ -1,0 +1,26 @@
+{
+  "id": "cap.cells",
+  "kind": "capability",
+  "title": "A cell per user",
+  "status": "is",
+  "milestone": "R1",
+  "home": "packages/instance/src/index.ts",
+  "summary": "Each person's whole platform (master, order engine, stats service) as processes of their own (ADR-0027): an instance with a user in its address (TP_USER), with its own root (<owner root>/users/<id>), credential namespace (trader-platform.<mode>.u.<id>), data folders (<data home>/users/<id>: store, record, stats), run records and ports. The code inside a cell does not change, so isolation does not depend on any filter. A user's cell is paper only until the owner allows live (config/policy.json; the order engine's guard). Health and logs name the cell's user. On AWS: one task per user.",
+  "dependsOn": [
+    "pkg.instance",
+    "cap.modes",
+    "cap.live-guard"
+  ],
+  "adr": [
+    "0002",
+    "0025",
+    "0027"
+  ],
+  "evidence": [
+    "packages/instance/src/index.ts",
+    "services/order-engine/src/profiles.ts",
+    "services/gateway/src/cells.ts",
+    "tests/gateway.test.ts"
+  ],
+  "rev": "0.20.0"
+}

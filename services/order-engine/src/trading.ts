@@ -28,7 +28,7 @@ import {
   type Position,
   type ReconcileState,
 } from '@tp/contracts';
-import { readServiceRecord, replaceFile } from '@tp/instance';
+import { cellUser, readServiceRecord, replaceFile } from '@tp/instance';
 import { RecordWriter, type RecordKind } from '@tp/client/record';
 import { HttpError, queryOf, readJson, type Route, type ServiceContext } from '@tp/service-kit';
 import { AlpacaTrading, BrokerError, type BrokerKeys, type FillActivity, normOrder, type TradeUpdate, TradeUpdatesStream, tradingStreamUrl } from './broker/alpaca.ts';
@@ -42,7 +42,13 @@ const screenOf = (req: { headers: Record<string, string | string[] | undefined> 
   const h = String(req.headers['x-tp-screen'] ?? '').toLowerCase();
   return h === 'trader' || h === 'tutor' ? h : 'desk';
 };
-import { guardProfiles, loadProfiles, withSim } from './profiles.ts';
+import { guardProfiles, loadPolicy, loadProfiles, withSim } from './profiles.ts';
+
+/** What to do when no account is usable: on the Mac for the owner; in Settings for a family member (ADR-0027). */
+const noProfile = (mode: string) =>
+  cellUser()
+    ? 'No Alpaca account yet. Add your own paper key in the community: Settings → Your Alpaca account.'
+    : `No usable broker profile in ${mode.toUpperCase()}. Run: pnpm profiles add paper-1 --account paper, with keys from pnpm secrets import <.env> --broker paper-1`;
 
 interface Risk {
   maxQty: number;
@@ -246,7 +252,7 @@ export class Trading {
 
   private usable(): { profile: BrokerProfile; keys: BrokerKeys }[] {
     const profiles = withSim(this.ctx.mode, loadProfiles(this.ctx.root));
-    const status = guardProfiles(this.ctx.mode, profiles, (ref) => this.ctx.store.get(ref) !== undefined);
+    const status = guardProfiles(this.ctx.mode, profiles, (ref) => this.ctx.store.get(ref) !== undefined, loadPolicy(this.ctx.root));
     return profiles
       .filter((p, i) => status[i]!.accepted)
       .map((p) => ({ profile: p, keys: this.keysFor(p) }))
@@ -261,7 +267,7 @@ export class Trading {
       return;
     }
     if (!first) {
-      this.setState('idle', `No usable broker profile in ${this.ctx.mode.toUpperCase()}. Run: pnpm profiles add paper-1 --account paper, with keys from pnpm secrets import <.env> --broker paper-1`);
+      this.setState('idle', noProfile(this.ctx.mode));
       return;
     }
     if (this.active?.profile.id === first.profile.id) return;

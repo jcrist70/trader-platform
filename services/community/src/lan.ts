@@ -112,6 +112,8 @@ export class Lan {
   port = 0;
   /** Origins allowed to frame /embed/ pages (0.19.0): the master's own, on this Mac. */
   framers: () => string[] = () => [];
+  /** The port family devices use (0.20.0): the gateway's, which fronts this listener; this one's own without it. */
+  publicPort: () => number = () => this.port;
   /** Set by the practice engine (0.18.1): turns {sessionId, n} into a card from the member's own trade. */
   cardFor: (memberId: string, ref: unknown) => TradeCard | undefined = () => {
     throw new ApiError(400, 'no practice trades to share yet');
@@ -233,7 +235,7 @@ export class Lan {
           const framers = this.framers();
           return send(200, this.app.html(), 'text/html; charset=utf-8', {
             'x-frame-options': '',
-            'content-security-policy': `default-src 'self'; connect-src 'self' ws: wss:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; frame-ancestors ${framers.length ? framers.join(' ') : "'none'"}; base-uri 'none'; form-action 'self'`,
+            'content-security-policy': `default-src 'self'; connect-src 'self' ws: wss:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; frame-ancestors 'self'${framers.length ? ' ' + framers.join(' ') : ''}; base-uri 'none'; form-action 'self'`,
           });
         }
         return send(200, this.app.html(), 'text/html; charset=utf-8');
@@ -446,7 +448,7 @@ export class Lan {
         method: 'GET',
         path: /^\/api\/invites$/,
         who: 'owner',
-        handler: () => ({ body: { invites: s().invites.filter((i) => !i.usedBy && Date.parse(i.expiresAt) > Date.now()), addresses: lanAddresses(this.port) } }),
+        handler: () => ({ body: { invites: s().invites.filter((i) => !i.usedBy && Date.parse(i.expiresAt) > Date.now()), addresses: lanAddresses(this.publicPort()) } }),
       },
       {
         method: 'POST',
@@ -457,7 +459,7 @@ export class Lan {
           const inv = { code: newCode(), ...(forName ? { forName } : {}), createdBy: me!.id, createdAt: now(), expiresAt: new Date(Date.now() + 7 * 86400_000).toISOString() };
           s().invites.push(inv);
           this.store.changed();
-          return { status: 201, body: { invite: inv, links: lanAddresses(this.port).map((a) => `${a}/join?code=${inv.code}`) } };
+          return { status: 201, body: { invite: inv, links: lanAddresses(this.publicPort()).map((a) => `${a}/join?code=${inv.code}`) } };
         },
       },
       {

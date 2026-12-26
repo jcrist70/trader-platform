@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const prod = process.argv.includes('--prod');
 const mode = prod ? 'prod' : (process.env.TP_MODE ?? 'dev');
-const services = ['master', 'order-engine', 'stats', 'community'];
+const services = ['master', 'order-engine', 'stats', 'community', 'gateway'];
 const children = services.map((svc) => {
   const child = spawn(process.execPath, ['--import', 'tsx', ...(prod ? [] : ['--watch']), `services/${svc}/src/main.ts`], {
     cwd: ROOT,

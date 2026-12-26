@@ -95,6 +95,7 @@ export function Family({ ctx }: { ctx: Ctx }) {
           ))}
         </section>
       ) : null}
+      <Cells ctx={ctx} />
       <details className="card help-card">
         <summary>
           <b>The link does not open on their device?</b>
@@ -136,5 +137,75 @@ export function Family({ ctx }: { ctx: Ctx }) {
         ))}
       </section>
     </div>
+  );
+}
+
+interface CellRow {
+  user: string | null;
+  name: string;
+  running: boolean;
+  keys: boolean;
+  live: boolean;
+  lastUsed?: string;
+}
+
+/**
+ * Everyone's own services (0.20.0, ADR-0027): each person's cell, started when they open a tool and stopped when
+ * idle. The owner can restart or stop one, and open a member's tools to help them (support: looking only until you
+ * confirm a change; the member sees every visit).
+ */
+function Cells({ ctx }: { ctx: Ctx }) {
+  const [rows, setRows] = useState<{ cells: CellRow[]; members: { user: string; name: string }[] } | null>(null);
+  const load = () => get<{ cells: CellRow[]; members: { user: string; name: string }[] }>('/c/cells').then(setRows, () => setRows(null));
+  useEffect(() => {
+    void load();
+    const t = setInterval(() => void load(), 5000);
+    return () => clearInterval(t);
+  }, []);
+  if (!rows) return null;
+  const help = (user: string) =>
+    post('/c/support', { user }).then(
+      () => ctx.go('tools'),
+      (e) => ctx.say((e as Error).message),
+    );
+  return (
+    <section className="card">
+      <h3>Everyone's own services</h3>
+      <p className="muted small">Each person has their own Live Trader, Tutor, tradeStat and data. Their services start when they open a tool and stop after 30 minutes unused.</p>
+      {rows.cells.map((c) => (
+        <div key={c.user ?? 'owner'} className="row line">
+          <span className="grow">
+            <b>{c.name}</b>{' '}
+            <span className={`small ${c.running ? 'ok' : 'muted'}`}>{c.running ? 'running' : 'stopped'}</span>
+            <span className="muted small"> · {c.user ? (c.keys ? 'Alpaca paper key stored' : 'no Alpaca key yet') : 'your accounts (on the Mac)'} · {c.live ? 'live allowed' : 'paper only'}</span>
+          </span>
+          {c.user && (
+            <>
+              <button className="link small" onClick={() => void help(c.user!)}>
+                Help (open their tools)
+              </button>
+              <button className="link small" onClick={() => post(`/c/cells/${c.user}/restart`).then(load, (e) => ctx.say((e as Error).message))}>
+                Restart
+              </button>
+              {c.running && (
+                <button className="link small" onClick={() => post(`/c/cells/${c.user}/stop`).then(load, (e) => ctx.say((e as Error).message))}>
+                  Stop
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      ))}
+      {rows.members.map((m) => (
+        <div key={m.user} className="row line">
+          <span className="grow">
+            <b>{m.name}</b> <span className="muted small">has not opened a tool yet</span>
+          </span>
+          <button className="link small" onClick={() => void help(m.user)}>
+            Help (open their tools)
+          </button>
+        </div>
+      ))}
+    </section>
   );
 }

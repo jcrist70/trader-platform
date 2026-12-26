@@ -34,11 +34,11 @@ A **cell** is one user's complete platform: their own master, order engine and s
 
 A new service, **`gateway`**, is the only listener on the home network (DEV 47545, PROD 47445, the ports the community uses now). On AWS it becomes the load balancer plus its authorizer. It does three things:
 
-1. **Identity.** Accounts, passcodes (scrypt), invitations, sessions (HttpOnly, SameSite=Strict cookies; hashes only) and lockouts move from the community into the gateway, unchanged. Nobody signs up again. Roles: owner, member. Cognito replaces this on AWS (ADR-0025 §2).
+1. **Identity.** Accounts, passcodes (scrypt), invitations, sessions (HttpOnly, SameSite=Strict cookies; hashes only) and lockouts stay in the community's account store, unchanged, so nobody signs up again. The gateway keeps no accounts: it asks the community who a session belongs to (`/api/me`, with the person's own cookie; cached 10 s). That keeps the gateway stateless, which is how it scales behind a load balancer. Roles: owner, member. Cognito replaces the community's accounts on AWS (ADR-0025 §2) and the gateway asks it instead.
 2. **Routing by session, never by request.** For a signed-in person, `/c/master/…`, `/c/order-engine/…` and `/c/stats/…` (HTTP and WebSocket) go to **their own cell**, which is looked up from the session's user id. No path, header or parameter names a user, so no request can reach another person's cell. The gateway adds that cell's service token on the way in and strips any authorization the browser sent. Browsers never hold a service token.
 3. **The apps.** It serves the community, Live Trader, Tutor, tradeStat (with trendstat) and the Desk to every signed-in person. The apps gain a *same-origin* mode: base paths `/c/<service>` and no token (the client already takes a base URL; the token becomes optional). The fragment-token mode stays for scripts on the Mac (`pnpm trader`, `pnpm desk`).
 
-- **The community moves behind the gateway.** It keeps chat, feed, practice, milestones and the coach. It reads who is asking from a header that only the gateway sets, on a loopback listener that only the gateway's token opens. It keeps no keys and still never reaches any cell (ADR-0026's guard, kept).
+- **The community moves behind the gateway.** It keeps chat, feed, practice, milestones, the coach and the accounts. Its listener moves to loopback (DEV 47546, PROD 47446); the gateway passes its requests through as they came (cookie, host), with the device's real address in `x-forwarded-for`, so the coach's "only on this Mac" rule for AI keys still holds. It keeps no Alpaca keys and still never reaches any cell (ADR-0026's guard, kept).
 - **Guards** stay as in ADR-0026: the `x-tpc` header plus an Origin check on every change, an Origin check on WebSockets, no CORS, a strict CSP, and frames only where allowed. Cells keep binding to 127.0.0.1 and accept only their own tokens, so the gateway is the only way in from the network.
 - **What the gateway may hold:** each cell's service tokens, read only, to proxy. It may also **write but never read** a cell's `broker.*` and `data.*` items (a new write-only scope, §3). It holds no broker or market-data key it can use.
 
@@ -112,6 +112,11 @@ A member can start a practice session, alone or with others, from a day in their
 | own keys, paper | Connect Alpaca by OAuth (ADR-0025 §3) |
 
 ## Revs
+
+1. **0.20.0, delivered together for the family proof test:** user cells (roots, namespaces, data folders, ports; the user in health and logs; `pnpm user`); the gateway (identity from the community, routing by session over HTTP and WebSocket, the community behind it); each person's own Alpaca paper key with `policy.json` and the order engine's guard; the tools for everyone (same-origin mode in Live Trader, Tutor, tradeStat and the desk); cells starting on first use and stopping when idle; cells and support on the Family page. The user id on each record line follows with the record's next change.
+2. **Next:** the data source order of §3a (SIP history for everyone, the owner's relayed SIP, IEX live); practice from one's own days (§3c); live per person once TLS is in.
+
+The original plan, for reference:
 
 1. **0.20.0 Cells:** user cells (roots, namespaces, data folders, ports); `pnpm user add|list|start|stop`; `userId` in health and record; isolation tests.
 2. **0.20.1 Gateway:** the front door; accounts move from the community with sessions intact; the community behind it; proxy by session (HTTP and WS); routing tests.

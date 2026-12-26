@@ -15,7 +15,7 @@ const args = process.argv.slice(2);
 const service = args.find((a) => !a.startsWith('--'));
 const modeIdx = args.indexOf('--mode');
 const mode = modeIdx >= 0 ? args[modeIdx + 1] : (process.env.TP_MODE ?? 'dev');
-if (!['master', 'order-engine', 'stats', 'community'].includes(service ?? '') || !['prod', 'dev', 'test'].includes(mode ?? '')) {
+if (!['master', 'order-engine', 'stats', 'community', 'gateway'].includes(service ?? '') || !['prod', 'dev', 'test'].includes(mode ?? '')) {
   console.error('usage: node tools/run.mjs <master|order-engine|stats|community> [--mode prod|dev|test] [--watch]');
   process.exit(2);
 }

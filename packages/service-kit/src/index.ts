@@ -24,6 +24,7 @@ import {
 } from '@tp/contracts';
 import {
   acquireLock,
+  cellUser,
   clearServiceRecord,
   ensureLayout,
   ensureServiceToken,
@@ -189,7 +190,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
   const started = Date.now();
   const logFile = join(root, 'logs', `${opts.service}.log`);
   const log = (event: string, fields: Record<string, unknown> = {}) => {
-    appendFileSync(logFile, JSON.stringify({ ts: new Date().toISOString(), service: opts.service, mode, bootId, event, ...fields }) + '\n');
+    appendFileSync(logFile, JSON.stringify({ ts: new Date().toISOString(), service: opts.service, mode, ...(cellUser() ? { user: cellUser() } : {}), bootId, event, ...fields }) + '\n');
   };
   const ctx: ServiceContext = {
     service: opts.service,
@@ -235,6 +236,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
       startedAt,
       uptimeMs: Date.now() - started,
       pid: process.pid,
+      ...(cellUser() ? { user: cellUser() } : {}),
     });
 
   let port = 0;

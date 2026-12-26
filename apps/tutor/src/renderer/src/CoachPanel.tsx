@@ -22,7 +22,12 @@ export function CoachPanel({ open, onOpenChange, screen }: CoachPanelProps) {
   useEffect(() => {
     if (!open || community !== undefined) return;
     const t = sessionStorage.getItem("tp.tutor.t");
-    fetch("/v1/links", { headers: { authorization: `Bearer ${t ?? ""}` } })
+    // Behind the gateway (platform 0.20.0) the community is this very address.
+    if (!t) {
+      fetch("/c/me").then((r) => setCommunity(r.ok ? `${location.origin}/` : null), () => setCommunity(null));
+      return;
+    }
+    fetch("/v1/links", { headers: { authorization: `Bearer ${t}` } })
       .then((r) => (r.ok ? r.json() : { community: null }))
       .then((j: { community: string | null }) => setCommunity(j.community), () => setCommunity(null));
   }, [open, community]);

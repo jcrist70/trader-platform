@@ -1,7 +1,9 @@
 /** Your settings (0.18.0): what the coach may read, and signing out. */
-import { post, put, type AiAccess } from './api';
+import { useEffect, useState } from 'react';
+import { del, get, post, put, when, type AiAccess } from './api';
 import type { Ctx } from './App';
 import { CoachSetup } from './Coach';
+import type { Account } from './Tools';
 
 const ITEMS: { key: keyof AiAccess; label: string; hint: string }[] = [
   { key: 'own', label: 'My own record', hint: 'Your practice sessions: trades, entries and exits, the candles you saw, your results; and your Tutor screen when you ask from the Tutor.' },
@@ -31,6 +33,7 @@ export function Settings({ ctx, onOut }: { ctx: Ctx; onOut: () => void }) {
           </label>
         ))}
       </section>
+      <AlpacaSetup ctx={ctx} />
       <CoachSetup ctx={ctx} />
       <section className="card">
         <h3>Account</h3>
@@ -43,5 +46,92 @@ export function Settings({ ctx, onOut }: { ctx: Ctx; onOut: () => void }) {
         </button>
       </section>
     </div>
+  );
+}
+
+/**
+ * Your own Alpaca account (0.20.0, ADR-0027): each person adds their own paper key from their own device. The
+ * gateway checks it against Alpaca's paper API (a live key is refused: paper first), stores it in your own cell,
+ * and can never show it again, to you or anyone.
+ */
+function AlpacaSetup({ ctx }: { ctx: Ctx }) {
+  const [a, setA] = useState<Account | null>(null);
+  const [keyId, setKeyId] = useState('');
+  const [secret, setSecret] = useState('');
+  const [busy, setBusy] = useState(false);
+  const load = () => get<Account>('/c/account').then(setA, () => setA(null));
+  useEffect(() => {
+    void load();
+  }, []);
+  if (!a) return null;
+  const save = () => {
+    setBusy(true);
+    put<{ keys: Account['keys'] }>('/c/account/keys', { keyId: keyId.trim(), secret: secret.trim() })
+      .then(
+        () => {
+          setKeyId('');
+          setSecret('');
+          ctx.say('Key checked with Alpaca and stored. Your services restarted with it.');
+          void load();
+        },
+        (e) => ctx.say((e as Error).message),
+      )
+      .finally(() => setBusy(false));
+  };
+  return (
+    <section className="card">
+      <h3>Your Alpaca account</h3>
+      {a.owner ? (
+        <p className="muted small">Your own accounts are set up on the Mac (<code>pnpm secrets</code>, <code>pnpm profiles</code>); they may be live, so they never go through this page.</p>
+      ) : (
+        <>
+          <p className="muted small">
+            Live Trader trades your own Alpaca <b>paper</b> account, and your market data comes through your own key into your own store. Paper first: live keys are not taken yet. Get a paper key at alpaca.markets → Paper account → API keys.
+          </p>
+          {a.keys.paper ? (
+            <div className="row line">
+              <span className="grow ok small">
+                Paper key ending <code>{a.keys.paper.keyEnd}</code> stored {when(a.keys.paper.setAt)}. It is never shown again.
+              </span>
+              <button
+                className="btn"
+                onClick={() => {
+                  if (confirm('Remove your Alpaca key? Live Trader stops trading your paper account until you add one again.')) void del('/c/account/keys').then(load, (e) => ctx.say((e as Error).message));
+                }}
+              >
+                Remove
+              </button>
+            </div>
+          ) : (
+            <p className="warn small">No key yet: Live Trader has no account, and your market data does not record.</p>
+          )}
+          <div className="row wrap">
+            <label className="field grow">
+              Key ID
+              <input value={keyId} onChange={(e) => setKeyId(e.target.value)} placeholder="PK…" autoComplete="off" spellCheck={false} />
+            </label>
+            <label className="field grow">
+              Secret
+              <input type="password" value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="off" />
+            </label>
+            <button className="btn primary" disabled={busy || !keyId || !secret} onClick={save}>
+              {busy ? 'Checking with Alpaca…' : a.keys.paper ? 'Replace key' : 'Save key'}
+            </button>
+          </div>
+          {a.supportVisits.length > 0 && (
+            <details className="mt">
+              <summary className="small">The owner's support visits ({a.supportVisits.length})</summary>
+              <ul className="small muted">
+                {a.supportVisits.map((v, i) => (
+                  <li key={i}>
+                    {when(v.ts)}: {v.by} {v.event === 'support_start' ? 'opened your account' : v.event === 'support_end' ? 'left' : v.event === 'changes_allowed' ? 'allowed changes for 5 minutes' : `changed ${v.method ?? ''} ${v.path ?? ''}`}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </>
+      )}
+    </section>
   );
 }

@@ -41,7 +41,7 @@ const NAV: { id: Page; label: string; hint: string; icon: string; owner?: boolea
   { id: 'practice', label: 'Practice', hint: 'Play a day, your time or together', icon: 'practice' },
   { id: 'milestones', label: 'Milestones', hint: 'Goals the platform tracks', icon: 'star' },
   { id: 'coach', label: 'Coach', hint: 'Ask the AI about how it went', icon: 'coach' },
-  { id: 'tools', label: 'Tools', hint: 'Live Trader, Tutor, tradeStat, desk', icon: 'tools', owner: true },
+  { id: 'tools', label: 'Tools', hint: 'Live Trader, Tutor, tradeStat, desk: your own', icon: 'tools' },
   { id: 'family', label: 'Family', hint: 'Invite people, manage members', icon: 'people', owner: true },
   { id: 'settings', label: 'Settings', hint: 'The coach’s AI and keys, what it reads, sign out', icon: 'gear' },
 ];
@@ -227,7 +227,7 @@ function Shell({ onOut }: { onOut: () => void }) {
           {route.page === 'milestones' ? <Milestones ctx={ctx} /> : null}
           {route.page === 'practice' ? <Practice ctx={ctx} /> : null}
           {route.page === 'coach' ? <Coach ctx={ctx} /> : null}
-          {route.page === 'tools' && ctx.me.role === 'owner' ? <Tools ctx={ctx} /> : null}
+          {route.page === 'tools' ? <Tools ctx={ctx} /> : null}
           {route.page === 'family' && ctx.me.role === 'owner' ? <Family ctx={ctx} /> : null}
           {route.page === 'settings' ? <Settings ctx={ctx} onOut={onOut} /> : null}
         </main>

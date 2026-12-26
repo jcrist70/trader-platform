@@ -38,7 +38,15 @@ export const KNOWN_MODELS: Record<Provider, { id: string; label: string }[]> = {
 };
 const KEY = /^[\x21-\x7e]{10,300}$/;
 /** True for a request made on the platform's own Mac (loopback), never over the Wi-Fi. */
-export const onThisMac = (req: { socket: { remoteAddress?: string | undefined } }) => /^(127\.|::1$|::ffff:127\.)/.test(req.socket.remoteAddress ?? '');
+/**
+ * Is the request from the platform's own Mac? Behind the gateway (0.20.0) every request arrives from loopback, so
+ * the gateway's x-forwarded-for (set by the gateway, never taken from the browser) names the real device.
+ */
+export const onThisMac = (req: { socket: { remoteAddress?: string | undefined }; headers?: Record<string, string | string[] | undefined> }) => {
+  const fwd = req.headers?.['x-forwarded-for'];
+  const from = (typeof fwd === 'string' && fwd ? fwd.split(',')[0]!.trim() : undefined) ?? req.socket.remoteAddress ?? '';
+  return /^(127\.|::1$|::ffff:127\.)/.test(from);
+};
 
 export interface CoachMessage {
   role: 'user' | 'assistant';

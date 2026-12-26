@@ -21,12 +21,10 @@ export function Home({ ctx }: { ctx: Ctx }) {
   return (
     <div className="page">
       <h1 className="hello">Hi {ctx.me.name}</h1>
-      {ctx.me.role === 'owner' && (
-        <section className="home-tools">
-          <div className="eyebrow">Your tools</div>
-          <ToolTiles ctx={ctx} compact />
-        </section>
-      )}
+      <section className="home-tools">
+        <div className="eyebrow">Your tools</div>
+        <ToolTiles ctx={ctx} compact />
+      </section>
       {next ? (
         <section className="card next">
           <div className="eyebrow">Your next step</div>

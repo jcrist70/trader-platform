@@ -77,7 +77,7 @@ test('tradeStat (0.17.0): the catalog over the store, the trades with their meas
     // The screens.
     assert.equal((await fetch(`${master.base}/stat`)).status, 200);
     const js = await (await fetch(`${master.base}/stat/app.js`)).text();
-    assert.ok(js.length > 100_000 && /Open this page with/.test(js), 'the master builds the tradeStat bundle');
+    assert.ok(js.length > 100_000 && /Not signed in/.test(js) && /\/c\/me/.test(js), 'the master builds the tradeStat bundle');
 
     // The catalog: one row, its counts, its coverage of the session (10 of 390 minutes) and its gaps.
     const cat = await get<{ engine: string; rows: { feed: string; day: string; symbol: string; trades: { records: number; rthMinutes: number }; quotes: { records: number }; tradeCoverage: number; complete: boolean; gapSeconds: { trades: number } }[] }>('/v1/catalog');

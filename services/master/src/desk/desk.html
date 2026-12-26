@@ -224,11 +224,12 @@
 const hash = new URLSearchParams(location.hash.slice(1));
 if (hash.get('t')) { sessionStorage.setItem('tp.token', hash.get('t')); history.replaceState(null, '', location.pathname); }
 for (const k of ['op', 'ot']) if (hash.get(k)) sessionStorage.setItem('tp.' + k, hash.get(k));
-const TOKEN = sessionStorage.getItem('tp.token');
-const ENGINE = sessionStorage.getItem('tp.op') ? 'http://127.0.0.1:' + sessionStorage.getItem('tp.op') : null;
-const ENGINE_TOKEN = sessionStorage.getItem('tp.ot');
+let TOKEN = sessionStorage.getItem('tp.token');
+let ENGINE = sessionStorage.getItem('tp.op') ? 'http://127.0.0.1:' + sessionStorage.getItem('tp.op') : null;
+let ENGINE_TOKEN = sessionStorage.getItem('tp.ot');
 const $ = (id) => document.getElementById(id);
-if (!TOKEN) $('signin').classList.add('show');
+// Behind the gateway (0.20.0, ADR-0027): the person's own cell, signed in by the gateway; no token in the page.
+const viaGateway = TOKEN ? Promise.resolve(false) : fetch('/c/me').then((r) => r.ok, () => false);
 
 async function api(path, opts = {}) {
   const res = await fetch(path, { ...opts, headers: { authorization: 'Bearer ' + TOKEN, 'content-type': 'application/json', ...(opts.headers || {}) } });
@@ -876,6 +877,9 @@ function connectOrders() {
   };
 }
 
+viaGateway.then((gw) => {
+if (gw) { TOKEN = 'gateway'; ENGINE = location.origin + '/c/order-engine'; ENGINE_TOKEN = 'gateway'; }
+if (!TOKEN) $('signin').classList.add('show');
 if (TOKEN) {
   initChart();
   renderBroker(); renderLots(); renderOrders(); renderTrades(); renderRecon();
@@ -884,6 +888,7 @@ if (TOKEN) {
   refresh().then(connect); pollRecorder();
   api('/v1/replay').then((r) => { if (r.allowed) $('replayBtn').style.display = 'inline-flex'; }).catch(() => {});
 }
+});
 </script>
 </body>
 </html>

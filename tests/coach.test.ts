@@ -224,7 +224,7 @@ test('coach: conversations, what it reads, providers', async () => {
     // The Tutor frames /embed/coach only: from the master's own address, nothing else.
     const page = await anna.call('GET', '/embed/coach');
     assert.equal(page.headers.get('x-frame-options'), null);
-    assert.match(page.headers.get('content-security-policy') ?? '', /frame-ancestors 'none'/, 'no master running here: nobody may frame it');
+    assert.match(page.headers.get('content-security-policy') ?? '', /frame-ancestors 'self';/, 'no master running here: only pages of this same address (the gateway, 0.20.0) may frame it');
     assert.equal((await anna.call('GET', '/coach')).headers.get('x-frame-options'), 'DENY', 'every other page stays unframable');
   } finally {
     await svc.stop();

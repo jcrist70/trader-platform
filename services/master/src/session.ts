@@ -57,12 +57,19 @@ export interface SessionDeps {
 
 /** Where the community answers on this Mac (from its run record), for /signin's next step. */
 function communityUrls(root: string): string[] {
-  try {
-    const lan = JSON.parse(readFileSync(join(root, 'run', 'community-lan.json'), 'utf8')) as { port: number; addresses?: string[] };
-    return [`http://127.0.0.1:${lan.port}/`, `http://localhost:${lan.port}/`, ...(lan.addresses ?? []).map((a) => (a.endsWith('/') ? a : `${a}/`))];
-  } catch {
-    return [];
-  }
+  const read = (f: string) => {
+    try {
+      return JSON.parse(readFileSync(join(root, 'run', f), 'utf8')) as { port: number; addresses?: string[] };
+    } catch {
+      return undefined;
+    }
+  };
+  // The community is reached through the gateway since 0.20.0 (ADR-0027); its own listener is on loopback.
+  const gw = read('gateway-lan.json');
+  const lan = read('community-lan.json');
+  const port = gw?.port ?? lan?.port;
+  if (!port) return [];
+  return [`http://127.0.0.1:${port}/`, `http://localhost:${port}/`, ...(lan?.addresses ?? []).map((a) => (a.endsWith('/') ? a : `${a}/`))];
 }
 
 export function sessionRoutes(deps: SessionDeps): Route[] {

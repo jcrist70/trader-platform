@@ -1,14 +1,16 @@
 /**
  * Community service (0.18.0, ADR-0026): the family and friends side of the platform. Like the other services
  * it has a loopback API with its own token (status, the owner's setup code, invitations from the command line);
- * unlike them it also answers on the home network (lan.ts), where members sign in from their own devices.
+ * unlike them it also serves the members' app (lan.ts), where members sign in from their own devices. Since
+ * 0.20.0 (ADR-0027) that listener is on loopback and the gateway fronts it on the home network.
  * It holds no trading or market-data keys and never calls the order engine or the master.
  *
- * Network: TP_COMMUNITY_ADDRESS (the address put first in invitation links, 0.19.4), TP_COMMUNITY_HOST (default 0.0.0.0 in DEV and PROD, 127.0.0.1 in TEST) and TP_COMMUNITY_PORT (default
- * 47545 in DEV, 47445 in PROD, any free port in TEST). The address members use is written to run/community-lan.json.
+ * Network: TP_COMMUNITY_ADDRESS (the address put first in invitation links, 0.19.4), TP_COMMUNITY_HOST (default
+ * 127.0.0.1) and TP_COMMUNITY_PORT (default 47546 in DEV, 47446 in PROD, any free port in TEST). Its port is
+ * written to run/community-lan.json for the gateway; the address members use is the gateway's.
  */
 import type { IncomingMessage } from 'node:http';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { HttpError, PLATFORM_VERSION, readJson, runAsMain } from '@tp/service-kit';
 import { readServiceRecord } from '@tp/instance';
@@ -82,7 +84,7 @@ await runAsMain({
         auth: true,
         handler: () => ({
           status: 200,
-          body: { lan: { port: lan!.port, addresses: lanAddresses(lan!.port), local: `http://127.0.0.1:${lan!.port}` }, owner: owner()?.name ?? null, members: store!.state.members.length, online: lan!.online().length },
+          body: { lan: { port: lan!.port, addresses: lanAddresses(lan!.publicPort()), local: `http://127.0.0.1:${lan!.publicPort()}` }, owner: owner()?.name ?? null, members: store!.state.members.length, online: lan!.online().length },
         }),
       },
       {
@@ -116,16 +118,24 @@ await runAsMain({
           const inv = { code: newCode(), ...(forName ? { forName } : {}), createdBy: o.id, createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 7 * 86400_000).toISOString() };
           store!.state.invites.push(inv);
           store!.flush();
-          return { status: 201, body: { invite: inv, links: lanAddresses(lan!.port).map((a) => `${a}/join?code=${inv.code}`) } };
+          return { status: 201, body: { invite: inv, links: lanAddresses(lan!.publicPort()).map((a) => `${a}/join?code=${inv.code}`) } };
         },
       },
     ];
   },
   onStart: async (ctx) => {
-    const host = process.env.TP_COMMUNITY_HOST ?? (ctx.mode === 'test' ? '127.0.0.1' : '0.0.0.0');
-    const port = process.env.TP_COMMUNITY_PORT ? Number(process.env.TP_COMMUNITY_PORT) : ctx.mode === 'prod' ? 47445 : ctx.mode === 'dev' ? 47545 : 0;
+    // Behind the gateway (0.20.0, ADR-0027): loopback only; the gateway answers on the home network.
+    const host = process.env.TP_COMMUNITY_HOST ?? '127.0.0.1';
+    const port = process.env.TP_COMMUNITY_PORT ? Number(process.env.TP_COMMUNITY_PORT) : ctx.mode === 'prod' ? 47446 : ctx.mode === 'dev' ? 47546 : 0;
+    lan!.publicPort = () => {
+      try {
+        return (JSON.parse(readFileSync(join(ctx.root, 'run', 'gateway-lan.json'), 'utf8')) as { port: number }).port;
+      } catch {
+        return lan!.port;
+      }
+    };
     const got = await lan!.listen(port, host);
-    writeFileSync(join(ctx.root, 'run', 'community-lan.json'), JSON.stringify({ port: got, host, addresses: lanAddresses(got), startedAt: new Date().toISOString() }, null, 2));
+    writeFileSync(join(ctx.root, 'run', 'community-lan.json'), JSON.stringify({ port: got, host, addresses: lanAddresses(lan!.publicPort()), startedAt: new Date().toISOString() }, null, 2));
     ctx.log('lan_listening', { port: got, host });
     return async () => {
       practice?.stop();

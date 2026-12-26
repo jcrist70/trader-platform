@@ -8,7 +8,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from 'node:fs';
 import { homedir, platform, tmpdir } from 'node:os';
-import { join, posix, win32 } from 'node:path';
+import { join, posix, sep, win32 } from 'node:path';
 import { Mode, ServiceName, ServiceRecord, type Mode as ModeT, type ServiceName as ServiceNameT, type ServiceRecord as ServiceRecordT } from '@tp/contracts';
 
 export const PLATFORM_ID = 'trader-platform';
@@ -42,9 +42,41 @@ export function platformDataDir(plat: NodeJS.Platform = platform(), env: NodeJS.
  * fresh temporary folder.
  */
 export function instanceRoot(mode: ModeT, env: NodeJS.ProcessEnv = process.env): string {
-  if (env.TP_HOME) return join(env.TP_HOME, mode);
+  const user = cellUser(env);
+  if (env.TP_HOME) return user ? cellRoot(join(env.TP_HOME, mode), user) : join(env.TP_HOME, mode);
   if (mode === 'test') return mkdtempSync(join(tmpdir(), `${PLATFORM_ID}-test-`));
-  return join(platformDataDir(platform(), env), mode);
+  const owner = join(platformDataDir(platform(), env), mode);
+  return user ? cellRoot(owner, user) : owner;
+}
+
+// ---------------------------------------------------------------- cells (ADR-0027)
+
+const USER_ID = /^[a-z0-9][a-z0-9-]{0,39}$/i;
+
+/**
+ * The user whose cell this process belongs to (TP_USER), or undefined for the owner's cell. A cell is a whole
+ * instance of its own: root, credential namespace, data folders, run records and ports.
+ */
+export function cellUser(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const u = env.TP_USER?.trim();
+  if (!u) return undefined;
+  if (!USER_ID.test(u)) throw new Error(`TP_USER must be a user id (letters, digits, dashes; got "${u}")`);
+  return u;
+}
+
+/** A user's cell inside the owner's instance root: <owner root>/users/<id>. */
+export function cellRoot(ownerRoot: string, user: string): string {
+  if (!USER_ID.test(user)) throw new Error(`not a user id: "${user}"`);
+  return join(ownerRoot, 'users', user);
+}
+
+/** The user ids that have a cell under this owner root. */
+export function cellUsers(ownerRoot: string): string[] {
+  try {
+    return readdirSync(join(ownerRoot, 'users')).filter((n) => USER_ID.test(n));
+  } catch {
+    return [];
+  }
 }
 
 /** chmod where POSIX modes exist; on Windows the per-user profile folder already limits access to the user. */
@@ -78,9 +110,9 @@ export function ensureLayout(root: string): void {
 
 /** Fixed port blocks per mode so PROD and DEV never collide. TEST uses ephemeral ports (0). */
 export const PORT_BLOCKS: Record<ModeT, Record<ServiceNameT, number>> = {
-  prod: { master: 47410, 'order-engine': 47420, stats: 47430, community: 47440 },
-  dev: { master: 47510, 'order-engine': 47520, stats: 47530, community: 47540 },
-  test: { master: 0, 'order-engine': 0, stats: 0, community: 0 },
+  prod: { master: 47410, 'order-engine': 47420, stats: 47430, community: 47440, gateway: 47450 },
+  dev: { master: 47510, 'order-engine': 47520, stats: 47530, community: 47540, gateway: 47550 },
+  test: { master: 0, 'order-engine': 0, stats: 0, community: 0, gateway: 0 },
 };
 
 /**
@@ -89,8 +121,10 @@ export const PORT_BLOCKS: Record<ModeT, Record<ServiceNameT, number>> = {
  * stay in the instance root; recordings and what is built from them live here.
  */
 export function dataHome(env: NodeJS.ProcessEnv = process.env, home: string = homedir()): string {
-  if (env.TP_DATA) return env.TP_DATA;
-  return join(home, `${PLATFORM_ID}-data`);
+  const base = env.TP_DATA ?? join(home, `${PLATFORM_ID}-data`);
+  // Each user's data apart from the owner's (ADR-0027): <data home>/users/<id>.
+  const user = cellUser(env);
+  return user ? join(base, 'users', user) : base;
 }
 
 /**
@@ -98,6 +132,9 @@ export function dataHome(env: NodeJS.ProcessEnv = process.env, home: string = ho
  * <TP_HOME>/store, else <data home>/store. The master's recorder writes it; the stats service reads it.
  */
 export function storeRoot(env: NodeJS.ProcessEnv = process.env): string {
+  const user = cellUser(env);
+  // A user's cell has its own store (ADR-0025 §4, ADR-0027); TP_STORE names the owner's.
+  if (user) return env.TP_HOME ? join(env.TP_HOME, 'users', user, 'store') : join(dataHome(env), 'store');
   if (env.TP_STORE) return env.TP_STORE;
   if (env.TP_HOME) return join(env.TP_HOME, 'store');
   return stillLegacy(join(dataHome(env), 'store'), legacyDataPaths(platform(), env).store);
@@ -124,6 +161,7 @@ function stillLegacy(fresh: string, old: string): string {
  */
 export function statsRoot(mode: ModeT, root: string, env: NodeJS.ProcessEnv = process.env): string {
   if (env.TP_HOME || mode === 'test') return join(root, 'stats');
+  if (cellUser(env)) return join(dataHome(env), 'stats', mode);
   return stillLegacy(join(dataHome(env), 'stats', mode), join(platformDataDir(platform(), env), mode, 'stats'));
 }
 
@@ -142,6 +180,8 @@ export function legacyDataPaths(plat: NodeJS.Platform = platform(), env: NodeJS.
 
 /** TP_PORT_MASTER / TP_PORT_ORDER_ENGINE / TP_PORT_STATS override the block (0 = ephemeral). */
 export function resolvePort(mode: ModeT, service: ServiceNameT, env: NodeJS.ProcessEnv = process.env): number {
+  // A user's cell takes ports the system picks (ADR-0027); the gateway finds them in the cell's run records.
+  if (cellUser(env)) return 0;
   const key = `TP_PORT_${service.toUpperCase().replace('-', '_')}`;
   const raw = env[key];
   if (raw !== undefined && raw !== '') {
@@ -162,6 +202,9 @@ export function resolvePort(mode: ModeT, service: ServiceNameT, env: NodeJS.Proc
 export function credentialNamespace(mode: ModeT, root: string): string {
   const standard = join(platformDataDir(), mode);
   if (root === standard) return `${PLATFORM_ID}.${mode}`;
+  // A user's cell in the standard folder (ADR-0027): trader-platform.<mode>.u.<id>.
+  const users = join(standard, 'users') + sep;
+  if (root.startsWith(users) && USER_ID.test(root.slice(users.length))) return `${PLATFORM_ID}.${mode}.u.${root.slice(users.length)}`;
   return `${PLATFORM_ID}.${mode}.${createHash('sha256').update(root).digest('hex').slice(0, 8)}`;
 }
 
@@ -353,10 +396,13 @@ export const SECRET_SCOPES: Record<ServiceNameT, readonly string[]> = {
   stats: ['token.stats'],
   // The community service (ADR-0026): its own token and the AI providers' keys; no trading or market-data keys.
   community: ['token.community', 'ai.'],
+  // gateway (0.20.0, ADR-0027): its own token; each cell's service tokens, read only, to route to it; and each
+  // cell's Alpaca keys, write only, so a person can add theirs from their own device. It can never read a key.
+  gateway: ['token.gateway', 'token.master', 'token.order-engine', 'token.stats', 'broker.', 'data.'],
 };
 
 /** Valid item names: `token.<service>`, `broker.<profile id>`, `data.<provider>`, `ai.<provider>` (0.18.0). */
-export const SECRET_NAME = /^(token\.(master|order-engine|stats|community|record)|broker\.[a-z0-9][a-z0-9-]*|data\.[a-z0-9][a-z0-9-]*|ai\.[a-z0-9][a-z0-9-]*)$/;
+export const SECRET_NAME = /^(token\.(master|order-engine|stats|community|gateway|record)|broker\.[a-z0-9][a-z0-9-]*|data\.[a-z0-9][a-z0-9-]*|ai\.[a-z0-9][a-z0-9-]*)$/;
 
 export function inScope(service: ServiceNameT, name: string): boolean {
   return SECRET_SCOPES[service].some((p) => (p.endsWith('.') ? name.startsWith(p) : name === p));
@@ -371,6 +417,12 @@ export class SecretScopeError extends Error {
 /** Items a service may read but never set or delete (0.18.9): another service's token. */
 export const SECRET_READ_ONLY: Partial<Record<ServiceNameT, readonly string[]>> = {
   master: ['token.order-engine', 'token.stats'],
+  gateway: ['token.master', 'token.order-engine', 'token.stats'],
+};
+
+/** Prefixes a service may set or delete but never read (0.20.0, ADR-0027): the gateway's key drop. */
+export const SECRET_WRITE_ONLY: Partial<Record<ServiceNameT, readonly string[]>> = {
+  gateway: ['broker.', 'data.'],
 };
 
 /** A view of a store limited to one service's scope. Every service gets only this view. */
@@ -386,7 +438,11 @@ export function scopedStore(store: SecretStore, service: ServiceNameT): SecretSt
     namespace: store.namespace,
     backend: store.backend,
     description: store.description,
-    get: (n) => (check(n), store.get(n)),
+    get: (n) => {
+      check(n);
+      if (SECRET_WRITE_ONLY[service]?.some((p) => n.startsWith(p))) throw new SecretScopeError(service, n);
+      return store.get(n);
+    },
     set: (n, v) => (write(n), store.set(n, v)),
     delete: (n) => (write(n), store.delete(n)),
   };

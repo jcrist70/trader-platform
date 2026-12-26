@@ -94,7 +94,7 @@ test('the tutor on the platform: Load, Play at 30×, FIRE Short fills on the sim
     const page = await fetch(`${master.base}/tutor`);
     assert.equal(page.status, 200);
     const js = await (await fetch(`${master.base}/tutor/app.js`)).text();
-    assert.ok(js.length > 200_000 && /Open this page with/.test(js), 'the master builds the tutor bundle');
+    assert.ok(js.length > 200_000 && /Not signed in/.test(js) && /\/c\/me/.test(js), 'the master builds the tutor bundle');
     assert.equal((await fetch(`${master.base}/favicon.ico`)).status, 204);
 
     // The day's bars, built from the recorded trades (no bars were recorded).

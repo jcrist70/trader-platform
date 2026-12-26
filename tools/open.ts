@@ -23,7 +23,7 @@ const root = instanceRoot(mode, process.env);
 const waitS = Number(flag('wait') ?? 0);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function answering(service: 'master' | 'community'): Promise<number | undefined> {
+async function answering(service: 'master' | 'community' | 'gateway'): Promise<number | undefined> {
   const rec = readServiceRecord(root, service);
   if (!rec) return undefined;
   const ok = await fetch(`http://127.0.0.1:${rec.port}/health`, { signal: AbortSignal.timeout(1500) }).then((r) => r.ok, () => false);
@@ -33,10 +33,12 @@ async function answering(service: 'master' | 'community'): Promise<number | unde
 const until = Date.now() + waitS * 1000;
 let master: number | undefined;
 let community: number | undefined;
+let gateway: number | undefined;
 for (;;) {
   master = await answering('master');
   community = await answering('community');
-  if ((master && community) || Date.now() >= until) break;
+  gateway = await answering('gateway');
+  if ((master && community && gateway) || Date.now() >= until) break;
   await sleep(500);
 }
 if (!master) {
@@ -54,7 +56,9 @@ if (!token) {
 let next = '';
 if (community) {
   const ctoken = store.get('token.community');
-  const lan = JSON.parse(readFileSync(join(root, 'run', 'community-lan.json'), 'utf8')) as { port: number };
+  // Through the gateway (0.20.0, ADR-0027), where the tools are; the community's own listener without it.
+  const file = gateway ? 'gateway-lan.json' : 'community-lan.json';
+  const lan = JSON.parse(readFileSync(join(root, 'run', file), 'utf8')) as { port: number };
   const local = `http://127.0.0.1:${lan.port}/`;
   next = local;
   if (ctoken) {

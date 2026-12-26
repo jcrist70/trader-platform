@@ -47,7 +47,8 @@ test('the master serves Trader’s screens and the day’s volume split from its
     assert.equal(js.status, 200);
     const code = await js.text();
     assert.ok(code.length > 200_000, `bundle ${code.length} bytes`);
-    assert.match(code, /Open this page with/);
+    assert.match(code, /Not signed in/);
+    assert.match(code, /\/c\/order-engine/, 'behind the gateway: the order engine on the same address (0.20.0)');
     assert.ok((await (await fetch(`${master.base}/trader/app.css`)).text()).length > 1000);
 
     const token = tokenFor(master.root, 'test', 'master');

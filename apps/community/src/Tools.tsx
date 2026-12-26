@@ -1,10 +1,10 @@
 /**
- * Tools (0.18.5): the platform's own screens, from the community. Owner only, on the Mac the platform runs on.
- * The links go to the master's /open page; the browser is signed in there by the master's own cookie, set when
- * `pnpm dev` / `pnpm open` opened it (0.18.9). The community never holds a token.
+ * Tools (0.18.5; for everyone from 0.20.0, ADR-0027): each person's own Live Trader, Tutor, tradeStat and desk, in
+ * their own cell. The links are the gateway's paths on this same address; the gateway signs the page in with the
+ * person's own cell. The community never holds a token.
  */
 import { useEffect, useState } from 'react';
-import { get } from './api';
+import { del, get } from './api';
 import type { Ctx } from './App';
 
 export interface Tool {
@@ -18,15 +18,14 @@ export interface Tool {
 export function useTools(ctx: Ctx): { running: boolean; mode: string; tools: Tool[] } | null {
   const [t, setT] = useState<{ running: boolean; mode: string; tools: Tool[] } | null>(null);
   useEffect(() => {
-    if (ctx.me.role === 'owner') void get<{ running: boolean; mode: string; tools: Tool[] }>('/api/tools').then(setT, () => setT(null));
-  }, [ctx.me.role]);
+    void get<{ running: boolean; mode: string; tools: Tool[] }>('/api/tools').then(setT, () => setT(null));
+  }, []);
   return t;
 }
 
 export function ToolTiles({ ctx, compact = false }: { ctx: Ctx; compact?: boolean }) {
   const t = useTools(ctx);
   if (!t) return null;
-  if (!t.running) return <p className="muted small">The platform is not running, so its tools are closed. Start it with <code>pnpm dev</code>.</p>;
   return (
     <div className={`tools ${compact ? 'compact' : ''}`}>
       {t.tools.map((x) =>
@@ -47,17 +46,59 @@ export function ToolTiles({ ctx, compact = false }: { ctx: Ctx; compact?: boolea
 }
 
 export function Tools({ ctx }: { ctx: Ctx }) {
+  const acct = useAccount();
   return (
     <div className="page narrow">
       <h1>Tools</h1>
-      <p className="muted">The platform's own screens. They open in a new tab, signed in. Only you see these, and they work on this Mac only; your family's devices never reach them.</p>
+      <SupportBanner ctx={ctx} />
+      <p className="muted">
+        Your own tools, on your own account: your trades, your data and your studies are yours alone. They open in a new tab. The first time, your services take a few seconds to start.
+      </p>
+      {acct && !acct.owner && !acct.keys.paper && (
+        <div className="card warn-card">
+          <b>Add your Alpaca paper key</b> to trade on paper in Live Trader and to record your own market data.{' '}
+          <button className="link" onClick={() => ctx.go('settings')}>
+            Settings → Your Alpaca account
+          </button>
+          . The Tutor, tradeStat and the studies work without it.
+        </div>
+      )}
       <ToolTiles ctx={ctx} />
-      <section className="card mt">
-        <h3>If a tool says this browser is not signed in</h3>
-        <p className="muted small">
-          This browser was not opened by the platform yet. Run <code>pnpm open</code> on this Mac (<code>pnpm dev</code> does it when it starts); the browser then stays signed in, also after restarts.
-        </p>
-      </section>
+    </div>
+  );
+}
+
+export interface Account {
+  owner: boolean;
+  keys: { onMac?: boolean; paper?: { setAt: string; keyEnd: string } | null };
+  live: boolean;
+  cell: { running: boolean };
+  supportVisits: { ts: string; by: string; event: string; method?: string; path?: string }[];
+}
+
+export function useAccount(): Account | null {
+  const [a, setA] = useState<Account | null>(null);
+  useEffect(() => {
+    void get<Account>('/c/account').then(setA, () => setA(null));
+  }, []);
+  return a;
+}
+
+/** When the owner opened a member's account as support (ADR-0027 §3b): say so, everywhere, with a way out. */
+export function SupportBanner({ ctx }: { ctx: Ctx }) {
+  const [s, setS] = useState<{ name: string } | null>(null);
+  useEffect(() => {
+    if (ctx.me.role === 'owner') void get<{ support?: { name: string } }>('/c/me').then((r) => setS(r.support ?? null), () => setS(null));
+  }, [ctx.me.role]);
+  if (!s) return null;
+  return (
+    <div className="card warn-card row">
+      <span className="grow">
+        You are helping <b>{s.name}</b>: the tools open <b>{s.name}</b>'s account, looking only. Changes need your confirmation on the tool's banner, and {s.name} sees each visit.
+      </span>
+      <button className="btn" onClick={() => del('/c/support').then(() => setS(null))}>
+        End support
+      </button>
     </div>
   );
 }
