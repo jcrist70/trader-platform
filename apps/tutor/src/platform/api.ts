@@ -67,15 +67,41 @@ export function platformTutor(w: Wiring): TradeTutorApi & { close(): void } {
   let holdUntil = 0;
   let held: { bar: ChartBar; footprint: FootprintBar } | null = null;
   let holdTimer: ReturnType<typeof setTimeout> | undefined;
+  // The screen is drawn at most once a frame (0.22.3): at 5× or 30× a busy day sends hundreds of trades and quotes
+  // a second, and drawing each one made a slower computer fall behind the replay, so Pause, the clock and the
+  // candles lagged. Every trade still counts (candles, footprint, tick rule); only the drawing is coalesced. Finished
+  // candles and the replay's state go out at once.
+  /** When Pause was pressed, until the master's paused status arrives (0.22.3). */
+  let pausing = 0;
+  let frame: { bar?: { bar: ChartBar; footprint: FootprintBar }; simNow?: { simNowMs: number; countdownSec: number }; quote?: Quote } = {};
+  let frameAsked = false;
+  const nextFrame = (f: () => void) => (typeof requestAnimationFrame === 'function' && typeof document !== 'undefined' && !document.hidden ? requestAnimationFrame(() => f()) : setTimeout(f, 50));
+  const flush = () => {
+    frameAsked = false;
+    const f = frame;
+    frame = {};
+    if (f.bar) emit(subs.bar, { bar: f.bar.bar, partial: true, footprint: f.bar.footprint });
+    if (f.simNow) emit(subs.simNow, f.simNow);
+    if (f.quote) emit(subs.quote, f.quote);
+  };
+  const soon = () => {
+    if (frameAsked) return;
+    frameAsked = true;
+    nextFrame(flush);
+  };
   const livePartial = (bar: ChartBar, footprint: FootprintBar) => {
     const wait = holdUntil - Date.now();
-    if (wait <= 0) return emit(subs.bar, { bar, partial: true, footprint });
+    if (wait <= 0) {
+      frame.bar = { bar, footprint };
+      return soon();
+    }
     held = { bar, footprint };
     if (!holdTimer)
       holdTimer = setTimeout(() => {
         holdTimer = undefined;
-        if (held) emit(subs.bar, { bar: held.bar, partial: true, footprint: held.footprint });
+        if (held) frame.bar = held;
         held = null;
+        soon();
       }, wait);
   };
   let lastTrade: number | undefined;
@@ -116,7 +142,12 @@ export function platformTutor(w: Wiring): TradeTutorApi & { close(): void } {
     onEvent: (e: StreamEvent) => {
       const m = e.data as MarketEvent | ReplayStatus;
       if (m.type === 'replay') {
-        status = m;
+        // Status sent before a Pause can still be on its way: it does not undo the pause on the screen.
+        if (pausing && m.state === 'playing' && Date.now() - pausing < 3000) status = { ...m, state: 'paused' };
+        else {
+          if (m.state !== 'playing') pausing = 0;
+          status = m;
+        }
         if (m.speed) speed = m.speed;
         pushReplay();
         return;
@@ -130,6 +161,8 @@ export function platformTutor(w: Wiring): TradeTutorApi & { close(): void } {
         // buy/sell split. (The recorded bar for it arrives later on the replay, after newer candles are drawn.)
         if (forming && next.time !== forming.time) {
           const done = { ...forming, partial: false };
+          // The finished candle replaces whatever partial of it was waiting for the next frame.
+          if (frame.bar && frame.bar.bar.time === done.time) delete frame.bar;
           emit(subs.bar, { bar: done, partial: false, footprint: map.footprint(done, tick.buy, tick.sell, tick.count) });
           // The screen keeps one live bar: if the new minute's first tick came in the same instant, it would
           // replace the finished candle before the indicators commit it, and every EMA would restart from the
@@ -139,10 +172,12 @@ export function platformTutor(w: Wiring): TradeTutorApi & { close(): void } {
         tick.trade(m.price, m.size, ts);
         forming = next;
         livePartial(forming, map.footprint(forming, tick.buy, tick.sell, tick.count));
-        emit(subs.simNow, { simNowMs: ts, countdownSec: 60 - Math.floor((ts / 1000) % 60) });
+        frame.simNow = { simNowMs: ts, countdownSec: 60 - Math.floor((ts / 1000) % 60) };
+        soon();
       } else if (m.type === 'quote') {
         lastQuote = map.quote(m, feed, lastTrade);
-        emit(subs.quote, lastQuote);
+        frame.quote = lastQuote;
+        soon();
       }
     },
   });
@@ -223,6 +258,8 @@ export function platformTutor(w: Wiring): TradeTutorApi & { close(): void } {
     forming = null;
     tick.reset();
     held = null;
+    frame = {};
+    pausing = 0;
     clearTimeout(holdTimer);
     holdTimer = undefined;
     await call(w.master, 'POST', '/v1/replay/start', { day: date, ...(feed ? { feed } : {}), symbols: [symbol], speed, paused: true, ...(fromMs != null ? { from: map.etHms(fromMs) } : {}) });
@@ -402,9 +439,26 @@ export function platformTutor(w: Wiring): TradeTutorApi & { close(): void } {
           return { ok: false, error: message };
         }
       },
-      play: () => ok(() => call(w.master, 'POST', '/v1/replay/control', { action: 'resume' })),
+      // The buttons answer at once (0.22.3); the master's own status follows on the market channel.
+      play: () => ok(async () => {
+        await call(w.master, 'POST', '/v1/replay/control', { action: 'resume' });
+        pausing = 0;
+        if (status.state === 'paused') ((status = { ...status, state: 'playing' }), pushReplay());
+      }),
       // Pause says why when it cannot (0.22.2): it used to fail silently.
-      pause: () => ok(() => call(w.master, 'POST', '/v1/replay/control', { action: 'pause' })),
+      pause: () =>
+        ok(async () => {
+          const before = status;
+          if (status.state === 'playing') ((pausing = Date.now()), (status = { ...status, state: 'paused' }), pushReplay());
+          try {
+            await call(w.master, 'POST', '/v1/replay/control', { action: 'pause' });
+          } catch (err) {
+            pausing = 0;
+            status = before;
+            pushReplay();
+            throw err;
+          }
+        }),
       reset: () =>
         ok(async () => {
           const at = rth.length ? rth[0]!.time * 1000 : null;

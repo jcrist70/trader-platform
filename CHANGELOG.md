@@ -2,6 +2,14 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.22.3] — 2026-12-28 — Tutor keeps up on a slower computer
+
+### Fixed
+
+- **Tutor fell behind the replay on a slower computer.** At 5× a busy day sends hundreds of trades and quotes a second, and the screen redrew for each one. The redraws queued up, so Pause, the clock and the candles lagged behind the replay. The master's log showed each Pause arriving and taking effect at once; the screen was still drawing what came before.
+  - **Drawing:** the screen now draws at most once a frame. Every trade still counts for the candles, the footprint and the tick rule; only the drawing is coalesced. Finished candles and the replay's state go out at once.
+  - **Pause and Play** change the screen at once. Status sent before a Pause, still on its way, does not undo it.
+
 ## [0.22.2] — 2026-12-28 — Tutor's Pause says why; CORE1's logs from the Mac
 
 ### Fixed
