@@ -423,7 +423,8 @@ export function App() {
   }
 
   async function onPause() {
-    await window.tt.replay.pause();
+    const res = await window.tt.replay.pause();
+    if (res && !res.ok) setNotice(res.error ?? "Pause failed");
   }
 
   async function onReset() {

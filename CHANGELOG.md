@@ -2,6 +2,17 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.22.2] — 2026-12-28 — Tutor's Pause says why; CORE1's logs from the Mac
+
+### Fixed
+
+- **Tutor's Pause failed silently** (as Trader v01's did). It now shows why, like Play: for example, when the person's services restarted and the replay is gone, it says to press Load again.
+
+### Added
+
+- **`replay_control` in the master's log:** each Play, Pause and speed change, with the replay's state at that moment.
+- **`pnpm core1 logs [name] [service] [lines]`:** the last lines of the services' logs on CORE1, yours and each person's, by name (for example `pnpm core1 logs JC-TestMac-1 master 80`). Through SSM; nothing is opened.
+
 ## [0.22.1] — 2026-12-28 — The coach's key, per person; SIP or IEX, per person
 
 ### Added

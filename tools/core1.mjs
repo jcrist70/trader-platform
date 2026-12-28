@@ -7,6 +7,8 @@
  *   pnpm core1 community reset --mode prod --print     a one-time code to set a new owner passcode
  *   pnpm core1 user --mode prod                         everyone's cells on CORE1
  *   pnpm core1 secrets list --mode prod                 names only, never values
+ *   pnpm core1 logs [name] [service] [lines]            the last log lines, everyone's or one person's
+ *                                                       (e.g. pnpm core1 logs Anna master 80); values are never logged
  *   pnpm core1 --env dev …                              CORE1 of the dev workspace
  */
 import { execFileSync } from 'node:child_process';
@@ -31,11 +33,33 @@ if (!inst) {
 }
 
 const q = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
+// `logs`: the services' own log files (JSON lines), the owner's and each person's, named; read on CORE1 by Node.
+const LOGS = `
+const fs = require('fs'), path = require('path');
+const [who, svc, n] = process.argv.slice(1);
+const root = path.join(process.env.HOME, '.local/share/trader-platform', process.env.TP_MODE);
+let names = {};
+try { for (const m of JSON.parse(fs.readFileSync(path.join(root, 'state/community.json'), 'utf8')).members) names[m.id] = m.name; } catch {}
+const places = [['owner', root]];
+try { for (const id of fs.readdirSync(path.join(root, 'users'))) places.push([names[id] || id, path.join(root, 'users', id)]); } catch {}
+for (const [name, dir] of places) {
+  if (who && who !== '-' && name.toLowerCase() !== who.toLowerCase()) continue;
+  let files = [];
+  try { files = fs.readdirSync(path.join(dir, 'logs')).filter((f) => /\\.(log|out)$/.test(f) && (!svc || svc === '-' || f.startsWith(svc))); } catch {}
+  for (const f of files) {
+    const lines = fs.readFileSync(path.join(dir, 'logs', f), 'utf8').trimEnd().split('\\n').slice(-(Number(n) || 25));
+    console.log('==== ' + name + ' · ' + f);
+    console.log(lines.join('\\n'));
+  }
+}`;
+const logs = argv[0] === 'logs';
 const script = [
   'set -euo pipefail',
   'set -a; . /etc/trader-platform.env; set +a',
   'cd /home/trader/app',
-  `exec sudo -u trader --preserve-env env HOME=/home/trader PATH=/usr/local/bin:/usr/bin:/bin COREPACK_ENABLE_DOWNLOAD_PROMPT=0 pnpm --silent ${argv.map(q).join(' ')}`,
+  logs
+    ? `exec sudo -u trader --preserve-env env HOME=/home/trader PATH=/usr/local/bin:/usr/bin:/bin node -e ${q(LOGS)} ${argv.slice(1).map(q).join(' ')}`
+    : `exec sudo -u trader --preserve-env env HOME=/home/trader PATH=/usr/local/bin:/usr/bin:/bin COREPACK_ENABLE_DOWNLOAD_PROMPT=0 pnpm --silent ${argv.map(q).join(' ')}`,
 ].join('\n');
 const command = `echo ${Buffer.from(script + '\n').toString('base64')} | base64 -d | bash`;
 const id = JSON.parse(aws('ssm', 'send-command', '--instance-ids', inst.InstanceId, '--document-name', 'AWS-RunShellScript', '--comment', `core1 ${argv[0]}`, '--parameters', JSON.stringify({ commands: [command], executionTimeout: ['300'] }))).Command.CommandId;

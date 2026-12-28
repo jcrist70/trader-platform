@@ -403,10 +403,8 @@ export function platformTutor(w: Wiring): TradeTutorApi & { close(): void } {
         }
       },
       play: () => ok(() => call(w.master, 'POST', '/v1/replay/control', { action: 'resume' })),
-      pause: async () => {
-        await call(w.master, 'POST', '/v1/replay/control', { action: 'pause' }).catch(() => undefined);
-        return { ok: true };
-      },
+      // Pause says why when it cannot (0.22.2): it used to fail silently.
+      pause: () => ok(() => call(w.master, 'POST', '/v1/replay/control', { action: 'pause' })),
       reset: () =>
         ok(async () => {
           const at = rth.length ? rth[0]!.time * 1000 : null;

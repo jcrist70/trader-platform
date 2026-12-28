@@ -554,7 +554,8 @@ export class MarketHub {
         handler: async (req) => {
           const body = await readJson<{ action?: string; speed?: number }>(req);
           const r = this.replay;
-          if (!r) throw new HttpError(409, 'no replay is running');
+          this.ctx.log('replay_control', { action: body.action, ...(body.speed != null ? { speed: body.speed } : {}), state: r?.status().state ?? 'none' });
+          if (!r) throw new HttpError(409, 'No replay is running here (the services may have restarted): press Load again.');
           try {
             if (body.action === 'pause') r.pause();
             else if (body.action === 'resume') r.play();
