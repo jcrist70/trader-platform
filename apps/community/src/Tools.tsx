@@ -56,11 +56,18 @@ export function Tools({ ctx }: { ctx: Ctx }) {
       </p>
       {acct && !acct.owner && !acct.keys.paper && (
         <div className="card warn-card">
-          <b>Add your Alpaca paper key</b> to trade on paper in Live Trader and to record your own market data.{' '}
+          {acct.data === 'shared' ? (
+            <>
+              Market data comes through the owner's subscription, shared with you. <b>Add your own Alpaca paper key</b> to trade on paper in Live Trader:{' '}
+            </>
+          ) : (
+            <>
+              <b>No market data yet.</b> Add your own Alpaca paper key (free at alpaca.markets), or ask the owner to share theirs (Family page). Until then the Tutor and tradeStat can't fetch days.{' '}
+            </>
+          )}
           <button className="link" onClick={() => ctx.go('settings')}>
             Settings → Your Alpaca account
           </button>
-          . The Tutor, tradeStat and the studies work without it.
         </div>
       )}
       <ToolTiles ctx={ctx} />
@@ -70,6 +77,7 @@ export function Tools({ ctx }: { ctx: Ctx }) {
 
 export interface Account {
   owner: boolean;
+  data?: 'own' | 'shared' | 'none';
   keys: { onMac?: boolean; paper?: { setAt: string; keyEnd: string } | null };
   live: boolean;
   cell: { running: boolean };

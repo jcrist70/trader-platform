@@ -2,6 +2,112 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.21.0] — 2026-12-28 — The platform on AWS: trader.coindrivendev.com (ADR-0028)
+
+### Added
+
+- **`infra/aws/`: Terraform for the first AWS deployment, at the least cost.**
+  - **CORE1**: t4g.small (one variable to resize), private subnet, no public address. It runs 06:00–18:00 ET every day (EventBridge Scheduler). While it is off, nginx shows "the platform is asleep".
+  - **Outbound through WEB1** (no NAT Gateway), and S3 through a free VPC endpoint.
+  - **CORE1's subnet**: WEB1's subnet fills the VPC's whole `192.168.0.0/16`, so Terraform adds a second block to the VPC (`100.64.40.0/24` for prod, `100.64.41.0/24` for dev; free). WEB1's forwarding is a small systemd unit that leaves its own rules and ufw alone.
+  - **Data**: S3 is the lasting copy, with 14 days of versions. It is pulled at boot, pushed every 15 minutes and at shutdown; the instance's own 20 GB disk is the working copy.
+  - **Keys**: SSM SecureStrings with AWS's own key, free. Only CORE1's role can read them.
+  - **Deploys**: a GitHub OIDC role for PROD, so no AWS keys are stored in GitHub. The state is in S3 with S3's own locking.
+  - **Also**: CORE1's first-boot script and systemd units, the nginx file for WEB1 (as a Terraform output), WEB1's forwarding script, and a step-by-step README.
+- **The `aws` credential store** (`TP_SECRET_STORE=aws`): each item a SecureString under `/trader-platform/<mode>/…`, member cells under `…/u/<id>`. It uses AWS Signature v4 in plain Node (no AWS SDK), with credentials from the environment, your AWS profile, or the instance role (IMDSv2). Values go only through stdin and stdout, never on a command line.
+- **`pnpm ship [--env prod]`**: puts the committed code on CORE1 (S3, then SSM Run Command; it starts CORE1 if it is asleep). CORE1 installs it, checks it answers, and goes back to the previous release if it does not. CORE1's own scripts (`update.sh`, `data.sh`) come with each release.
+- **`.github/workflows/ship-prod.yml`**: on merge to `main`, typecheck and tests, then ship.
+- **The gateway behind nginx** (`TP_GATEWAY_PROXY_FROM`): only the named proxy's `X-Forwarded-Proto` and `X-Real-IP` are believed. Session cookies are then Secure, and the visitor's real address goes to the community. Nothing else may reach the gateway.
+- **AI keys over https**: the owner can add the coach's keys from any device over https (the gateway says so; a browser cannot), not only on the Mac. On AWS there is no "this Mac".
+- `TP_NO_WATCH=1`: DEV without file watching, for a server.
+
+### How to see it
+
+- `infra/aws/README.md`, steps 1–8.
+- `pnpm test` → `aws`: the store against a stand-in for SSM that checks every request's signature, with a member's cell kept on its own path and paging past 10; the gateway behind a proxy: Secure cookies over https, the real address passed on, a browser's own claim of https ignored.
+
+### Not yet
+
+- 2-step codes, My account and Admin (ADR-0028 §4, §5). Until then, keep WEB1's port 443 limited to your own network.
+
+## [0.20.4] — 2026-12-26 — News for the coach; Intra ticks removed
+
+### Added
+
+- **Market news for the coach** (Settings → *Market news and events*; off until each person turns it on). When they ask, their own browser fetches the headlines from **their own cell** (Alpaca News, Benzinga; through their own key or your shared data) for the symbol and day they are practising, from that day's start to **where their clock stands** (the whole session once it is revealed to them; nothing while a secret competition hides its day; nothing for a made-up day), and sends them with the question. The coach is told it is what was being reported then, never a prediction. In the Tutor, the window is the replayed symbol up to the replay's time.
+- `GET /v1/market/news?symbol&start&end` on each master: headlines in that window, never one after its end, whatever Alpaca returns. Shared data passes news too.
+
+### Removed
+
+- **The Tutor's Intra ticks** (owner, 2026-12-26: "Remove it"): the setting and its ledger column. The replay plays the recorded trades and quotes themselves; nothing is modelled inside a bar. Recorded in apps/tutor/REVIEW.md.
+
+### Fixed
+
+- The Tutor's Coach tab asked the Tutor page for its screen only on 127.0.0.1; behind the gateway (any address, https) it now asks the page of its own address.
+
+### How to see it
+
+- Settings → turn on *Market news and events*; in a recorded-day session, ask the coach "anything in the news?".
+- `pnpm test` → `gateway (0.20.2)` (headlines through the owner's data, none past the end), `coach` (news only when allowed).
+
+## [0.20.3] — 2026-12-26 — Practice from your own days; the coach writes as it thinks; trendstat for the coach
+
+### Added
+
+- **Practice from your own data** (ADR-0027 §3c). Practice → Recorded day → **+ From my own data**: a family member picks a day and a window from their own store (what their Tutor fetched or their Live Trader recorded), sees its candles, and adds it. Their own cell computes the steps; their own browser brings them to the community, which checks them (shape, order, size, real prices only) and keeps them once, labelled "…· Sarah's data". Everyone can play it. Members can remove the days they added; the owner, any day.
+- **The coach's answer appears as it is written**, to the asker's own screens only, in the community, beside a session and in the Tutor's Coach tab. The finished answer replaces it.
+- **trendstat's findings for the coach**: with *trendstat's findings* on in Settings (it is by default), the coach reads the platform's statistics research (FINDINGS and CLAIMS, as written), including what held up and what did not, and never turns it into a call or a prediction.
+
+### How to see it
+
+- On a member's device: Practice → Recorded day → **+ From my own data**.
+- Ask the coach anything: the answer builds up word by word.
+- `pnpm test` → `practice from a member's own data`, `coach` (the answer as it is written reaches only the asker; the findings go along unless switched off).
+
+## [0.20.2] — 2026-12-26 — Market data for family members: your shared data, or their own key
+
+### Fixed
+
+- **"no market-data key: pnpm secrets import" in a family member's Tutor.** A member's cell had no market data unless they had their own key, and the message told them to run a terminal command. Members now see what they can do: add their own Alpaca key in Settings, or ask you to share your data.
+
+### Added
+
+- **Share your market data, per person** (Family → Everyone's own services → *Share my market data*; ADR-0027 §3a).
+  - Their Tutor, charts, tradeStat and Live Trader's live prices then come through **your** subscription, in SIP. **Your key never leaves your services**: their master uses your master as its data provider, in Alpaca's own format, with a share token of their own (only its hash is kept on your side).
+  - Live prices: Alpaca allows one stream per key, so your one stream also carries the symbols they watch. Those symbols are handed to them and are **not** recorded in your store or shown on your screens.
+  - *Stop sharing data* ends it at once: your master refuses their token, and their streams close within seconds.
+  - Which data a member gets: their own key if its plan has SIP; otherwise yours, if you share; otherwise their own IEX. Family shows each person's source; their Settings and Tools say it too.
+  - Alpaca sells your plan to you as an individual; sharing it may not be covered by your terms. It is off until you turn it on, per person, and every request through it is logged.
+- **Earlier days are SIP for everyone.** Alpaca refuses a plan without SIP only the last 15 minutes, so the Tutor fetches a past day in full SIP, and a past day's chart bars are SIP, whatever the live feed is.
+
+### How to see it
+
+- Family → a member → **Share my market data**; on their device, the Tutor loads a day it does not have (fetched through your key into **their** store).
+- `pnpm test` → `gateway (0.20.2)`: no data and no share: a message with no terminal commands; shared: bars, a history fill and a live trade reach her cell through the owner's master, the owner's key is never in her cell, her symbols are not on the owner's watch list; stopped: refused.
+
+## [0.20.1] — 2026-12-26 — Encrypted on the home network (TLS)
+
+### Added
+
+- **TLS on the gateway, on the same address and port.** A TLS handshake gets https; a plain request gets only a page that sets the device up once, then moves to https by itself, keeping the path (an invitation link keeps its code). Changes sent in clear are redirected, never passed on.
+- **The home certificate authority.** Made once per instance (ECDSA P-256, Node's own crypto); its key stays in the OS credential store (`tls.ca`). It is **name-constrained**: it can vouch only for `.local` names, `localhost` and private addresses (10/8, 172.16/12, 192.168/16, 127/8), so a device that trusts it trusts nothing on the internet because of it.
+- **The gateway's certificate** names the Mac's Bonjour name (`<name>.local`), `localhost`, 127.0.0.1 and the Mac's home addresses; valid 397 days. It is made again by itself, without a restart, when the router gives the Mac a new address or when it nears its end.
+- **The setup page**, per device (iPhone and iPad, Android, Mac, Windows): Download the home certificate, the steps to trust it, its fingerprint to compare, and "Continue securely". It checks every 2 seconds and moves on as soon as the device trusts the platform.
+- **Session cookies are Secure** over TLS: a passcode or a session never crosses the Wi-Fi in clear again.
+- `pnpm tls` (the CA's fingerprint, the gateway's names and expiry), `pnpm tls trust` (this Mac, once; asks for your password), `pnpm tls export` (the CA certificate to a file, to AirDrop).
+- A domain of your own: `TP_TLS_CERT` and `TP_TLS_KEY` (files) make the gateway use that certificate from a public CA instead; then no device installs anything.
+
+### Changed
+
+- TLS is on by default in DEV and PROD (`TP_GATEWAY_TLS=off` turns it off; TEST: off unless `=on`). Invitation links stay `http://…`, which lands on the setup page.
+- The address helpers (the Mac's Bonjour name, its home addresses) moved to `@tp/instance`, shared by the gateway and the community.
+
+### How to see it
+
+- On this Mac: `pnpm tls trust` once, then `pnpm dev`: the community opens on `https://`.
+- On a family device: open the usual address. The setup page shows the steps for that device; after them it moves to `https://` by itself, and stays there.
+- `pnpm test` → `gateway TLS`: plain HTTP gets only the setup page and the CA; a change in clear is redirected; a device without the CA does not trust the gateway; with it, the community answers over https and the session cookie is Secure. The CA's name constraints were also checked with OpenSSL: a certificate for an internet name or address signed by it fails.
+
 ## [0.20.0] — 2026-12-26 — Every family member their own tools (ADR-0027)
 
 ### Added

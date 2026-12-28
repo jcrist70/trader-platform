@@ -9,8 +9,7 @@
  * behalf); the WebSocket checks the Origin the same way; a strict Content-Security-Policy; no CORS at all.
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { execFileSync } from 'node:child_process';
-import { hostname, networkInterfaces } from 'node:os';
+import { bonjourName, homeIPv4s } from '@tp/instance';
 import { randomUUID } from 'node:crypto';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { checkPasscode, clearCookie, cookieOf, hashPasscode, newCode, newToken, sessionCookie, sha256, Throttle, validName, validPasscode, SESSION_DAYS } from './auth.ts';
@@ -66,36 +65,18 @@ const str = (v: unknown, max: number, what: string): string => {
  * (en0, en1…) on a home range is kept, after the Mac's Bonjour name (name.local, 0.19.5), which stays the same when
  * the router gives the Mac a new number. The addresses are read fresh each time they are shown. TP_COMMUNITY_ADDRESS, if set, comes first of all.
  */
-let bonjour: string | null | undefined;
-/** The Mac's Bonjour name (System Settings → General → Sharing → Local hostname), e.g. "Johns-Mac". */
-export function bonjourName(): string | null {
-  if (bonjour !== undefined) return bonjour;
-  let n = '';
-  if (process.platform === 'darwin') {
-    try {
-      n = execFileSync('scutil', ['--get', 'LocalHostName'], { encoding: 'utf8', timeout: 2000 }).trim();
-    } catch {
-      n = '';
-    }
-  }
-  if (!n) n = hostname().split('.')[0] ?? '';
-  bonjour = /^[a-z0-9-]{1,63}$/i.test(n) ? n : null;
-  return bonjour;
-}
+export { bonjourName };
 
-export function lanAddresses(port: number): string[] {
-  const nets = networkInterfaces();
-  const rank = (iface: string, ip: string) => (/^(en|eth|wl)/.test(iface) ? 0 : 2) + (/^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip) ? 0 : 1);
-  const found: { url: string; r: number }[] = [];
-  for (const [iface, list] of Object.entries(nets))
-    for (const a of list ?? [])
-      if (a.family === 'IPv4' && !a.internal && !/^(bridge|utun|vmnet|vboxnet|docker|br-|veth|llw|awdl|anpi|ap\d|gif|stf|tun|tap)/.test(iface) && !a.address.startsWith('169.254.'))
-        found.push({ url: `http://${a.address}:${port}`, r: rank(iface, a.address) });
-  found.sort((x, y) => x.r - y.r);
-  const out = found.map((f) => f.url);
+/**
+ * The addresses family devices open, best first. Always http: with TLS on (0.20.1) the gateway answers a plain
+ * request with the page that installs the home certificate, then forwards to https by itself, so an invitation
+ * works on a device that has never seen the platform.
+ */
+export function lanAddresses(port: number, scheme: 'http' | 'https' = 'http'): string[] {
+  const out = homeIPv4s().map((ip) => `${scheme}://${ip}:${port}`);
   // The Bonjour name first: it stays the same when the router hands the Mac a new number.
   const name = bonjourName();
-  if (out.length && name) out.unshift(`http://${name}.local:${port}`);
+  if (out.length && name) out.unshift(`${scheme}://${name}.local:${port}`);
   const fixed = process.env.TP_COMMUNITY_ADDRESS?.trim().replace(/\/$/, '');
   if (fixed) out.unshift(/:\d+$/.test(fixed) ? fixed : `${fixed}:${port}`);
   return [...new Set(out)];
@@ -131,7 +112,7 @@ export class Lan {
       const url = new URL(req.url ?? '/', 'http://x');
       const me = this.memberOf(req);
       const origin = req.headers.origin;
-      if (url.pathname !== '/api/ws' || !me || (origin && origin !== `http://${req.headers.host}`)) {
+      if (url.pathname !== '/api/ws' || !me || (origin && origin !== `http://${req.headers.host}` && origin !== `https://${req.headers.host}`)) {
         socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
         socket.destroy();
         return;
@@ -244,7 +225,7 @@ export class Lan {
       if (method !== 'GET') {
         if (req.headers['x-tpc'] !== '1') throw new ApiError(403, 'missing x-tpc header');
         const origin = req.headers.origin;
-        if (origin && origin !== `http://${req.headers.host}`) throw new ApiError(403, 'cross-site request refused');
+        if (origin && origin !== `http://${req.headers.host}` && origin !== `https://${req.headers.host}`) throw new ApiError(403, 'cross-site request refused');
       }
       let params: string[] = [];
       const route = this.routes.find((r) => {

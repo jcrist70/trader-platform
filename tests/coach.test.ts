@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { test } from 'node:test';
+import { WebSocket } from 'ws';
 import { openSecretStore } from '@tp/instance';
 import { onThisMac } from '../services/community/src/coach.ts';
 import { spawnService, tempHome, tokenFor } from './helpers.ts';
@@ -138,14 +139,35 @@ test('coach: conversations, what it reads, providers', async () => {
     const t1 = (await anna.call<Th>('POST', '/api/coach/threads', { sessionId: sid })).body.thread;
     assert.equal((await anna.call<Th>('POST', '/api/coach/threads', { sessionId: sid })).body.thread.id, t1.id, 'one conversation per session');
     assert.equal((await owner.call('POST', '/api/coach/threads', { sessionId: 'nope' })).status, 404);
+    // The answer as it is written (0.20.3), to Anna's own screens only.
+    const deltas: { thread: string; text: string }[] = [];
+    const ws = new WebSocket(`${base.replace('http', 'ws')}/api/ws`, { headers: { cookie: anna.cookie, origin: base } });
+    const others: unknown[] = [];
+    const wsOwner = new WebSocket(`${base.replace('http', 'ws')}/api/ws`, { headers: { cookie: owner.cookie, origin: base } });
+    ws.on('message', (d) => {
+      const m = JSON.parse(String(d)) as { type: string; thread: string; text: string };
+      if (m.type === 'coach-delta') deltas.push(m);
+    });
+    wsOwner.on('message', (d) => {
+      const m = JSON.parse(String(d)) as { type: string };
+      if (m.type === 'coach-delta') others.push(m);
+    });
+    await Promise.all([new Promise((r) => ws.on('open', r)), new Promise((r) => wsOwner.on('open', r))]);
     const a1 = await anna.call<Th>('POST', `/api/coach/threads/${t1.id}/messages`, { text: 'How did I do?' });
     assert.equal(a1.status, 200);
     assert.match(a1.body.reply!.text, /^Answer \d+: \*\*wait\*\*/);
+    await new Promise((r) => setTimeout(r, 300));
+    ws.close();
+    wsOwner.close();
+    assert.ok(deltas.length >= 1 && deltas.every((d) => d.thread === t1.id && a1.body.reply!.text.startsWith(d.text)), 'the answer arrives as it is written');
+    assert.equal(others.length, 0, "nobody else sees someone's coach answer");
     const req1 = ai.seen.at(-1)!;
     assert.equal(req1.path, '/v1/messages');
     assert.equal(ai.seen.at(-2)!.body.max_tokens, 128000, 'first asks for the most');
     assert.equal(req1.body.stream, true, 'streamed, as the API advises for long answers');
     assert.equal(req1.headers['x-api-key'], 'sk-test-key');
+    assert.match(String(req1.body.system), /trendstat's findings/, 'trendstat’s findings, allowed by default (0.20.3)');
+    assert.match(String(req1.body.system), /trendstat-CLAIMS\.md/);
     assert.equal(req1.body.model, 'claude-sonnet-5-5');
     assert.equal(req1.body.max_tokens, 64000, 'then exactly the model’s own maximum, as the API names it: no limit of ours');
     assert.equal(req1.body.output_config, undefined, 'the model’s own effort unless the owner chooses one');
@@ -183,6 +205,17 @@ test('coach: conversations, what it reads, providers', async () => {
     assert.doesNotMatch(String(ai.seen.at(-1)!.body.system), /Their trades/);
     assert.match(String(ai.seen.at(-1)!.body.system), /switched off access to their own record/);
     await anna.call('PUT', '/api/me/ai', { own: true });
+    await anna.call('PUT', '/api/me/ai', { trendstat: false });
+    await anna.call('POST', `/api/coach/threads/${t1.id}/messages`, { text: 'And the research?' });
+    assert.doesNotMatch(String(ai.seen.at(-1)!.body.system), /trendstat's findings/, 'off: not sent');
+    await anna.call('PUT', '/api/me/ai', { trendstat: true });
+    // Headlines (0.20.4): only when she allows news.
+    await anna.call('POST', `/api/coach/threads/${t1.id}/messages`, { text: 'Any news?', news: '- Dec 9, 09:41 ET · RGTI wins a contract (benzinga)' });
+    assert.doesNotMatch(String(ai.seen.at(-1)!.body.system), /RGTI wins a contract/, 'news is off by default');
+    await anna.call('PUT', '/api/me/ai', { news: true });
+    await anna.call('POST', `/api/coach/threads/${t1.id}/messages`, { text: 'Any news?', news: '- Dec 9, 09:41 ET · RGTI wins a contract (benzinga)' });
+    assert.match(String(ai.seen.at(-1)!.body.system), /Headlines for the day they are practising[\s\S]*RGTI wins a contract/);
+    await anna.call('PUT', '/api/me/ai', { news: false });
 
     // From the Tutor: what is on its screen goes along, marked as such.
     const tut = (await anna.call<Th>('POST', '/api/coach/threads', { title: 'Tutor' })).body.thread;

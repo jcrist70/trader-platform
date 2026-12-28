@@ -67,7 +67,7 @@ Not everyone pays for SIP (Alpaca's Algo Trader Plus). Each cell's master picks 
 | 3. Otherwise | their own IEX | their own key's SIP |
 
 - **History is SIP for everyone.** Alpaca's free plan refuses only the most recent 15 minutes of SIP. Older SIP bars, trades and quotes come with any key. History fills and day bars ask for SIP and use IEX only for the last 15 minutes. Today the hub drops everything to IEX when SIP is refused; it is changed to fall back only for what was refused.
-- **The owner's SIP, shared, never the owner's key.** The owner's key stays in the owner's cell. Alpaca allows one stream connection per key, so sharing means relaying: the owner's market hub fans its stream out to each allowed cell over a loopback channel, with a per-cell data-share token the hub checks. A member's cell treats the relay as its live source and records it into its own store, so their own record of a day is complete. The share is per person, off by default, set on the owner's Family page, and revocable at once. When it is off or the owner's cell is down, the member falls back to their own IEX, without interruption, and the tools say so.
+- **The owner's SIP, shared, never the owner's key (0.20.2).** The owner's key stays in the owner's cell. The owner's master serves its data to allowed cells in Alpaca's own format: REST under `/share/v2/stocks/…`, passed to Alpaca with the owner's key, and a stream at `/share/stream/<feed>`. Alpaca allows one stream connection per key, so the owner's one stream also subscribes the members' symbols and hands them on; symbols only members watch are not recorded or shown on the owner's side. A member's cell is started with the owner's master as its data provider (`TP_DATA_SHARE`, its share token as `data.share`), so nothing inside it changes; it records into its own store, so their own record of a day is complete. The share is per person, off by default, set on the owner's Family page, and revocable at once. When it is off or the owner's cell is down, the member falls back to their own IEX, without interruption, and the tools say so.
 - **A member with no key yet** can still see the shared SIP if the owner allows it. Paper trading needs their own key.
 - **The owner's terms with Alpaca.** Alpaca sells Algo Trader Plus to individual traders, and prices plans for platforms serving several people per device (Broker API plans). Relaying the owner's subscription to other people may not be covered by the owner's plan. The platform makes this possible, off by default, and records each share in the owner's audit log. Whether to turn it on is the owner's call; this is not legal advice.
 - "Fetch once, store once" holds per user (ADR-0025 §4). The owner's store stays the owner's; the community's shared practice days come from the owner, as now.
@@ -82,7 +82,7 @@ Not everyone pays for SIP (Alpaca's Algo Trader Plus). Each cell's master picks 
 
 ### 3c. Practice from one's own days
 
-A member can start a practice session, alone or with others, from a day in their own store as well as the shared days the owner adds. When a session uses a member's own day, the community asks that member's cell for that day's steps once. Like the owner's days, they are stored once as a practice day and labelled with whose store they came from. The community still holds no key and reaches the cell only through the gateway's narrow day-export call, and only for a day the member picked.
+A member can start a practice session, alone or with others, from a day in their own store as well as the shared days the owner adds (0.20.3). Their own cell computes the day's steps (`/v1/practice/steps` on their own master, through the gateway) and their own browser brings them to the community, which checks them (shape, order, size, real prices only), stores them once as a practice day and labels them with whose data they came from. The community still holds no key and never reaches a cell.
 
 ### 4. Cells start when needed
 
@@ -126,5 +126,5 @@ The original plan, for reference:
 
 ## Open questions
 
-1. TLS on the gateway: a local certificate the family's devices trust, or wait for hosting. Needed before anyone goes live (§3).
+1. ~~TLS on the gateway~~: done in 0.20.1 with the platform's own home CA, name-constrained to the home network, installed once per device from the page the device first sees; or a certificate from a public CA for a domain of the owner's (`TP_TLS_CERT`, `TP_TLS_KEY`), with nothing to install.
 2. An "always on" cell per person, so their market data records while they are away (§4).

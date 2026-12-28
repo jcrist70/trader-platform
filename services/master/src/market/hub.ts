@@ -11,7 +11,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type MarketBar, MarketBars, type MarketQuote, type MarketSnapshot, type MarketStatus, type MarketTrade, type ReplayStatus, Symbol as SymbolSchema } from '@tp/contracts';
-import { replaceFile } from '@tp/instance';
+import { cellUser, replaceFile } from '@tp/instance';
 import { HttpError, queryOf, readJson, type Route, type ServiceContext } from '@tp/service-kit';
 import { etDay, listTapes, Recorder } from './recorder.ts';
 import { goldenDir, listGolden, verifyGolden } from './golden.ts';
@@ -21,6 +21,13 @@ import { readTape } from './tape.ts';
 import { dayBars } from './daybars.ts';
 import { dualVolFromAggressor, dualVolFromLeeReady, dualVolFromTrades } from '../../../../apps/trader/src/shared/dualVolume.ts';
 import { ALPACA_DATA_URL, ALPACA_STREAM_URL, AlpacaRestError, AlpacaStream, type DataKeys, type Feed, fetchBars, fetchSnapshot, isNoSip } from './alpaca.ts';
+import { Share } from './share.ts';
+
+/** No market data here: on the Mac for the owner; in Settings, or from the owner, for a family member (0.20.2). */
+const noDataKey = () =>
+  cellUser()
+    ? 'No market data yet: add your own Alpaca key in the community (Settings → Your Alpaca account), or ask the owner to share theirs with you (Family).'
+    : 'No market-data key in this instance. Run: pnpm secrets import <path to .env> --data alpaca';
 
 const QUOTE_INTERVAL_MS = 100;
 const MAX_SYMBOLS = 30;
@@ -66,6 +73,13 @@ export class MarketHub {
     this.status = this.makeStatus('idle');
     this.recorder = new Recorder(ctx.mode, ctx.log, env);
     this.stream = this.makeStream(this.feed);
+    // The owner's market data for the family members the owner shares it with (0.20.2); never in a member's cell.
+    if (!cellUser(env)) {
+      this.share = new Share(ctx.root, ALPACA_DATA_URL(env), () => this.keys(), () => this.feed, (symbols) => {
+        this.relayed = symbols;
+        this.apply();
+      }, ctx.log);
+    }
     this.history = new History(
       this.recorder.status().store,
       {
@@ -102,20 +116,31 @@ export class MarketHub {
     };
   }
 
+  /** The owner's data shared with members (0.20.2): their symbols ride on the owner's one stream. */
+  readonly share?: Share;
+  private relayed = new Set<string>();
+
   private makeStream(feed: Feed): AlpacaStream {
     return new AlpacaStream(ALPACA_STREAM_URL(feed, this.env), feed, () => this.keys(), {
       // The live stream is always recorded; while a replay plays, only the replay is published.
       onTrade: (t) => {
+        this.share?.trade(t);
+        // Symbols only members watch are passed on, never recorded or shown here.
+        if (!this.config.watch.includes(t.symbol)) return;
         this.lastTrade.set(t.symbol, t);
         this.recorder.trade(t);
         if (!this.replay) this.ctx.publish('market', t);
       },
       onQuote: (q) => {
+        this.share?.quote(q);
+        if (!this.config.watch.includes(q.symbol)) return;
         this.lastQuote.set(q.symbol, q);
         this.recorder.quote(q); // every raw quote is recorded; only the published stream is coalesced
         if (!this.replay) this.pendingQuotes.set(q.symbol, q);
       },
       onBar: (b) => {
+        this.share?.bar(b);
+        if (!this.config.watch.includes(b.symbol)) return;
         this.recorder.bar(b);
         if (!this.replay) this.ctx.publish('market', b);
       },
@@ -246,7 +271,9 @@ export class MarketHub {
   }
 
   private keys(): DataKeys | undefined {
-    const raw = this.ctx.store.get('data.alpaca');
+    // Sharing the owner's data (0.20.2): the gateway starts this cell with TP_DATA_SHARE=1 and the owner's master
+    // as its data provider; the share token stands where a key would.
+    const raw = this.ctx.store.get(this.env.TP_DATA_SHARE === '1' ? 'data.share' : 'data.alpaca');
     if (!raw) return undefined;
     try {
       const k = JSON.parse(raw) as DataKeys;
@@ -266,10 +293,10 @@ export class MarketHub {
 
   private apply(): void {
     if (this.config.watch.length && !this.keys()) {
-      this.setState('no-keys', 'No market-data key in this instance. Run: pnpm secrets import <path to .env> --data alpaca');
+      this.setState('no-keys', noDataKey());
       return;
     }
-    this.stream.setSymbols(this.config.watch);
+    this.stream.setSymbols(new Set([...this.config.watch, ...this.relayed]));
     // Keep the published symbol list and feed current even when the state does not change.
     this.status = { ...this.makeStatus(this.status.state, this.status.message), since: this.status.since };
     this.ctx.publish('market', this.view());
@@ -354,7 +381,7 @@ export class MarketHub {
   routes(): Route[] {
     const requireKeys = () => {
       const k = this.keys();
-      if (!k) throw new HttpError(409, 'No market-data key in this instance. Run: pnpm secrets import <path to .env> --data alpaca');
+      if (!k) throw new HttpError(409, noDataKey());
       return k;
     };
     const symbolParam = (req: Parameters<Route['handler']>[0]) => {
@@ -422,7 +449,7 @@ export class MarketHub {
           if (body.feed !== 'iex' && body.feed !== 'sip') throw new HttpError(400, 'feed is "iex" or "sip"');
           if (!/^\d{4}-\d{2}-\d{2}$/.test(String(body.day ?? ''))) throw new HttpError(400, 'day is required, e.g. "2026-12-21"');
           if (body.symbols && !body.symbols.every((s) => /^[A-Za-z.]{1,10}$/.test(String(s)))) throw new HttpError(400, 'symbols are tickers, e.g. ["RGTI"]');
-          if (!this.keys()) throw new HttpError(409, 'no market-data key: pnpm secrets import');
+          if (!this.keys()) throw new HttpError(409, noDataKey());
           if (body.day! > etDay(new Date().toISOString())) throw new HttpError(400, 'that day has not happened yet');
           try {
             return { status: 201, body: this.history.fill(body.feed, body.day!, body.symbols, 'manual', { warmup: body.warmup === true }) };
@@ -569,6 +596,15 @@ export class MarketHub {
           if (this.replay) return { status: 200, body: MarketBars.parse({ symbol, feed: this.replay.feed, bars: await this.replayBars(symbol) }) };
           const date = queryOf(req).get('date') ?? undefined;
           let used: Feed = this.feed;
+          // An earlier day is SIP for everyone (0.20.2): Alpaca refuses a plan without SIP only the last 15 minutes.
+          if (date && date < etDay(new Date().toISOString()) && this.config.feed === 'sip' && this.feed === 'iex') {
+            try {
+              const bars = await fetchBars(ALPACA_DATA_URL(this.env), requireKeys(), symbol, 'sip', date);
+              return { status: 200, body: MarketBars.parse({ symbol, feed: 'sip', bars }) };
+            } catch (err) {
+              if (!isNoSip(err)) throw err instanceof AlpacaRestError ? new HttpError(502, err.message) : err;
+            }
+          }
           const bars = await rest((feed) => ((used = feed), fetchBars(ALPACA_DATA_URL(this.env), requireKeys(), symbol, feed, date)));
           return { status: 200, body: MarketBars.parse({ symbol, feed: used, bars }) };
         },
@@ -596,6 +632,29 @@ export class MarketHub {
             status: 200,
             body: { tick, leeReady: lr.bars, aggressor: agg.bars, trades: trades.length, quotes: quotes.length, lrClassified: lr.classified, lrUnclassified: lr.unclassified, aggressorSided: agg.sided, aggressorUnsigned: agg.unsigned, quotesTruncated: false },
           };
+        },
+      },
+      {
+        // Headlines for a symbol and a time window (0.20.4): Alpaca News (Benzinga), through this cell's own key or
+        // the owner's shared data. The coach is given them for the day being practised, never past the person's clock.
+        method: 'GET',
+        path: '/v1/market/news',
+        auth: true,
+        handler: async (req) => {
+          const symbol = symbolParam(req);
+          const q = queryOf(req);
+          const start = q.get('start');
+          const end = q.get('end');
+          if (!start || !end || Number.isNaN(Date.parse(start)) || Number.isNaN(Date.parse(end))) throw new HttpError(400, 'start and end are times, e.g. 2026-12-09T05:00:00Z');
+          const k = requireKeys();
+          const u = `${ALPACA_DATA_URL(this.env)}/v1beta1/news?${new URLSearchParams({ symbols: symbol, start: new Date(start).toISOString(), end: new Date(end).toISOString(), limit: '50', sort: 'asc', include_content: 'false' })}`;
+          const r = await fetch(u, { headers: { 'APCA-API-KEY-ID': k.keyId, 'APCA-API-SECRET-KEY': k.secret }, signal: AbortSignal.timeout(15_000) }).catch(() => undefined);
+          if (!r) throw new HttpError(502, 'Alpaca did not answer');
+          const j = (await r.json().catch(() => ({}))) as { news?: { headline?: string; summary?: string; source?: string; created_at?: string; url?: string; symbols?: string[] }[]; message?: string };
+          if (!r.ok) throw new HttpError(502, j.message ?? `Alpaca answered ${r.status}`);
+          // Never past the end asked for, whatever comes back.
+          const news = (j.news ?? []).filter((n) => n.created_at && Date.parse(n.created_at) <= Date.parse(end)).map((n) => ({ at: n.created_at!, headline: n.headline ?? '', summary: n.summary ?? '', source: n.source ?? '', url: n.url ?? '' }));
+          return { status: 200, body: { symbol, start, end, news } };
         },
       },
       {

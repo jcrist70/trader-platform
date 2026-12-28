@@ -12,11 +12,12 @@ import { statRoutes } from './stat/routes.ts';
 import { buildStat, statHtml } from '../../../apps/stat/build.ts';
 import { buildTrader, traderHtml } from '../../../apps/trader/build.ts';
 import { sessionRoutes } from './session.ts';
+import { recordedSteps, storedBars, storedDays } from '../../community/src/days.ts';
 import { buildTutor, tutorHtml } from '../../../apps/tutor/build.ts';
 import { MarketHub } from './market/hub.ts';
 import { replayAllowed } from './market/replay.ts';
 import { Simulator } from './sim/sim.ts';
-import { PLATFORM_VERSION, runAsMain, type ServiceContext } from '@tp/service-kit';
+import { HttpError, PLATFORM_VERSION, queryOf, runAsMain, type ServiceContext } from '@tp/service-kit';
 
 const VERSION = PLATFORM_VERSION;
 const SERVICES: ServiceName[] = ['master', 'order-engine', 'stats'];
@@ -82,6 +83,33 @@ await runAsMain({
       { method: 'GET', path: '/v1/sim', auth: true, handler: () => (sim ? { status: 200, body: sim.view() } : { status: 404, body: { error: 'not_found', detail: 'The simulator runs in DEV and TEST only.' } }) },
       ...recordRoutes(ctx, record),
       ...statRoutes(ctx, record),
+      // Practice from one's own days (0.20.3, ADR-0027 §3c): what this cell's store holds, in the community's steps.
+      // The person's own browser carries the steps to the community; the community never reaches a cell.
+      { method: 'GET', path: '/v1/practice/days', auth: true, handler: () => ({ status: 200, body: { days: storedDays() } }) },
+      {
+        method: 'GET',
+        path: '/v1/practice/bars',
+        auth: true,
+        handler: async (req) => {
+          const q = queryOf(req);
+          const r = await storedBars(String(q.get('feed')), String(q.get('day')), String(q.get('symbol'))).catch(() => undefined);
+          if (!r) throw new HttpError(404, 'nothing stored for that day');
+          return { status: 200, body: r };
+        },
+      },
+      {
+        method: 'GET',
+        path: '/v1/practice/steps',
+        auth: true,
+        handler: async (req) => {
+          const q = queryOf(req);
+          try {
+            return { status: 200, body: await recordedSteps(String(q.get('feed')), String(q.get('day')), String(q.get('symbol')).toUpperCase(), String(q.get('from')), String(q.get('to'))) };
+          } catch (e) {
+            throw new HttpError(400, (e as Error).message);
+          }
+        },
+      },
       { method: 'GET', path: '/v1/services', auth: true, handler: async () => ({ status: 200, body: await servicesView(ctx) }) },
       // Browsers ask every page's server for an icon; answer instead of logging a 404 on every page load.
       { method: 'GET', path: '/favicon.ico', auth: false, handler: () => ({ status: 204, body: '', contentType: 'image/x-icon' }) },
@@ -112,8 +140,8 @@ await runAsMain({
     ];
   },
   raw: () => ({
-    http: (req, res) => (sim ? sim.http(req, res) : Promise.resolve(false)),
-    upgrade: (req, socket, head) => sim?.upgrade(req, socket, head) ?? false,
+    http: async (req, res) => (await hub?.share?.http(req, res)) || (sim ? sim.http(req, res) : false),
+    upgrade: (req, socket, head) => hub?.share?.upgrade(req, socket, head) || (sim?.upgrade(req, socket, head) ?? false),
   }),
   onStart: async () => {
     const stopHub = await hub?.start();

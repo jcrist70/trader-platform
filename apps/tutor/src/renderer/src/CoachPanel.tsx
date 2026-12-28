@@ -11,9 +11,13 @@ export type CoachPanelProps = {
   onOpenChange: (open: boolean) => void;
   /** What is on the screen now, as plain text, built when the coach asks for it. */
   screen: () => string;
+  /** The headlines window (platform 0.20.4): the replayed symbol, from that day's start to the replay's time. */
+  news?: () => { symbol: string; start: string; end: string } | undefined;
 };
 
-export function CoachPanel({ open, onOpenChange, screen }: CoachPanelProps) {
+export function CoachPanel({ open, onOpenChange, screen, news }: CoachPanelProps) {
+  const newsRef = useRef(news);
+  newsRef.current = news;
   const [community, setCommunity] = useState<string | null | undefined>(undefined);
   const screenRef = useRef(screen);
   screenRef.current = screen;
@@ -38,7 +42,7 @@ export function CoachPanel({ open, onOpenChange, screen }: CoachPanelProps) {
     const origin = new URL(community).origin;
     const on = (e: MessageEvent) => {
       if (e.origin !== origin || e.source !== frame.current?.contentWindow) return;
-      if (e.data && e.data.type === "tp-coach-need-screen") frame.current?.contentWindow?.postMessage({ type: "tp-coach-screen", screen: screenRef.current() }, origin);
+      if (e.data && e.data.type === "tp-coach-need-screen") frame.current?.contentWindow?.postMessage({ type: "tp-coach-screen", screen: screenRef.current(), news: newsRef.current?.() }, origin);
     };
     window.addEventListener("message", on);
     return () => window.removeEventListener("message", on);

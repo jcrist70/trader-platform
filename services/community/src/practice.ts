@@ -21,7 +21,8 @@
  */
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { DayFiles, STEP_S, dayLabel, madeUpDay, randomWindow, recordedSteps, type RandomAsk, storedBars, storedDays, type DayMeta, type Step } from './days.ts';
+import { etToEpoch } from '../../master/src/market/replay.ts';
+import { DayFiles, HHMM, STEP_S, dayLabel, madeUpDay, randomWindow, recordedSteps, type RandomAsk, storedBars, storedDays, validSteps, type DayMeta, type Step } from './days.ts';
 import { ApiError, type ApiRoute, type Lan } from './lan.ts';
 import type { PracticeEntry, PracticeTrade } from './milestones.ts';
 import type { Message, Post, State, Store, TradeCard } from './store.ts';
@@ -416,6 +417,24 @@ export class Practice {
    * fills, the candles up to where their clock stands, or the whole day once revealed; the others' trades only
    * once revealed and if allowed), and the person's recent results. Nothing that the person could not see.
    */
+  /**
+   * The headlines the coach may read for a session (0.20.4): the recorded day's symbol, from the start of that day to
+   * where the person's clock stands (the whole session once it is revealed to them). None for a made-up day, and
+   * none while a secret competition still hides its day.
+   */
+  newsWindow(memberId: string, sessionId: string | undefined): { symbol: string; start: string; end: string } | undefined {
+    const s = sessionId ? this.book.sessions.find((x) => x.id === sessionId) : undefined;
+    const seat = s && this.seat(s, memberId);
+    if (!s || !seat || s.source.kind !== 'recorded') return undefined;
+    const revealed = this.revealed(s, memberId);
+    if (s.secret && !revealed) return undefined;
+    const dayId = s.source.dayId;
+    const meta = this.book.days.find((d) => d.id === dayId);
+    if (!meta) return undefined;
+    const sec = revealed ? s.seconds : this.clockOf(s, seat);
+    return { symbol: meta.symbol, start: new Date(etToEpoch(meta.day, '00:00')).toISOString(), end: new Date(etToEpoch(meta.day, s.startClock) + sec * 1000).toISOString() };
+  }
+
   coachContext(memberId: string, sessionId: string | undefined, allow: { own: boolean; community: boolean }): string {
     if (!allow.own) return '';
     const out: string[] = [];
@@ -563,12 +582,38 @@ export class Practice {
         },
       },
       {
+        // A day from a member's own data (0.20.3, ADR-0027 §3c). Their own browser brings the steps their own cell
+        // computed; the community never reaches a cell. The steps are checked, kept once, and labelled as theirs.
+        method: 'POST',
+        path: /^\/api\/days\/own$/,
+        who: 'member',
+        handler: async ({ me, body }) => {
+          const feed = String(body.feed ?? '');
+          const day = String(body.day ?? '');
+          const symbol = String(body.symbol ?? '').toUpperCase();
+          const from = String(body.from ?? '');
+          const to = String(body.to ?? '');
+          const steps = validSteps(body.steps);
+          if (!['sip', 'iex'].includes(feed) || !/^\d{4}-\d{2}-\d{2}$/.test(day) || !/^[A-Z.]{1,10}$/.test(symbol) || !HHMM.test(from) || !HHMM.test(to) || from >= to) throw new ApiError(400, 'feed, day, symbol, from and to are needed');
+          if (!steps) throw new ApiError(400, 'Those steps do not look like a recorded day (12 to 2,880 five-second steps, in order, with real prices).');
+          const meta: DayMeta = { id: randomUUID(), symbol, feed, day, from, to, label: '', dataset: 'shared', addedBy: me!.id, addedAt: new Date().toISOString(), trades: Number(body.trades) || 0, quotes: Number(body.quotes) || 0, steps: steps.length, source: { memberId: me!.id, name: me!.name } };
+          meta.label = dayLabel({ ...meta, ...(me!.role === 'owner' ? {} : { owner: me!.name }) });
+          this.files.save(meta.id, steps);
+          this.book.days.push(meta);
+          this.store.changed();
+          this.log('practice_day_added', { symbol, day, from, to, feed, own: me!.id });
+          return { status: 201, body: { day: meta } };
+        },
+      },
+      {
         method: 'DELETE',
         path: /^\/api\/days\/([^/]+)$/,
-        who: 'owner',
-        handler: ({ params }) => {
+        who: 'member',
+        handler: ({ params, me }) => {
           const i = this.book.days.findIndex((d) => d.id === params[0]);
           if (i < 0) throw new ApiError(404, 'no such day');
+          // The owner removes any day; a member only the days they brought.
+          if (me!.role !== 'owner' && this.book.days[i]!.addedBy !== me!.id) throw new ApiError(403, 'Only the owner, or whoever added it, can remove a day.');
           if (this.book.sessions.some((s) => s.source.kind === 'recorded' && s.source.dayId === params[0] && ['open', 'lobby', 'live', 'paused'].includes(s.state))) throw new ApiError(409, 'A session that is still open uses this day.');
           this.book.days.splice(i, 1);
           this.store.changed();

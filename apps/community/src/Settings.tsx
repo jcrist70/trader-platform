@@ -8,8 +8,8 @@ import type { Account } from './Tools';
 const ITEMS: { key: keyof AiAccess; label: string; hint: string }[] = [
   { key: 'own', label: 'My own record', hint: 'Your practice sessions: trades, entries and exits, the candles you saw, your results; and your Tutor screen when you ask from the Tutor.' },
   { key: 'community', label: 'What people shared', hint: 'Other people’s trades and results on a day, once you have finished it yourself.' },
-  { key: 'trendstat', label: 'trendstat’s findings', hint: 'The platform’s statistics documents and study results (not connected to the coach yet).' },
-  { key: 'news', label: 'Market news and events', hint: 'Needs a news source; none is connected yet.' },
+  { key: 'trendstat', label: 'trendstat’s findings', hint: 'The platform’s statistics research: its findings and claims, with what held up and what did not.' },
+  { key: 'news', label: 'Market news and events', hint: 'Headlines (Alpaca News) for the symbol and day you are practising, only up to where your clock stands.' },
 ];
 
 export function Settings({ ctx, onOut }: { ctx: Ctx; onOut: () => void }) {
@@ -88,6 +88,7 @@ function AlpacaSetup({ ctx }: { ctx: Ctx }) {
           <p className="muted small">
             Live Trader trades your own Alpaca <b>paper</b> account, and your market data comes through your own key into your own store. Paper first: live keys are not taken yet. Get a paper key at alpaca.markets → Paper account → API keys.
           </p>
+          {a.data === 'shared' && <p className="ok small">Your market data comes through the owner's Alpaca subscription, shared with you. Your own key, if you add one, is used for trading (and for data too if its plan has SIP).</p>}
           {a.keys.paper ? (
             <div className="row line">
               <span className="grow ok small">
@@ -103,7 +104,7 @@ function AlpacaSetup({ ctx }: { ctx: Ctx }) {
               </button>
             </div>
           ) : (
-            <p className="warn small">No key yet: Live Trader has no account, and your market data does not record.</p>
+            <p className="warn small">No key yet: Live Trader has no account{a.data === 'shared' ? '' : ', and you have no market data until you add a key or the owner shares theirs'}.</p>
           )}
           <div className="row wrap">
             <label className="field grow">

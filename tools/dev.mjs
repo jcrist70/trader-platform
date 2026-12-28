@@ -2,7 +2,8 @@
 /**
  * `pnpm dev` — the services in DEV with file watching, on macOS and Windows (ADR-0009). Each service
  * restarts by itself when its code changes; the others keep running (P2). Output is prefixed per service.
- * `pnpm start` (--prod, 0.18.9) — the same in PROD, without watching.
+ * `pnpm start` (--prod, 0.18.9) — the same in PROD, without watching. TP_NO_WATCH=1: DEV without watching (a
+ * DEV server on AWS, ADR-0028).
  * Once the master and the community answer, it opens your browser once, signed in (tools/open.ts); --no-open
  * (or TP_NO_OPEN=1) skips that.
  * Ctrl-C stops both cleanly: the services are stopped by closing their stdin, which works on Windows
@@ -16,7 +17,7 @@ const prod = process.argv.includes('--prod');
 const mode = prod ? 'prod' : (process.env.TP_MODE ?? 'dev');
 const services = ['master', 'order-engine', 'stats', 'community', 'gateway'];
 const children = services.map((svc) => {
-  const child = spawn(process.execPath, ['--import', 'tsx', ...(prod ? [] : ['--watch']), `services/${svc}/src/main.ts`], {
+  const child = spawn(process.execPath, ['--import', 'tsx', ...(prod || process.env.TP_NO_WATCH === '1' ? [] : ['--watch']), `services/${svc}/src/main.ts`], {
     cwd: ROOT,
     env: { ...process.env, TP_MODE: mode, TP_STOP_ON_STDIN_CLOSE: '1' },
     stdio: ['pipe', 'pipe', 'pipe'],

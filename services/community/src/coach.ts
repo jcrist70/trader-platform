@@ -12,6 +12,9 @@
  * - The Tutor's Coach tab embeds the community's coach page and may pass what is on the Tutor's screen (the
  *   person's own replayed day and ledger) with a message.
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { ApiError, type ApiRoute, type Lan } from './lan.ts';
 import type { Practice } from './practice.ts';
@@ -45,7 +48,9 @@ const KEY = /^[\x21-\x7e]{10,300}$/;
 export const onThisMac = (req: { socket: { remoteAddress?: string | undefined }; headers?: Record<string, string | string[] | undefined> }) => {
   const fwd = req.headers?.['x-forwarded-for'];
   const from = (typeof fwd === 'string' && fwd ? fwd.split(',')[0]!.trim() : undefined) ?? req.socket.remoteAddress ?? '';
-  return /^(127\.|::1$|::ffff:127\.)/.test(from);
+  // Or over TLS (0.21.0): the gateway says so (x-tp-tls, set or removed by the gateway on every request), so a
+  // key never crosses a network in clear. On AWS there is no "this Mac" (ADR-0028).
+  return /^(127\.|::1$|::ffff:127\.)/.test(from) || req.headers?.['x-tp-tls'] === '1';
 };
 
 export interface CoachMessage {
@@ -81,6 +86,27 @@ How you coach:
 - Indicators on their chart: EMA 9, 20 and 100, VWAP (session), Bollinger Bands (16, 2), MACD (12, 26, 9), and buy/sell volume by Lee–Ready. The 15-minute rule: after a losing trade, wait 15 minutes of day time before the next.`;
 
 const r = (x: unknown) => (typeof x === 'string' ? x : '');
+
+/**
+ * trendstat's findings and claims for the coach (0.20.3), when the person allows it in Settings: the platform's
+ * own statistics documents, as written. Read from the code the platform carries (python/stats/docs); no service
+ * is asked. They are research about the past, labelled with what held up and what did not; never a prediction.
+ */
+const TRENDSTAT_DOCS = ['trendstat-FINDINGS.md', 'trendstat-CLAIMS.md'];
+function trendstatFindings(): string {
+  const dir = fileURLToPath(new URL('../../../python/stats/docs/', import.meta.url));
+  const parts: string[] = [];
+  for (const f of TRENDSTAT_DOCS) {
+    try {
+      parts.push(`### ${f}\n${readFileSync(join(dir, f), 'utf8')}`);
+    } catch {
+      /* not carried */
+    }
+  }
+  return parts.length
+    ? `## trendstat's findings (the platform's statistics research on past data)\nUse these to explain what the research found and how sure it is. Each claim says whether it held up (for example "NOT AN EDGE"). Never turn them into a call or a prediction for a real security.\n\n${parts.join('\n\n')}`
+    : '';
+}
 
 export class Coach {
 
@@ -119,7 +145,7 @@ export class Coach {
    * streamed (the API's advice for long answers); if a model takes fewer output tokens than asked, the API says
    * how many and the coach asks again with exactly that. Base URLs can be pointed elsewhere for tests.
    */
-  async complete(system: string, messages: { role: 'user' | 'assistant'; content: string }[]): Promise<string> {
+  async complete(system: string, messages: { role: 'user' | 'assistant'; content: string }[], onText?: (soFar: string) => void): Promise<string> {
     const c = this.config();
     const base = process.env.TP_AI_BASE_URL;
     const signal = AbortSignal.timeout(15 * 60_000);
@@ -181,7 +207,10 @@ export class Coach {
               if (!data) continue;
               const d = JSON.parse(data) as { type: string; delta?: { type?: string; text?: string; stop_reason?: string }; content_block?: { type: string }; usage?: unknown; error?: { type?: string; message?: string } };
               if (d.type === 'content_block_start' && d.content_block) kinds.push(d.content_block.type);
-              else if (d.type === 'content_block_delta' && d.delta?.type === 'text_delta') text += d.delta.text ?? '';
+              else if (d.type === 'content_block_delta' && d.delta?.type === 'text_delta') {
+                text += d.delta.text ?? '';
+                onText?.(text);
+              }
               else if (d.type === 'message_delta') {
                 stop = d.delta?.stop_reason ?? stop;
                 usage = d.usage ?? usage;
@@ -321,7 +350,7 @@ export class Coach {
         path: /^\/api\/coach\/keys\/(anthropic|openai)$/,
         who: 'owner',
         handler: async ({ req, params, body }) => {
-          if (!onThisMac(req)) throw new ApiError(403, 'Add keys on the platform’s own Mac (open the community there), so a key never crosses the Wi-Fi.');
+          if (!onThisMac(req)) throw new ApiError(403, 'Add keys on the platform’s own Mac, or over https, so a key never crosses a network in clear.');
           const key = typeof body.key === 'string' ? body.key.trim() : '';
           if (!KEY.test(key)) throw new ApiError(400, 'That does not look like an API key.');
           const provider = params[0] as 'anthropic' | 'openai';
@@ -336,7 +365,7 @@ export class Coach {
         path: /^\/api\/coach\/keys\/(anthropic|openai)$/,
         who: 'owner',
         handler: ({ req, params }) => {
-          if (!onThisMac(req)) throw new ApiError(403, 'Remove keys on the platform’s own Mac.');
+          if (!onThisMac(req)) throw new ApiError(403, 'Remove keys on the platform’s own Mac, or over https.');
           this.setSecret(`ai.${params[0]}`, undefined);
           this.log('coach_key_removed', { provider: params[0] });
           return { body: { ready: this.ready() } };
@@ -370,7 +399,11 @@ export class Coach {
         method: 'GET',
         path: /^\/api\/coach\/threads\/([^/]+)$/,
         who: 'member',
-        handler: ({ me, params }) => ({ body: { thread: this.mine(me!, params[0]!) } }),
+        handler: ({ me, params }) => {
+          const thread = this.mine(me!, params[0]!);
+          const news = me!.ai.news ? this.practice.newsWindow(me!.id, thread.sessionId) : undefined;
+          return { body: { thread, ...(news ? { news } : {}) } };
+        },
       },
       {
         method: 'DELETE',
@@ -396,18 +429,43 @@ export class Coach {
           if (!ready.ok) throw new ApiError(409, ready.why!);
           const fromTutor = body.from === 'tutor';
           const screen = fromTutor && me!.ai.own && typeof body.screen === 'string' ? body.screen : '';
+          // Headlines the person's own browser fetched for the window it was given (0.20.4), if they allow news.
+          const news = me!.ai.news && typeof body.news === 'string' ? body.news.trim() : '';
           const practice = this.practice.coachContext(me!.id, t.sessionId, { own: me!.ai.own, community: me!.ai.community });
           const context = [
             `The person is ${me!.name}${me!.role === 'owner' ? ' (the owner of this community)' : ''}. Today is ${new Date().toISOString().slice(0, 10)}.`,
             me!.ai.own ? '' : 'They have switched off access to their own record: answer in general terms only.',
             practice,
+            me!.ai.trendstat ? trendstatFindings() : '',
+            news ? `## Headlines for the day they are practising, up to where they are (Alpaca News)\nWhat was being reported then; it says nothing about what came next. Never use it to predict.\n${news}` : '',
             screen ? `## What is on their Tutor screen now (their own practice on a replayed day)\n${screen}` : '',
           ]
             .filter(Boolean)
             .join('\n\n');
           const user: CoachMessage = { role: 'user', text, ts: new Date().toISOString(), from: fromTutor ? 'tutor' : 'community' };
           const history = t.messages.map((m) => ({ role: m.role, content: m.text }));
-          const answer = await this.complete(`${SYSTEM}\n\n# What you may use\n${context}`, [...history, { role: 'user', content: text }]);
+          // The answer as it is written (0.20.3): to this person's own screens only, at most ~7 times a second.
+          let lastPush = 0;
+          let pending: NodeJS.Timeout | undefined;
+          let latest = '';
+          const pushNow = () => {
+            pending = undefined;
+            lastPush = Date.now();
+            this.lan.push({ type: 'coach-delta', thread: t.id, text: latest }, (id) => id === me!.id);
+          };
+          const onText = (soFar: string) => {
+            latest = soFar;
+            if (pending) return;
+            const wait = 150 - (Date.now() - lastPush);
+            if (wait <= 0) pushNow();
+            else pending = setTimeout(pushNow, wait);
+          };
+          let answer: string;
+          try {
+            answer = await this.complete(`${SYSTEM}\n\n# What you may use\n${context}`, [...history, { role: 'user', content: text }], onText);
+          } finally {
+            if (pending) clearTimeout(pending);
+          }
           const reply: CoachMessage = { role: 'assistant', text: answer, ts: new Date().toISOString() };
           t.messages.push(user, reply);
           t.updatedAt = reply.ts;

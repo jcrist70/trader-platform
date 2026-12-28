@@ -5,14 +5,17 @@
  * only until confirmed, and recorded.
  */
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { request as httpsRequest } from 'node:https';
+import { X509Certificate } from 'node:crypto';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { WebSocket } from 'ws';
 import { cellRoot, ensureLayout, FileSecretStore, openSecretStore, scopedStore, SecretScopeError } from '@tp/instance';
 import { guardProfiles, loadPolicy } from '../services/order-engine/src/profiles.ts';
 import { spawnService, tempHome, tokenFor, waitFor } from './helpers.ts';
+import { MOCK_KEYS, startMockAlpaca } from './mock-alpaca.ts';
 
 class Browser {
   cookie = '';
@@ -186,5 +189,196 @@ test('gateway (0.20.0): everyone their own tools, nobody else’s', { timeout: 2
     await community.stop();
     await master.stop();
     alpaca.close();
+  }
+});
+
+test('gateway TLS (0.20.1): one port, the home CA, https for everything', { timeout: 120_000 }, async () => {
+  const home = tempHome();
+  const community = await spawnService('community', 'test', home);
+  const gateway = await spawnService('gateway', 'test', home, { TP_GATEWAY_TLS: 'on' });
+  try {
+    const lan = JSON.parse(readFileSync(join(gateway.root, 'run', 'gateway-lan.json'), 'utf8')) as { port: number; tls: boolean };
+    assert.equal(lan.tls, true);
+    const ca = (JSON.parse(openSecretStore('test', gateway.root, { TP_SECRET_STORE: 'file' }).get('tls.ca')!) as { cert: string }).cert;
+    const caX = new X509Certificate(ca);
+    assert.ok(caX.ca);
+    const server = new X509Certificate((JSON.parse(openSecretStore('test', gateway.root, { TP_SECRET_STORE: 'file' }).get('tls.server')!) as { cert: string }).cert);
+    assert.ok(server.checkIssued(caX) && server.verify(caX.publicKey), 'the server certificate is the home CA’s');
+    assert.match(server.subjectAltName ?? '', /DNS:localhost/);
+    assert.match(server.subjectAltName ?? '', /IP Address:127\.0\.0\.1/);
+    assert.match(caX.toString(), /./);
+
+    // Plain HTTP: only the page that installs the home CA, which keeps the path to go on to.
+    const plain = await fetch(`http://127.0.0.1:${lan.port}/join?code=ABCDEFGH`);
+    const html = await plain.text();
+    assert.equal(plain.status, 200);
+    assert.match(html, /home certificate/);
+    assert.ok(html.includes(`https://127.0.0.1:${lan.port}/join?code=ABCDEFGH`), 'an invitation keeps its code');
+    assert.ok(html.includes(caX.fingerprint256), 'the fingerprint to compare');
+    const der = Buffer.from(await (await fetch(`http://127.0.0.1:${lan.port}/tls/home-ca.crt`)).arrayBuffer());
+    assert.equal(new X509Certificate(der).fingerprint256, caX.fingerprint256);
+    const post = await fetch(`http://127.0.0.1:${lan.port}/api/setup`, { method: 'POST', redirect: 'manual' });
+    assert.equal(post.status, 308, 'nothing is sent in clear: a change is sent to https');
+    assert.equal((await fetch(`http://127.0.0.1:${lan.port}/api/hello`)).status, 200);
+    assert.doesNotMatch(await (await fetch(`http://127.0.0.1:${lan.port}/api/hello`)).text(), /setupNeeded/, 'the community is not reached over plain HTTP');
+
+    // HTTPS, trusted through the home CA: the community, and a Secure session cookie.
+    const call = (method: string, path: string, body?: unknown, cookie = '', trust = true) =>
+      new Promise<{ status: number; body: string; cookie?: string }>((resolve, reject) => {
+        const r = httpsRequest(
+          { host: '127.0.0.1', port: lan.port, path, method, ...(trust ? { ca } : {}), headers: { origin: `https://127.0.0.1:${lan.port}`, 'x-tpc': '1', 'content-type': 'application/json', ...(cookie ? { cookie } : {}) } },
+          (m) => {
+            let b = '';
+            m.on('data', (d) => (b += d));
+            m.on('end', () => resolve({ status: m.statusCode!, body: b, ...(m.headers['set-cookie'] ? { cookie: m.headers['set-cookie'][0] } : {}) }));
+          },
+        );
+        r.on('error', reject);
+        r.end(body ? JSON.stringify(body) : undefined);
+      });
+    await assert.rejects(call('GET', '/api/hello', undefined, '', false), /self-signed|unable to verify|certificate/i, 'a device without the home CA does not trust it');
+    assert.match((await call('GET', '/api/hello')).body, /setupNeeded/);
+    const ctoken = tokenFor(gateway.root, 'test', 'community');
+    const setup = (await (await fetch(`${community.base}/v1/community/setup`, { method: 'POST', headers: { authorization: `Bearer ${ctoken}` } })).json()) as { code: string };
+    const made = await call('POST', '/api/setup', { code: setup.code, name: 'jcrist', passcode: 'secret-123' });
+    assert.equal(made.status, 200);
+    assert.match(made.cookie ?? '', /;\s*Secure/i, 'the session cookie never travels in clear');
+    const cookie = made.cookie!.split(';')[0]!;
+    assert.match((await call('GET', '/c/me', undefined, cookie)).body, /"role":"owner"/);
+  } finally {
+    await gateway.stop();
+    await community.stop();
+  }
+});
+
+test("gateway (0.20.2): the owner's market data, shared with the members the owner chooses", { timeout: 240_000 }, async () => {
+  const mock = await startMockAlpaca({ feeds: ['sip', 'iex'] });
+  const home = tempHome();
+  openSecretStore('test', join(home, 'test'), { TP_SECRET_STORE: 'file' }).set('data.alpaca', JSON.stringify(MOCK_KEYS));
+  const env = { TP_ALPACA_STREAM_BASE: mock.streamBase, TP_ALPACA_DATA_URL: mock.dataUrl, TP_MARKET_KEY_POLL_MS: '200' };
+  const master = await spawnService('master', 'test', home, env);
+  const community = await spawnService('community', 'test', home);
+  // Members' cells must not reach Alpaca by themselves here: only through the owner's share.
+  const gateway = await spawnService('gateway', 'test', home, { TP_ALPACA_STREAM_BASE: 'ws://127.0.0.1:9', TP_ALPACA_DATA_URL: 'http://127.0.0.1:9' });
+  try {
+    const gw = JSON.parse(readFileSync(join(gateway.root, 'run', 'gateway-lan.json'), 'utf8')) as { port: number };
+    const base = `http://127.0.0.1:${gw.port}`;
+    const ctoken = tokenFor(gateway.root, 'test', 'community');
+    const owner = new Browser(base);
+    const setup = (await (await fetch(`${community.base}/v1/community/setup`, { method: 'POST', headers: { authorization: `Bearer ${ctoken}` } })).json()) as { code: string };
+    await owner.call('POST', '/api/setup', { code: setup.code, name: 'jcrist', passcode: 'secret-123' });
+    const inv = await owner.call<{ invite: { code: string } }>('POST', '/api/invites', { forName: 'Sarah' });
+    const sarah = new Browser(base);
+    await sarah.call('POST', '/api/join', { code: inv.body.invite.code, name: 'Sarah', passcode: 'sarah-pass' });
+    const id = (await sarah.call<{ member: { id: string } }>('GET', '/c/me')).body.member.id;
+
+    // No key and nothing shared: she is told what to do, in her own terms (no terminal commands).
+    const none = await sarah.call<{ detail: string }>('GET', '/v1/market/bars?symbol=RGTI');
+    assert.equal(none.status, 409);
+    assert.match(none.body.detail, /Settings → Your Alpaca account|share/);
+    assert.doesNotMatch(none.body.detail, /pnpm/);
+
+    // The owner shares: her bars, history and live stream come through the owner's key, never with it.
+    assert.equal((await sarah.call('POST', `/c/cells/${id}/share`, { on: true })).status, 404, 'only the owner shares');
+    const on = await owner.call<{ share: boolean; data: string }>('POST', `/c/cells/${id}/share`, { on: true });
+    assert.deepEqual(on.body, { share: true, data: 'shared' });
+    const bars = await sarah.call<{ feed: string; bars: unknown[] }>('GET', '/v1/market/bars?symbol=RGTI');
+    assert.equal(bars.status, 200, JSON.stringify(bars.body));
+    assert.equal(bars.body.feed, 'sip');
+    assert.ok(bars.body.bars.length > 0);
+    assert.equal((await sarah.call<{ data: string }>('GET', '/c/account')).body.data, 'shared');
+    assert.equal(openSecretStore('test', cellRoot(gateway.root, id), { TP_SECRET_STORE: 'file' }).get('data.alpaca'), undefined, "the owner's key is never in her cell");
+    const fill = await sarah.call<{ id: string }>('POST', '/v1/history/fill', { feed: 'sip', day: '2026-12-09', symbols: ['RGTI'] });
+    assert.equal(fill.status, 201, JSON.stringify(fill.body));
+    // Headlines (0.20.4) through the owner's data too, and never past the end asked for.
+    const news = await sarah.call<{ news: { headline: string }[] }>('GET', `/v1/market/news?symbol=RGTI&start=2026-12-09T05:00:00Z&end=2026-12-09T15:00:00Z`);
+    assert.equal(news.status, 200, JSON.stringify(news.body));
+    assert.deepEqual(news.body.news.map((n) => n.headline), ['RGTI headline 1', 'RGTI headline 2', 'RGTI headline 3']);
+    await waitFor(() => mock.historyCalls.some((c) => c.symbol === 'RGTI' && c.feed === 'sip') || undefined, 15_000, 100);
+
+    assert.equal((await sarah.call('POST', '/v1/market/watch', { symbol: 'QBTS' })).status, 200);
+    await waitFor(() => (mock.subscribed.has('QBTS') ? true : undefined), 15_000, 100);
+    // The owner's own watch list and recording are not changed by what she watches.
+    const ownerMarket = (await owner.call<{ status: { symbols: string[] } }>('GET', '/v1/market')).body;
+    assert.ok(!(ownerMarket.status.symbols ?? []).includes('QBTS'));
+    const recv = new Promise<boolean>((resolve) => {
+      const ws = new WebSocket(`${base.replace('http', 'ws')}/ws?channel=market`, { headers: { cookie: sarah.cookie, origin: base } });
+      ws.on('message', (d) => {
+        const m = JSON.parse(String(d)) as { data?: { type?: string; symbol?: string } };
+        if (m.data?.type === 'trade' && m.data.symbol === 'QBTS') {
+          ws.close();
+          resolve(true);
+        }
+      });
+      setTimeout(() => (ws.close(), resolve(false)), 10_000);
+    });
+    await new Promise((r) => setTimeout(r, 500));
+    mock.send([{ T: 't', S: 'QBTS', p: 7.77, s: 100, t: new Date().toISOString(), x: 'V', i: 1 }]);
+    assert.ok(await recv, "a trade on the owner's stream reaches her own Live Trader");
+
+    // Off: refused at once by the owner's master, and her cell goes back to no data.
+    await owner.call('POST', `/c/cells/${id}/share`, { on: false });
+    const after = await sarah.call<{ detail: string }>('GET', '/v1/market/bars?symbol=RGTI');
+    assert.equal(after.status, 409);
+  } finally {
+    await gateway.stop();
+    await community.stop();
+    await master.stop();
+    await mock.stop();
+  }
+});
+
+test('practice from a member’s own data (0.20.3): their cell computes, their browser carries, the community checks', { timeout: 180_000 }, async () => {
+  const home = tempHome();
+  const quiet = { TP_ALPACA_STREAM_BASE: 'ws://127.0.0.1:9', TP_ALPACA_DATA_URL: 'http://127.0.0.1:9' };
+  const community = await spawnService('community', 'test', home);
+  const gateway = await spawnService('gateway', 'test', home, quiet);
+  try {
+    const gw = JSON.parse(readFileSync(join(gateway.root, 'run', 'gateway-lan.json'), 'utf8')) as { port: number };
+    const base = `http://127.0.0.1:${gw.port}`;
+    const ctoken = tokenFor(gateway.root, 'test', 'community');
+    const owner = new Browser(base);
+    const setup = (await (await fetch(`${community.base}/v1/community/setup`, { method: 'POST', headers: { authorization: `Bearer ${ctoken}` } })).json()) as { code: string };
+    await owner.call('POST', '/api/setup', { code: setup.code, name: 'jcrist', passcode: 'secret-123' });
+    const inv = await owner.call<{ invite: { code: string } }>('POST', '/api/invites', { forName: 'Sarah' });
+    const sarah = new Browser(base);
+    await sarah.call('POST', '/api/join', { code: inv.body.invite.code, name: 'Sarah', passcode: 'sarah-pass' });
+    const id = (await sarah.call<{ member: { id: string } }>('GET', '/c/me')).body.member.id;
+
+    // A day in her own store only (as her Tutor would have fetched it).
+    const DAY = '2026-12-09';
+    const dir = join(home, 'users', id, 'store', 'tapes', 'sip', DAY, 'RGTI');
+    mkdirSync(dir, { recursive: true });
+    const t0 = Date.parse(`${DAY}T09:30:00-05:00`);
+    const trades: string[] = [];
+    const quotes: string[] = [];
+    for (let i = 0; i < 1200; i++) {
+      const ts = new Date(t0 + i * 1000).toISOString();
+      const px = 18 + (i % 50) / 100;
+      quotes.push(JSON.stringify({ rx: ts, type: 'quote', symbol: 'RGTI', bid: px, bidSize: 3, ask: +(px + 0.01).toFixed(2), askSize: 2, ts }));
+      trades.push(JSON.stringify({ rx: ts, type: 'trade', symbol: 'RGTI', price: px, size: 100, ts, exchange: 'V' }));
+    }
+    writeFileSync(join(dir, 'trades.jsonl'), trades.join('\n') + '\n');
+    writeFileSync(join(dir, 'quotes.jsonl'), quotes.join('\n') + '\n');
+
+    const cell = { authorization: 'Bearer gateway' };
+    const days = await sarah.call<{ days: { feed: string; day: string; symbols: string[] }[] }>('GET', '/v1/practice/days', undefined, cell);
+    assert.equal(days.status, 200, JSON.stringify(days.body));
+    assert.deepEqual(days.body.days, [{ feed: 'sip', day: DAY, symbols: ['RGTI'] }]);
+    const steps = await sarah.call<{ steps: unknown[]; trades: number; quotes: number }>('GET', `/v1/practice/steps?feed=sip&day=${DAY}&symbol=RGTI&from=09:30&to=09:45`, undefined, cell);
+    assert.equal(steps.status, 200, JSON.stringify(steps.body).slice(0, 300));
+    assert.ok(steps.body.steps.length >= 150);
+
+    const added = await sarah.call<{ day: { id: string; label: string } }>('POST', '/api/days/own', { feed: 'sip', day: DAY, symbol: 'RGTI', from: '09:30', to: '09:45', ...steps.body });
+    assert.equal(added.status, 201, JSON.stringify(added.body).slice(0, 300));
+    assert.match(added.body.day.label, /RGTI · Dec 9, 2026 · 09:30–09:45 ET · recorded \(SIP\) · Sarah's data/);
+    assert.equal((await sarah.call('POST', '/api/days/own', { feed: 'sip', day: DAY, symbol: 'RGTI', from: '09:30', to: '09:45', steps: [{ s: 5, p: -1, v: 0, bid: null, ask: null, bv: 0, sv: 0 }] })).status, 400, 'made-up or broken steps are refused');
+    const listed = (await owner.call<{ days: { id: string }[] }>('GET', '/api/days')).body.days.map((d) => d.id);
+    assert.ok(listed.includes(added.body.day.id), 'everyone can play it');
+    const session = await owner.call<{ session: { id: string } }>('POST', '/api/practice', { dayId: added.body.day.id });
+    assert.equal(session.status, 201, JSON.stringify(session.body).slice(0, 300));
+  } finally {
+    await gateway.stop();
+    await community.stop();
   }
 });

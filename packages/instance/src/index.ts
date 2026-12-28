@@ -7,7 +7,9 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from 'node:fs';
-import { homedir, platform, tmpdir } from 'node:os';
+import { homedir, hostname, networkInterfaces, platform, tmpdir } from 'node:os';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { join, posix, sep, win32 } from 'node:path';
 import { Mode, ServiceName, ServiceRecord, type Mode as ModeT, type ServiceName as ServiceNameT, type ServiceRecord as ServiceRecordT } from '@tp/contracts';
 
@@ -211,8 +213,8 @@ export function credentialNamespace(mode: ModeT, root: string): string {
 /** Where secrets live. Never logged, never returned by an API, never written to a proof (ADR-0010). */
 export interface SecretStore {
   readonly namespace: string;
-  /** `os` = the OS credential store; `file` = `<root>/secrets/store.json` (TEST, or by explicit choice). */
-  readonly backend: 'os' | 'file';
+  /** `os` = the OS credential store; `file` = `<root>/secrets/store.json` (TEST, or by explicit choice); `aws` = AWS SSM Parameter Store (hosted, ADR-0028). */
+  readonly backend: 'os' | 'file' | 'aws';
   /** Human name of the backend, e.g. "macOS Keychain". */
   readonly description: string;
   get(name: string): string | undefined;
@@ -341,6 +343,51 @@ export class OsSecretStore implements SecretStore {
   }
 }
 
+/**
+ * AWS SSM Parameter Store (0.21.0, ADR-0028): each item a SecureString `/trader-platform/<mode>/<…>/<name>`,
+ * encrypted with AWS's own SSM key; only the instance's role may read or write that path. Calls go through a
+ * child process (aws-ssm.mjs) so the store stays synchronous like the OS one. Reads are cached for a few seconds,
+ * so a key one service writes is seen by another shortly after.
+ */
+export class AwsSecretStore implements SecretStore {
+  readonly backend = 'aws' as const;
+  readonly description = 'AWS SSM Parameter Store';
+  readonly path: string;
+  private cache?: { at: number; items: Record<string, string> };
+  private static readonly HELPER = fileURLToPath(new URL('./aws-ssm.mjs', import.meta.url));
+  constructor(
+    readonly namespace: string,
+    private readonly env: NodeJS.ProcessEnv = process.env,
+    private readonly ttlMs = Number(env.TP_SSM_CACHE_MS ?? 5000),
+  ) {
+    this.path = '/' + namespace.split('.').join('/');
+  }
+  private run(args: string[], input?: string): string {
+    try {
+      return execFileSync(process.execPath, [AwsSecretStore.HELPER, ...args], { input, encoding: 'utf8', env: this.env, timeout: 30_000, stdio: ['pipe', 'pipe', 'pipe'] });
+    } catch (e) {
+      const err = e as { stderr?: string; message: string };
+      throw new SecretStoreUnavailableError(`AWS SSM: ${(err.stderr || err.message).trim().slice(0, 300)}`);
+    }
+  }
+  private items(): Record<string, string> {
+    if (!this.cache || Date.now() - this.cache.at > this.ttlMs) this.cache = { at: Date.now(), items: JSON.parse(this.run(['list', this.path])) as Record<string, string> };
+    return this.cache.items;
+  }
+  get(name: string): string | undefined {
+    return this.items()[name];
+  }
+  set(name: string, value: string): void {
+    this.run(['put', `${this.path}/${name}`], value);
+    if (this.cache) this.cache.items[name] = value;
+  }
+  delete(name: string): boolean {
+    const r = JSON.parse(this.run(['delete', `${this.path}/${name}`])) as { deleted: boolean };
+    if (this.cache) delete this.cache.items[name];
+    return r.deleted;
+  }
+}
+
 export class SecretStoreUnavailableError extends Error {}
 
 /**
@@ -354,7 +401,8 @@ export function openSecretStore(mode: ModeT, root: string, env: NodeJS.ProcessEn
   const namespace = credentialNamespace(mode, root);
   const choice = env.TP_SECRET_STORE ?? (mode === 'test' ? 'file' : 'os');
   if (choice === 'file') return new FileSecretStore(root, namespace);
-  if (choice !== 'os') throw new SecretStoreUnavailableError(`TP_SECRET_STORE must be os or file (got "${choice}")`);
+  if (choice === 'aws') return new AwsSecretStore(namespace, env);
+  if (choice !== 'os') throw new SecretStoreUnavailableError(`TP_SECRET_STORE must be os, file or aws (got "${choice}")`);
   const kr = keyring ?? loadOsKeyring();
   if (kr instanceof Error) {
     throw new SecretStoreUnavailableError(
@@ -398,11 +446,11 @@ export const SECRET_SCOPES: Record<ServiceNameT, readonly string[]> = {
   community: ['token.community', 'ai.'],
   // gateway (0.20.0, ADR-0027): its own token; each cell's service tokens, read only, to route to it; and each
   // cell's Alpaca keys, write only, so a person can add theirs from their own device. It can never read a key.
-  gateway: ['token.gateway', 'token.master', 'token.order-engine', 'token.stats', 'broker.', 'data.'],
+  gateway: ['token.gateway', 'token.master', 'token.order-engine', 'token.stats', 'broker.', 'data.', 'tls.'],
 };
 
 /** Valid item names: `token.<service>`, `broker.<profile id>`, `data.<provider>`, `ai.<provider>` (0.18.0). */
-export const SECRET_NAME = /^(token\.(master|order-engine|stats|community|gateway|record)|broker\.[a-z0-9][a-z0-9-]*|data\.[a-z0-9][a-z0-9-]*|ai\.[a-z0-9][a-z0-9-]*)$/;
+export const SECRET_NAME = /^(token\.(master|order-engine|stats|community|gateway|record)|tls\.[a-z0-9][a-z0-9-]*|broker\.[a-z0-9][a-z0-9-]*|data\.[a-z0-9][a-z0-9-]*|ai\.[a-z0-9][a-z0-9-]*)$/;
 
 export function inScope(service: ServiceNameT, name: string): boolean {
   return SECRET_SCOPES[service].some((p) => (p.endsWith('.') ? name.startsWith(p) : name === p));
@@ -539,3 +587,37 @@ export function clearServiceRecord(root: string, service: ServiceNameT, pid: num
 }
 
 export { ServiceName };
+
+// ---------------------------------------------------------------- the home network (0.19.4–0.20.1)
+
+let bonjour: string | null | undefined;
+/** The Mac's Bonjour name (System Settings → General → Sharing → Local hostname), e.g. "Johns-Mac". */
+export function bonjourName(): string | null {
+  if (bonjour !== undefined) return bonjour;
+  let n = '';
+  if (platform() === 'darwin') {
+    try {
+      n = execFileSync('scutil', ['--get', 'LocalHostName'], { encoding: 'utf8', timeout: 2000 }).trim();
+    } catch {
+      n = '';
+    }
+  }
+  if (!n) n = hostname().split('.')[0] ?? '';
+  bonjour = /^[a-z0-9-]{1,63}$/i.test(n) ? n : null;
+  return bonjour;
+}
+
+/**
+ * This machine's addresses that family devices can reach, best first. A Mac has addresses no phone can reach: the
+ * bridge a virtual machine makes (bridge100, Docker, UTM), VPN tunnels (utun), AirDrop's (awdl, llw) and
+ * self-assigned 169.254 ones; those are left out. Wi-Fi or Ethernet (en0, en1…) on a home range comes first.
+ */
+export function homeIPv4s(): string[] {
+  const rank = (iface: string, ip: string) => (/^(en|eth|wl)/.test(iface) ? 0 : 2) + (/^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip) ? 0 : 1);
+  const found: { ip: string; r: number }[] = [];
+  for (const [iface, list] of Object.entries(networkInterfaces()))
+    for (const a of list ?? [])
+      if (a.family === 'IPv4' && !a.internal && !/^(bridge|utun|vmnet|vboxnet|docker|br-|veth|llw|awdl|anpi|ap\d|gif|stf|tun|tap)/.test(iface) && !a.address.startsWith('169.254.'))
+        found.push({ ip: a.address, r: rank(iface, a.address) });
+  return [...new Set(found.sort((x, y) => x.r - y.r).map((f) => f.ip))];
+}

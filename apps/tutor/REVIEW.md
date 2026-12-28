@@ -4,7 +4,7 @@ The tutor's screens on the platform (0.16.1) are tradeTutor v01's own, copied un
 
 | # | Feature | State on the platform | Decision |
 |---|---|---|---|
-| 1 | Intra ticks (modelled ticks inside each bar) | Shown, no effect: the replay plays the recorded trades and quotes themselves | open: explained to the owner (0.16.7), recommend leave out |
+| 1 | Intra ticks (modelled ticks inside each bar) | Removed (0.20.4): the replay plays the recorded trades and quotes themselves | Leave out (owner, 2026-12-26: "Remove it") |
 | 2 | Fill delay (0–5 s) | Removed from the screen (0.16.7) | Left out (owner, 0.16.7) |
 | 3 | Tol | Shown, not applied: entries are a limit at the touch at the click | Shelved (owner, 0.16.7) |
 | 4 | Stop loss / take profit on FIRE (bracket) | Hidden (0.16.7) | Shelved (owner, 0.16.7) |

@@ -146,6 +146,8 @@ interface CellRow {
   running: boolean;
   keys: boolean;
   live: boolean;
+  share?: boolean;
+  data?: 'own' | 'shared' | 'none';
   lastUsed?: string;
 }
 
@@ -163,6 +165,19 @@ function Cells({ ctx }: { ctx: Ctx }) {
     return () => clearInterval(t);
   }, []);
   if (!rows) return null;
+  const share = (user: string, on: boolean) =>
+    post(`/c/cells/${user}/share`, { on }).then(
+      () => {
+        ctx.say(on ? 'Your market data is shared with them; their services restarted with it.' : 'Sharing stopped.');
+        void load();
+      },
+      (e) => ctx.say((e as Error).message),
+    );
+  const shareBtn = (user: string, on: boolean) => (
+    <button className="link small" onClick={() => void share(user, !on)} title={on ? 'They go back to their own key, or no market data' : 'Their Tutor, charts and tradeStat get market data through your Alpaca subscription'}>
+      {on ? 'Stop sharing data' : 'Share my market data'}
+    </button>
+  );
   const help = (user: string) =>
     post('/c/support', { user }).then(
       () => ctx.go('tools'),
@@ -172,15 +187,23 @@ function Cells({ ctx }: { ctx: Ctx }) {
     <section className="card">
       <h3>Everyone's own services</h3>
       <p className="muted small">Each person has their own Live Trader, Tutor, tradeStat and data. Their services start when they open a tool and stop after 30 minutes unused.</p>
+      <p className="muted small">
+        <b>Market data:</b> someone without their own Alpaca key (or whose plan has no SIP) can use yours: <i>Share my market data</i>. Your key never leaves your services; theirs reach Alpaca through yours. Alpaca sells your plan to you as an individual, so sharing it may not be covered by your terms: your call.
+      </p>
       {rows.cells.map((c) => (
         <div key={c.user ?? 'owner'} className="row line">
           <span className="grow">
             <b>{c.name}</b>{' '}
             <span className={`small ${c.running ? 'ok' : 'muted'}`}>{c.running ? 'running' : 'stopped'}</span>
-            <span className="muted small"> · {c.user ? (c.keys ? 'Alpaca paper key stored' : 'no Alpaca key yet') : 'your accounts (on the Mac)'} · {c.live ? 'live allowed' : 'paper only'}</span>
+            <span className="muted small">
+              {' '}
+              · {c.user ? (c.keys ? 'Alpaca paper key stored' : 'no Alpaca key yet') : 'your accounts (on the Mac)'} · {c.live ? 'live allowed' : 'paper only'}
+              {c.user ? ` · market data: ${c.data === 'shared' ? 'yours, shared' : c.data === 'own' ? 'their own key' : 'none'}` : ''}
+            </span>
           </span>
           {c.user && (
             <>
+              {shareBtn(c.user, !!c.share)}
               <button className="link small" onClick={() => void help(c.user!)}>
                 Help (open their tools)
               </button>
@@ -201,6 +224,7 @@ function Cells({ ctx }: { ctx: Ctx }) {
           <span className="grow">
             <b>{m.name}</b> <span className="muted small">has not opened a tool yet</span>
           </span>
+          {shareBtn(m.user, false)}
           <button className="link small" onClick={() => void help(m.user)}>
             Help (open their tools)
           </button>

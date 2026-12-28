@@ -52,6 +52,24 @@ export interface DayMeta {
   steps: number;
   /** Picked at random for one session (0.18.8): not listed among the added days. */
   random?: boolean;
+  /** Brought by a member from their own data (0.20.3), not the owner's store: whose it is. */
+  source?: { memberId: string; name: string };
+}
+
+/** Steps a member's own cell computed, checked before they are kept: shape, order, size, and real prices only. */
+export function validSteps(v: unknown): Step[] | undefined {
+  if (!Array.isArray(v) || v.length < 12 || v.length > 4 * 60 * 60 / STEP_S) return undefined;
+  let last = -1;
+  for (const x of v as Record<string, unknown>[]) {
+    if (!x || typeof x !== 'object') return undefined;
+    const s = x.s;
+    if (typeof s !== 'number' || s <= last || s % STEP_S !== 0) return undefined;
+    last = s;
+    if (!(x.p === null || (typeof x.p === 'number' && x.p > 0 && Number.isFinite(x.p)))) return undefined;
+    for (const k of ['v', 'bv', 'sv']) if (typeof x[k] !== 'number' || (x[k] as number) < 0) return undefined;
+    for (const k of ['bid', 'ask']) if (!(x[k] === null || x[k] === undefined || (typeof x[k] === 'number' && (x[k] as number) > 0))) return undefined;
+  }
+  return v as Step[];
 }
 
 const r2 = (x: number) => Math.round(x * 100) / 100;
@@ -216,9 +234,9 @@ function stepsOf(tape: Tape, day: string, symbol: string, from: string, to: stri
   return { steps, trades: trades.length, quotes: inWindow };
 }
 
-export function dayLabel(m: Pick<DayMeta, 'symbol' | 'day' | 'from' | 'to' | 'feed'>): string {
+export function dayLabel(m: Pick<DayMeta, 'symbol' | 'day' | 'from' | 'to' | 'feed'> & { owner?: string }): string {
   const d = new Date(`${m.day}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
-  return `${m.symbol} · ${d} · ${m.from}–${m.to} ET · recorded (${m.feed.toUpperCase()})`;
+  return `${m.symbol} · ${d} · ${m.from}–${m.to} ET · recorded (${m.feed.toUpperCase()})${m.owner ? ` · ${m.owner}'s data` : ''}`;
 }
 
 /** Recorded days are kept beside the community's state, one file each. */

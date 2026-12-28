@@ -90,11 +90,17 @@ export class Cells {
     return p;
   }
 
-  private async start(user: string): Promise<void> {
+  /** A member's folder and policy, made before anything is written there ("paper first, live later"). */
+  ensureFolder(user: string): void {
     const root = this.root(user);
     ensureLayout(root);
     const policy = join(root, 'config', 'policy.json');
     if (!existsSync(policy)) writeFileSync(policy, JSON.stringify({ live: false }, null, 2) + '\n');
+  }
+
+  private async start(user: string): Promise<void> {
+    const root = this.root(user);
+    this.ensureFolder(user);
     this.log('cell_start', { user });
     for (const service of CELL_SERVICES) {
       const rec = readServiceRecord(root, service);
@@ -104,7 +110,7 @@ export class Cells {
       // Detached, so a cell outlives a gateway restart (code reload) and is found again by its run records.
       const child = spawn(process.execPath, ['--import', 'tsx', join('services', service, 'src', 'main.ts')], {
         cwd: REPO,
-        env: { ...cellEnv(process.env), TP_MODE: this.mode, TP_USER: user },
+        env: { ...cellEnv(process.env), ...this.dataEnv(user), TP_MODE: this.mode, TP_USER: user },
         stdio: ['ignore', out, out],
         detached: true,
       });
@@ -123,6 +129,25 @@ export class Cells {
       await new Promise((r) => setTimeout(r, 200));
     }
     throw new Error('Your services did not start in time. Try again in a moment.');
+  }
+
+  /**
+   * Where a member's market data comes from (0.20.2, ADR-0027 §3a): their own key with SIP; else the owner's data
+   * when the owner shares it with them (no own key, or their own key's plan has no SIP); else their own IEX.
+   */
+  usesShare(user: string): boolean {
+    const share = this.readConfig<{ on: boolean }>(user, 'share.json')?.on === true;
+    if (!share) return false;
+    const ownKey = !!this.readConfig<{ paper?: unknown }>(user, 'keys.json')?.paper;
+    const ownNoSip = this.readConfig<{ fallback?: { from: string } }>(user, 'market.json')?.fallback?.from === 'sip';
+    return !ownKey || ownNoSip;
+  }
+
+  private dataEnv(user: string): Record<string, string> {
+    if (!this.usesShare(user)) return {};
+    const owner = readServiceRecord(this.ownerRoot, 'master');
+    if (!owner) return {};
+    return { TP_DATA_SHARE: '1', TP_ALPACA_DATA_URL: `http://127.0.0.1:${owner.port}/share`, TP_ALPACA_STREAM_BASE: `ws://127.0.0.1:${owner.port}/share/stream` };
   }
 
   /** Stop a member's cell (SIGTERM to each service; each stops cleanly and clears its run record). */

@@ -372,6 +372,10 @@ export function platformTutor(w: Wiring): TradeTutorApi & { close(): void } {
         let recorded: string[] = [];
         try {
           feedNow = (await call<{ feed: 'iex' | 'sip' }>(w.master, 'GET', '/v1/recorder')).feed;
+          // A past day is SIP for everyone (platform 0.20.2): Alpaca refuses only the last 15 minutes of SIP to a
+          // plan without it, so a whole earlier day comes in full SIP, whatever the live feed is.
+          const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
+          if (req.date < today) feedNow = 'sip';
           const r = await call<{ days: { feed: string; day: string; symbols: string[] }[] }>(w.master, 'GET', '/v1/replay');
           recorded = r.days.filter((d) => d.symbols.includes(want)).sort((a, b) => b.day.localeCompare(a.day)).map((d) => `${d.day} (${d.feed.toUpperCase()})`);
         } catch {

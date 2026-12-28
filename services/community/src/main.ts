@@ -127,13 +127,14 @@ await runAsMain({
     // Behind the gateway (0.20.0, ADR-0027): loopback only; the gateway answers on the home network.
     const host = process.env.TP_COMMUNITY_HOST ?? '127.0.0.1';
     const port = process.env.TP_COMMUNITY_PORT ? Number(process.env.TP_COMMUNITY_PORT) : ctx.mode === 'prod' ? 47446 : ctx.mode === 'dev' ? 47546 : 0;
-    lan!.publicPort = () => {
+    const gateway = (): { port: number } | undefined => {
       try {
-        return (JSON.parse(readFileSync(join(ctx.root, 'run', 'gateway-lan.json'), 'utf8')) as { port: number }).port;
+        return JSON.parse(readFileSync(join(ctx.root, 'run', 'gateway-lan.json'), 'utf8')) as { port: number };
       } catch {
-        return lan!.port;
+        return undefined;
       }
     };
+    lan!.publicPort = () => gateway()?.port ?? lan!.port;
     const got = await lan!.listen(port, host);
     writeFileSync(join(ctx.root, 'run', 'community-lan.json'), JSON.stringify({ port: got, host, addresses: lanAddresses(lan!.publicPort()), startedAt: new Date().toISOString() }, null, 2));
     ctx.log('lan_listening', { port: got, host });

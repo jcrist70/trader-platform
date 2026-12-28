@@ -88,21 +88,41 @@ function Rich({ text }: { text: string }) {
 }
 
 /** Inside the Tutor: ask the Tutor page (the platform's own address only) for what is on its screen. */
-function tutorScreen(): Promise<string> {
+type NewsWindow = { symbol: string; start: string; end: string };
+
+/** What is on the Tutor's screen, asked of the Tutor page that frames this one (same address behind the gateway). */
+function tutorScreen(): Promise<{ screen: string; news?: NewsWindow }> {
   const parentOrigin = new URLSearchParams(location.search).get('parent') ?? '';
-  if (window.parent === window || !/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(parentOrigin)) return Promise.resolve('');
+  if (window.parent === window || !(parentOrigin === location.origin || /^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(parentOrigin))) return Promise.resolve({ screen: '' });
   return new Promise((resolve) => {
-    const done = (s: string) => {
+    const done = (s: { screen: string; news?: NewsWindow }) => {
       removeEventListener('message', on);
       resolve(s);
     };
     const on = (e: MessageEvent) => {
-      if (e.origin === parentOrigin && e.data && e.data.type === 'tp-coach-screen' && typeof e.data.screen === 'string') done(e.data.screen);
+      if (e.origin === parentOrigin && e.data && e.data.type === 'tp-coach-screen' && typeof e.data.screen === 'string') done({ screen: e.data.screen, ...(e.data.news && typeof e.data.news.symbol === 'string' ? { news: e.data.news as NewsWindow } : {}) });
     };
     addEventListener('message', on);
     window.parent.postMessage({ type: 'tp-coach-need-screen' }, parentOrigin);
-    setTimeout(() => done(''), 800);
+    setTimeout(() => done({ screen: '' }), 800);
   });
+}
+
+/**
+ * Headlines for the window the coach was given (0.20.4), from the person's own cell (their own key or the owner's
+ * shared data) through the gateway. Nothing if news is off, unavailable, or empty.
+ */
+async function headlines(w: NewsWindow | undefined): Promise<string> {
+  if (!w) return '';
+  try {
+    const r = await fetch(`/v1/market/news?${new URLSearchParams({ symbol: w.symbol, start: w.start, end: w.end })}`, { headers: { authorization: 'Bearer gateway' } });
+    if (!r.ok) return '';
+    const j = (await r.json()) as { news: { at: string; headline: string; source: string }[] };
+    const et = (iso: string) => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
+    return j.news.map((n) => `- ${et(n.at)} ET · ${n.headline}${n.source ? ` (${n.source})` : ''}`).join('\n');
+  } catch {
+    return '';
+  }
 }
 
 /**
@@ -114,6 +134,8 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
   const [thread, setThread] = useState<Thread | null>(null);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
+  /** The answer as the coach writes it (0.20.3), until the whole one arrives. */
+  const [partial, setPartial] = useState('');
   const [err, setErr] = useState('');
   const [list, setList] = useState(!embed && !dock);
   const [setup, setSetup] = useState(false);
@@ -169,7 +191,16 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
   }, [ov, thread, ctx.arg, embed, open, load]);
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'end' });
-  }, [thread?.messages.length, busy]);
+  }, [thread?.messages.length, busy, partial]);
+  // The answer as it is written, for the conversation on screen.
+  const threadId = thread?.id;
+  useEffect(
+    () =>
+      ctx.on((e) => {
+        if (e.type === 'coach-delta' && e.thread === threadId && typeof e.text === 'string') setPartial(e.text);
+      }),
+    [ctx, threadId],
+  );
 
   const send = async (q?: string) => {
     const msg = (q ?? text).trim();
@@ -180,13 +211,17 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
       t = r.thread;
     }
     setBusy(true);
+    setPartial('');
     setErr('');
     setText('');
     // Shown at once; the coach's answer follows.
     setThread({ ...t, messages: [...t.messages, { role: 'user', text: msg, ts: new Date().toISOString(), ...(embed ? { from: 'tutor' as const } : {}) }] });
     try {
-      const screen = embed ? await tutorScreen() : '';
-      const r = await post<{ thread: Thread }>(`/api/coach/threads/${t.id}/messages`, { text: msg, ...(embed ? { from: 'tutor', screen } : {}) });
+      const tut = embed ? await tutorScreen() : { screen: '' };
+      // The news window: the Tutor's replay, or the session's day up to where this person is (asked fresh now).
+      const win = ctx.ai.news ? (embed ? tut.news : (await get<{ news?: NewsWindow }>(`/api/coach/threads/${t.id}`).catch(() => ({}) as { news?: NewsWindow })).news) : undefined;
+      const news = await headlines(win);
+      const r = await post<{ thread: Thread }>(`/api/coach/threads/${t.id}/messages`, { text: msg, ...(embed ? { from: 'tutor', screen: tut.screen } : {}), ...(news ? { news } : {}) });
       setThread(r.thread);
       load();
     } catch (e) {
@@ -195,6 +230,7 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
       setErr(e instanceof ApiError ? e.message : 'The coach could not answer.');
     } finally {
       setBusy(false);
+      setPartial('');
     }
   };
   const remove = async () => {
@@ -321,7 +357,13 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
                 </div>
               ))
             )}
-            {busy && (
+            {busy && partial && (
+              <div className="bubble assistant writing" aria-live="polite">
+                <Rich text={partial} />
+                <span className="muted tiny">Coach · writing…</span>
+              </div>
+            )}
+            {busy && !partial && (
               <div className="bubble assistant thinking" aria-live="polite">
                 <span className="dots">
                   <i />

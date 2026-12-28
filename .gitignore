@@ -8,3 +8,9 @@ python/stats/data/
 python/stats/reports/
 python/.venv/
 _to_delete/
+
+# Terraform (infra/aws): state lives in S3; never commit local state or plans
+infra/aws/**/.terraform/
+infra/aws/**/*.tfstate
+infra/aws/**/*.tfstate.*
+infra/aws/**/*.tfplan

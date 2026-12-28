@@ -341,14 +341,12 @@ function SessionList({ ctx }: { ctx: Ctx }) {
                     </option>
                   ))}
                 </select>
-                {owner && (
-                  <button className="btn ghost" onClick={() => setAdding((a) => !a)}>
-                    {adding ? 'Close' : '+ Add a recorded day'}
-                  </button>
-                )}
+                <button className="btn ghost" onClick={() => setAdding((a) => !a)}>
+                  {adding ? 'Close' : owner ? '+ Add a recorded day' : '+ From my own data'}
+                </button>
               </div>
             )}
-            {dayMode === 'recorded' && !owner && days.length === 0 && <span className="muted small">Recorded days appear here once the owner adds them.</span>}
+            {dayMode === 'recorded' && !owner && days.length === 0 && <span className="muted small">Recorded days appear here once the owner adds them, or add one from your own data.</span>}
             {dayMode === 'random' && owner && (
               <div className="random-pick">
                 <p className="muted small">The platform picks a window from your stored days, with real trading in it. Fix any of these, or leave them on Any.</p>
@@ -395,10 +393,11 @@ function SessionList({ ctx }: { ctx: Ctx }) {
             {dayMode === 'random' && !owner && <span className="muted small">One of the recorded days the owner has added, picked at random.</span>}
             {dayMode === 'same' && sameAs && <span className="muted small">The very same day as "{sameAs.name}"{sameAs.secret ? ', kept secret' : `: ${sameAs.label}`}.</span>}
           </div>
-          {adding && owner && (
+          {adding && (
             <div className="span">
               <AddDay
                 ctx={ctx}
+                own={!owner}
                 onAdded={(d) => {
                   setDays((x) => [d, ...x]);
                   setDayId(d.id);
@@ -505,7 +504,19 @@ function SessionList({ ctx }: { ctx: Ctx }) {
 
 // ---------------------------------------------------------------- owner: copy a window of a stored day
 
-function AddDay({ ctx, onAdded }: { ctx: Ctx; onAdded: (d: DayMeta) => void }) {
+/** A member's own master, through the gateway (0.20.3): the gateway signs the request in for their own cell. */
+async function ownCell<T>(path: string): Promise<T> {
+  const r = await fetch(path, { headers: { authorization: 'Bearer gateway' } });
+  const j = (await r.json().catch(() => ({}))) as T & { detail?: string; error?: string };
+  if (!r.ok) throw new Error(j.detail ?? j.error ?? `HTTP ${r.status}`);
+  return j;
+}
+
+/**
+ * Add a recorded day: the owner's from the platform's store; a member's from their own data (0.20.3), whose own
+ * cell computes the steps and whose own browser brings them to the community.
+ */
+function AddDay({ ctx, onAdded, own = false }: { ctx: Ctx; onAdded: (d: DayMeta) => void; own?: boolean }) {
   const [stored, setStored] = useState<{ feed: string; day: string; symbols: string[] }[] | null>(null);
   const [pick, setPick] = useState(0);
   const [symbol, setSymbol] = useState('');
@@ -514,7 +525,14 @@ function AddDay({ ctx, onAdded }: { ctx: Ctx; onAdded: (d: DayMeta) => void }) {
   const [bars, setBars] = useState<{ t: string; o: number; h: number; l: number; c: number }[] | null>(null);
   const [busy, setBusy] = useState(false);
   const el = useRef<HTMLDivElement>(null);
-  useEffect(() => void get<{ days: { feed: string; day: string; symbols: string[] }[] }>('/api/days/store').then((r) => setStored(r.days), (e: Error) => ctx.say(e.message)), [ctx]);
+  useEffect(
+    () =>
+      void (own ? ownCell<{ days: { feed: string; day: string; symbols: string[] }[] }>('/v1/practice/days') : get<{ days: { feed: string; day: string; symbols: string[] }[] }>('/api/days/store')).then(
+        (r) => setStored(r.days),
+        (e: Error) => ctx.say(e.message),
+      ),
+    [ctx, own],
+  );
   const d = stored?.[pick];
   useEffect(() => {
     if (d && !d.symbols.includes(symbol)) setSymbol(d.symbols[0] ?? '');
@@ -522,8 +540,12 @@ function AddDay({ ctx, onAdded }: { ctx: Ctx; onAdded: (d: DayMeta) => void }) {
   useEffect(() => {
     setBars(null);
     if (!d || !symbol) return;
-    void get<{ bars: { t: string; o: number; h: number; l: number; c: number }[] }>(`/api/days/store/bars?feed=${d.feed}&day=${d.day}&symbol=${encodeURIComponent(symbol)}`).then((r) => setBars(r.bars), () => setBars([]));
-  }, [d, symbol]);
+    const q = `feed=${d.feed}&day=${d.day}&symbol=${encodeURIComponent(symbol)}`;
+    void (own ? ownCell<{ bars: { t: string; o: number; h: number; l: number; c: number }[] }>(`/v1/practice/bars?${q}`) : get<{ bars: { t: string; o: number; h: number; l: number; c: number }[] }>(`/api/days/store/bars?${q}`)).then(
+      (r) => setBars(r.bars),
+      () => setBars([]),
+    );
+  }, [d, symbol, own]);
   // The day's candles in New York time, the chosen window in colour and the rest grey.
   useEffect(() => {
     if (!el.current || !bars?.length || !d) return;
@@ -548,7 +570,11 @@ function AddDay({ ctx, onAdded }: { ctx: Ctx; onAdded: (d: DayMeta) => void }) {
     if (!d) return;
     setBusy(true);
     try {
-      const r = await post<{ day: DayMeta }>('/api/days', { feed: d.feed, day: d.day, symbol, from, to });
+      const r = own
+        ? await ownCell<{ steps: unknown[]; trades: number; quotes: number }>(`/v1/practice/steps?feed=${d.feed}&day=${d.day}&symbol=${encodeURIComponent(symbol)}&from=${from}&to=${to}`).then((x) =>
+            post<{ day: DayMeta }>('/api/days/own', { feed: d.feed, day: d.day, symbol, from, to, ...x }),
+          )
+        : await post<{ day: DayMeta }>('/api/days', { feed: d.feed, day: d.day, symbol, from, to });
       ctx.say(`Added: ${r.day.label}`);
       onAdded(r.day);
     } catch (e) {
@@ -559,11 +585,11 @@ function AddDay({ ctx, onAdded }: { ctx: Ctx; onAdded: (d: DayMeta) => void }) {
   };
 
   if (stored === null) return <div className="card add-day muted">Reading your stored days…</div>;
-  if (!stored.length) return <div className="card add-day muted">No stored days yet. Days the platform records (or fills from history) show up here.</div>;
+  if (!stored.length) return <div className="card add-day muted">{own ? 'No days in your own data yet. Days your Tutor fetches, or your Live Trader records, show up here.' : 'No stored days yet. Days the platform records (or fills from history) show up here.'}</div>;
   return (
     <div className="card add-day">
       <h3>Add a recorded day</h3>
-      <p className="muted small">Copies one window of a day from your platform's data, once, for the family to play. Prices are exactly as recorded; nothing is filled in.</p>
+      <p className="muted small">{own ? 'Copies one window of a day from your own data, once, for you and the family to play; it is labelled as yours.' : "Copies one window of a day from your platform's data, once, for the family to play."} Prices are exactly as recorded; nothing is filled in.</p>
       <div className="row wrap">
         <label className="field">
           Date

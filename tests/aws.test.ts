@@ -1,0 +1,91 @@
+/**
+ * The hosted platform's pieces (0.21.0, ADR-0028): the `aws` credential store against a stand-in for SSM (signed
+ * requests, SecureString, the namespace as a path, never a value in a log), and the gateway behind nginx (only the
+ * proxy's https and visitor address are believed; Secure cookies; keys may be added over https).
+ */
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { request } from 'node:http';
+import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { AwsSecretStore, openSecretStore } from '@tp/instance';
+import { spawnService, tempHome, tokenFor } from './helpers.ts';
+
+import { CREDS } from './mock-ssm.ts';
+
+/** A stand-in for SSM in its own process (the store calls it synchronously, so it cannot share this one). */
+async function mockSsm() {
+  const child = spawn(process.execPath, ['--import', 'tsx', fileURLToPath(new URL('./mock-ssm.ts', import.meta.url))], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const port = await new Promise<number>((resolve) => child.stdout!.once('data', (d) => resolve(Number(String(d).trim()))));
+  const state = async () => (await fetch(`http://127.0.0.1:${port}/__state`).then((r) => r.json())) as Record<string, { value: string; type: string }>;
+  return { url: `http://127.0.0.1:${port}/`, state, close: () => child.kill() };
+}
+
+test('aws credential store (0.21.0): SSM SecureStrings under the namespace, signed, cached briefly', async () => {
+  const ssm = await mockSsm();
+  try {
+    const env = { ...CREDS, TP_SSM_ENDPOINT: ssm.url, TP_SSM_CACHE_MS: '0', HOME: tempHome() };
+    const store = new AwsSecretStore('trader-platform.prod', env);
+    assert.equal(store.path, '/trader-platform/prod');
+    assert.equal(store.get('broker.paper'), undefined);
+    store.set('broker.paper', '{"keyId":"PK1","secret":"s3cr3t"}');
+    assert.deepEqual((await ssm.state())['/trader-platform/prod/broker.paper'], { value: '{"keyId":"PK1","secret":"s3cr3t"}', type: 'SecureString' });
+    assert.equal(store.get('broker.paper'), '{"keyId":"PK1","secret":"s3cr3t"}');
+    // A member's cell is its own path; the owner's list does not include it.
+    const member = new AwsSecretStore('trader-platform.prod.u.abc-1', env);
+    member.set('data.alpaca', 'x');
+    assert.ok('/trader-platform/prod/u/abc-1/data.alpaca' in (await ssm.state()));
+    assert.equal(store.get('data.alpaca'), undefined);
+    for (let i = 0; i < 12; i++) store.set(`ai.k${i}`, String(i));
+    assert.equal(store.get('ai.k11'), '11', 'pages through more than 10');
+    assert.equal(store.delete('broker.paper'), true);
+    assert.equal(store.delete('broker.paper'), false);
+    // The value is sent on stdin, never on a command line; wrong credentials are refused with a plain message.
+    const bad = new AwsSecretStore('trader-platform.prod', { ...env, AWS_SECRET_ACCESS_KEY: 'nope' });
+    assert.throws(() => bad.get('x'), /SignatureDoesNotMatch/);
+    assert.equal(openSecretStore('prod', join(tempHome(), 'prod'), { ...env, TP_SECRET_STORE: 'aws' }).backend, 'aws');
+  } finally {
+    ssm.close();
+  }
+});
+
+test('gateway behind nginx (0.21.0): only the proxy is believed; Secure cookies; keys over https', { timeout: 120_000 }, async () => {
+  const home = tempHome();
+  const community = await spawnService('community', 'test', home);
+  const gateway = await spawnService('gateway', 'test', home, { TP_GATEWAY_PROXY_FROM: '127.0.0.1' });
+  try {
+    const gw = JSON.parse(readFileSync(join(gateway.root, 'run', 'gateway-lan.json'), 'utf8')) as { port: number };
+    const base = `http://127.0.0.1:${gw.port}`;
+    const host = 'trader.example.com';
+    const call = (method: string, path: string, body?: unknown, extra: Record<string, string> = {}) =>
+      new Promise<{ status: number; cookie?: string; json: () => Promise<Record<string, unknown>> }>((resolve, reject) => {
+        const r = request(base + path, { method, headers: { host, 'x-tpc': '1', origin: `https://${host}`, 'content-type': 'application/json', 'x-forwarded-proto': 'https', 'x-real-ip': '203.0.113.7', ...extra } }, (m) => {
+          let b = '';
+          m.on('data', (d) => (b += d));
+          m.on('end', () => resolve({ status: m.statusCode!, ...(m.headers['set-cookie'] ? { cookie: m.headers['set-cookie'][0] } : {}), json: async () => JSON.parse(b) as Record<string, unknown> }));
+        });
+        r.on('error', reject);
+        r.end(body ? JSON.stringify(body) : undefined);
+      });
+    const ctoken = tokenFor(gateway.root, 'test', 'community');
+    const setup = (await (await fetch(`${community.base}/v1/community/setup`, { method: 'POST', headers: { authorization: `Bearer ${ctoken}` } })).json()) as { code: string };
+    const made = await call('POST', '/api/setup', { code: setup.code, name: 'jcrist', passcode: 'secret-123' });
+    assert.equal(made.status, 200);
+    assert.match(made.cookie ?? '', /;\s*Secure/i, 'https at the proxy: the session cookie is Secure');
+    const cookie = made.cookie!.split(';')[0]!;
+    // Over https (at the proxy), from a device that is not the Mac: keys may be added.
+    const over = ((await (await call('GET', '/api/coach', undefined, { cookie })).json()) as unknown) as { onThisMac: boolean };
+    assert.equal(over.onThisMac, true);
+    // In clear at the proxy, from elsewhere: not.
+    const clear = ((await (await call('GET', '/api/coach', undefined, { cookie, 'x-forwarded-proto': 'http' })).json()) as unknown) as { onThisMac: boolean };
+    assert.equal(clear.onThisMac, false, 'the visitor’s real address is passed on, and it is not this machine');
+    // A browser cannot claim https itself: the gateway sets that header.
+    const forged = ((await (await call('GET', '/api/coach', undefined, { cookie, 'x-forwarded-proto': 'http', 'x-tp-tls': '1' })).json()) as unknown) as { onThisMac: boolean };
+    assert.equal(forged.onThisMac, false);
+  } finally {
+    await gateway.stop();
+    await community.stop();
+  }
+});

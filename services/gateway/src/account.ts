@@ -10,6 +10,7 @@
  * - Owner: GET /c/cells, POST /c/cells/<id>/(restart|stop), POST /c/support {user}, POST /c/support/allow,
  *   DELETE /c/support.
  */
+import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join } from 'node:path';
@@ -38,6 +39,30 @@ interface KeysMark {
   paper?: { setAt: string; keyEnd: string };
 }
 
+/**
+ * Share the owner's market data with a member, or stop (0.20.2, ADR-0027 §3a). A new token each time: its hash
+ * goes into the owner's shares.json (the owner's master checks it), the token into the member's own cell as
+ * `data.share`. Off: the hash goes, so the owner's master refuses that member at once.
+ */
+export function setShare(cells: Cells, user: string, on: boolean): void {
+  const file = join(cells.root(null), 'config', 'shares.json');
+  let list: { user: string; hash: string; since: string }[] = [];
+  try {
+    list = JSON.parse(readFileSync(file, 'utf8')) as typeof list;
+  } catch {
+    list = [];
+  }
+  list = list.filter((x) => x.user !== user);
+  const store = cells.store(user);
+  if (on) {
+    const token = randomBytes(32).toString('base64url');
+    list.push({ user, hash: createHash('sha256').update(token).digest('hex'), since: new Date().toISOString() });
+    store.set('data.share', JSON.stringify({ keyId: 'share', secret: token }));
+  } else store.delete('data.share');
+  writeFileSync(file, JSON.stringify(list, null, 2) + '\n');
+  writeFileSync(join(cells.root(user), 'config', 'share.json'), JSON.stringify({ on, since: new Date().toISOString() }, null, 2) + '\n');
+}
+
 export function accountApi(cells: Cells, front: () => Front, names: (req: IncomingMessage) => Promise<Map<string, string>>, log: (e: string, f?: Record<string, unknown>) => void) {
   const marks = (user: string | null): KeysMark => cells.readConfig<KeysMark>(user, 'keys.json') ?? {};
   const policy = (user: string | null) => cells.readConfig<{ live: boolean }>(user, 'policy.json') ?? { live: !user };
@@ -57,6 +82,7 @@ export function accountApi(cells: Cells, front: () => Front, names: (req: Incomi
       const view = await cells.view(own);
       sendJson(res, 200, {
         owner,
+        data: own ? (cells.usesShare(own) ? 'shared' : marks(own).paper ? 'own' : 'none') : 'own',
         keys: owner ? { onMac: true } : { paper: marks(own).paper ?? null },
         live: policy(own).live,
         cell: view,
@@ -120,10 +146,25 @@ export function accountApi(cells: Cells, front: () => Front, names: (req: Incomi
       const n = await names(req);
       const list = await cells.list();
       sendJson(res, 200, {
-        cells: list.map((c) => ({ ...c, name: c.user ? (n.get(c.user) ?? c.user) : ctx.who.name, keys: c.user ? !!marks(c.user).paper : true, live: policy(c.user).live })),
+        cells: list.map((c) => ({ ...c, name: c.user ? (n.get(c.user) ?? c.user) : ctx.who.name, keys: c.user ? !!marks(c.user).paper : true, live: policy(c.user).live, share: c.user ? cells.readConfig<{ on: boolean }>(c.user, 'share.json')?.on === true : false, data: c.user ? (cells.usesShare(c.user) ? 'shared' : marks(c.user).paper ? 'own' : 'none') : 'own' })),
         // Members without a cell yet (they have not opened a tool).
         members: [...n.entries()].filter(([id]) => id !== ctx.who.id && !cellUsers(cells.root(null)).includes(id)).map(([id, name]) => ({ user: id, name })),
       });
+      return true;
+    }
+    const sh = /^\/c\/cells\/([^/]+)\/share$/.exec(path);
+    if (m === 'POST' && sh) {
+      const user = sh[1]!;
+      if (!(await names(req)).has(user) || user === ctx.who.id) {
+        sendJson(res, 404, { error: 'not_found', detail: 'no such member' });
+        return true;
+      }
+      const on = (await body(req)).on === true;
+      cells.ensureFolder(user);
+      setShare(cells, user, on);
+      log(on ? 'share_on' : 'share_off', { user });
+      if (cells.running(user)) await cells.restart(user);
+      sendJson(res, 200, { share: on, data: cells.usesShare(user) ? 'shared' : marks(user).paper ? 'own' : 'none' });
       return true;
     }
     const act = /^\/c\/cells\/([^/]+)\/(restart|stop)$/.exec(path);
