@@ -2,6 +2,27 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.22.0] — 2026-12-28 — My account: your own paper accounts, passcode, devices
+
+### Added
+
+- **My account** (it was Settings) for everyone. **Your Alpaca paper accounts** is a list, as many as you have:
+  - **Adding:** name it, paste the key and secret. The key is checked once against Alpaca's paper API, so a live key is refused (paper first).
+  - **Storage:** the key goes into your own space (SSM on AWS, the Keychain on the Mac), which the gateway can write and never read. The list keeps only the name, the key's last four characters and the account's last four digits.
+  - **Removing:** one account at a time.
+  - **Live Trader** lists each account as its own profile (`paper`, `paper-2`, …).
+  - **Market data:** a member's comes through their first account (or the owner's share); the owner's market-data key is never touched.
+- **The owner's paper accounts on the page too, over https** (the hosted platform). Over plain http the page says to use https or `pnpm secrets` on the Mac. The accounts set up on the Mac show in the list as "set up on the Mac".
+- **Passcode:** change it, knowing the current one (five wrong tries lock it for a minute). Your other devices are signed out; this one stays.
+- **Devices:** where you are signed in, and "sign out the other devices".
+
+### How to see it
+
+- `pnpm test`:
+  - `gateway`: a second account, named; the data key stays on the first; the same key twice is refused; no secret in the list; the order engine accepts `paper-2`; removing one.
+  - `aws`: the owner adds an account over https, not in clear; it lands in the owner's own store; the owner's data key is untouched.
+  - `community`: sessions without tokens; a wrong current passcode is refused; a new one ends the other sign-ins; the old one stops working; signing out the others.
+
 ## [0.21.1] — 2026-12-28 — Practice on the hosted platform; a new passcode for a member
 
 ### Added

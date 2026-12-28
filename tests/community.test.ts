@@ -96,6 +96,21 @@ test('community (0.18.0): setup, invitations, sign-in, guards, chat, feed and mi
     assert.equal((await owner.call<{ members: unknown[] }>('GET', '/api/members')).body.members.length, 2, 'no new member');
     anna.cookie = laptop.cookie;
 
+    // My account (0.22.0): where I am signed in; a new passcode ends the other sign-ins; so does "sign out the others".
+    const tablet = new Browser(base);
+    assert.equal((await tablet.call('POST', '/api/signin', { name: 'jcrist', passcode: 'secret-123' })).status, 200);
+    const seen = (await owner.call<{ sessions: { current: boolean }[] }>('GET', '/api/me/sessions')).body.sessions;
+    assert.deepEqual(seen.map((x) => x.current).sort(), [false, true]);
+    assert.ok(!JSON.stringify(seen).includes('hash'), 'no tokens or hashes');
+    assert.equal((await owner.call('PUT', '/api/me/passcode', { current: 'wrong-one', next: 'newsecret-1' })).status, 403);
+    assert.equal((await owner.call('PUT', '/api/me/passcode', { current: 'secret-123', next: 'newsecret-1' })).status, 200);
+    assert.equal((await owner.call('GET', '/api/me')).status, 200, 'this device stays signed in');
+    assert.equal((await tablet.call('GET', '/api/me')).status, 401, 'the others are signed out');
+    assert.equal((await new Browser(base).call('POST', '/api/signin', { name: 'jcrist', passcode: 'secret-123' })).status, 401, 'the old passcode is gone');
+    assert.equal((await tablet.call('POST', '/api/signin', { name: 'jcrist', passcode: 'newsecret-1' })).status, 200);
+    assert.equal((await owner.call<{ ended: number }>('POST', '/api/me/signout-others', {})).body.ended, 1);
+    assert.equal((await tablet.call('GET', '/api/me')).status, 401);
+
     // Live chat: Anna's socket hears the owner's message; unread counts; the welcome line.
     const heard: { type: string; message?: { text: string } }[] = [];
     const ws = new WebSocket(`${base.replace('http', 'ws')}/api/ws`, { headers: { cookie: anna.cookie, origin: base } });

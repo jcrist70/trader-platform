@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { request } from 'node:http';
+import { createServer, request } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -59,7 +59,13 @@ test('aws credential store (0.21.0): SSM SecureStrings under the namespace, sign
 test('gateway behind nginx (0.21.0): only the proxy is believed; Secure cookies; keys over https', { timeout: 120_000 }, async () => {
   const home = tempHome();
   const community = await spawnService('community', 'test', home);
-  const gateway = await spawnService('gateway', 'test', home, { TP_GATEWAY_PROXY_FROM: '127.0.0.1' });
+  const alpaca = createServer((req, res) => {
+    const ok = req.url === '/v2/account' && String(req.headers['apca-api-key-id']).startsWith('PKGOOD');
+    res.writeHead(ok ? 200 : 401, { 'content-type': 'application/json' });
+    res.end(JSON.stringify(ok ? { status: 'ACTIVE', account_number: 'PA1234567' } : { message: 'unauthorized' }));
+  });
+  await new Promise<void>((r) => alpaca.listen(0, '127.0.0.1', r));
+  const gateway = await spawnService('gateway', 'test', home, { TP_GATEWAY_PROXY_FROM: '127.0.0.1', TP_ALPACA_PAPER_URL: `http://127.0.0.1:${(alpaca.address() as { port: number }).port}` });
   try {
     const gw = JSON.parse(readFileSync(join(gateway.root, 'run', 'gateway-lan.json'), 'utf8')) as { port: number };
     const base = `http://127.0.0.1:${gw.port}`;
@@ -89,8 +95,19 @@ test('gateway behind nginx (0.21.0): only the proxy is believed; Secure cookies;
     // A browser cannot claim https itself: the gateway sets that header.
     const forged = ((await (await call('GET', '/api/coach', undefined, { cookie, 'x-forwarded-proto': 'http', 'x-tp-tls': '1' })).json()) as unknown) as { onThisMac: boolean };
     assert.equal(forged.onThisMac, false);
+    // The owner's own paper accounts over https (0.22.0): added on the page, into the owner's own store; not in clear.
+    assert.equal((await call('POST', '/c/account/keys', { keyId: 'PKGOODPAPERKEY000009', secret: 'abcdefghijklmnopqrstuvwxyz0123456789ABCD' }, { cookie, 'x-forwarded-proto': 'http' })).status, 400);
+    const added = await call('POST', '/c/account/keys', { label: 'Main', keyId: 'PKGOODPAPERKEY000009', secret: 'abcdefghijklmnopqrstuvwxyz0123456789ABCD' }, { cookie });
+    assert.equal(added.status, 200);
+    const mine = (await (await call('GET', '/c/account', undefined, { cookie })).json()) as { accounts: { id: string; label: string }[]; canAddKeys: boolean };
+    assert.deepEqual(mine.accounts.map((a) => [a.id, a.label]), [['paper', 'Main']]);
+    assert.equal(mine.canAddKeys, true);
+    const ownerStore = openSecretStore('test', gateway.root, { TP_SECRET_STORE: 'file' });
+    assert.equal(JSON.parse(ownerStore.get('broker.paper')!).keyId, 'PKGOODPAPERKEY000009');
+    assert.equal(ownerStore.get('data.alpaca'), undefined, "the owner's market-data key is never touched");
   } finally {
     await gateway.stop();
     await community.stop();
+    alpaca.close();
   }
 });

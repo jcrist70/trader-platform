@@ -43,7 +43,7 @@ const NAV: { id: Page; label: string; hint: string; icon: string; owner?: boolea
   { id: 'coach', label: 'Coach', hint: 'Ask the AI about how it went', icon: 'coach' },
   { id: 'tools', label: 'Tools', hint: 'Live Trader, Tutor, tradeStat, desk: your own', icon: 'tools' },
   { id: 'family', label: 'Family', hint: 'Invite people, manage members', icon: 'people', owner: true },
-  { id: 'settings', label: 'Settings', hint: 'The coach’s AI and keys, what it reads, sign out', icon: 'gear' },
+  { id: 'settings', label: 'My account', hint: 'Alpaca accounts, passcode, devices, the coach', icon: 'gear' },
 ];
 
 export function App() {

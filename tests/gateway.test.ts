@@ -67,7 +67,7 @@ test('cells (0.20.0): a user cell is an instance of its own', () => {
 test('gateway (0.20.0): everyone their own tools, nobody else’s', { timeout: 240_000 }, async () => {
   // Alpaca's paper API, as far as the key check goes: one paper key is accepted, everything else refused.
   const alpaca = createServer((req, res) => {
-    const ok = req.url === '/v2/account' && req.headers['apca-api-key-id'] === 'PKGOODPAPERKEY000001';
+    const ok = req.url === '/v2/account' && String(req.headers['apca-api-key-id']).startsWith('PKGOODPAPERKEY');
     res.writeHead(ok ? 200 : 401, { 'content-type': 'application/json' });
     res.end(JSON.stringify(ok ? { status: 'ACTIVE' } : { message: 'unauthorized' }));
   });
@@ -162,7 +162,26 @@ test('gateway (0.20.0): everyone their own tools, nobody else’s', { timeout: 2
     assert.equal(openSecretStore('test', root, { TP_SECRET_STORE: 'file' }).get('broker.paper'), undefined, "not in the owner's");
     const status = await anna.call<{ profiles: { id: string; account: string; accepted: boolean; keys: string }[] }>('GET', '/c/order-engine/v1/status');
     assert.deepEqual(status.body.profiles.find((p) => p.id === 'paper'), { id: 'paper', broker: 'alpaca', account: 'paper', accepted: true, keys: 'present' } as never);
-    assert.equal((await owner.call('PUT', '/c/account/keys', { keyId: 'PKGOODPAPERKEY000001', secret: 'abcdefghijklmnopqrstuvwxyz0123456789ABCD' })).status, 400, "the owner's own keys stay on the Mac");
+    assert.equal((await owner.call('PUT', '/c/account/keys', { keyId: 'PKGOODPAPERKEY000001', secret: 'abcdefghijklmnopqrstuvwxyz0123456789ABCD' })).status, 400, "the owner's own keys: over https or on the Mac, not plain http");
+    assert.equal((await owner.call<{ canAddKeys: boolean }>('GET', '/c/account')).body.canAddKeys, false);
+
+    // More paper accounts (0.22.0): one more, named; the market-data key stays the first's; the same key twice is refused.
+    const second = await anna.call<{ account: { id: string; label: string; keyEnd: string } }>('POST', '/c/account/keys', { label: 'Swing', keyId: 'PKGOODPAPERKEY000002', secret: 'zyxwvutsrqponmlkjihgfedcba9876543210ABCD' });
+    assert.equal(second.status, 200);
+    assert.deepEqual([second.body.account.id, second.body.account.label, second.body.account.keyEnd], ['paper-2', 'Swing', '0002']);
+    assert.equal((await anna.call('POST', '/c/account/keys', { keyId: 'PKGOODPAPERKEY000002', secret: 'zyxwvutsrqponmlkjihgfedcba9876543210ABCD' })).status, 409, 'not twice');
+    const listed = (await anna.call<{ accounts: { id: string }[]; canAddKeys: boolean }>('GET', '/c/account')).body;
+    assert.deepEqual(listed.accounts.map((a) => a.id), ['paper', 'paper-2']);
+    assert.equal(listed.canAddKeys, true);
+    assert.ok(!JSON.stringify(listed).includes('zyxwvu'), 'no secret in the list');
+    assert.equal(JSON.parse(annaStore.get('broker.paper-2')!).keyId, 'PKGOODPAPERKEY000002');
+    assert.equal(JSON.parse(annaStore.get('data.alpaca')!).keyId, 'PKGOODPAPERKEY000001', 'market data stays on the first');
+    const both = await anna.call<{ profiles: { id: string; accepted: boolean; keys: string }[] }>('GET', '/c/order-engine/v1/status');
+    assert.deepEqual(both.body.profiles.find((p) => p.id === 'paper-2'), { id: 'paper-2', broker: 'alpaca', account: 'paper', accepted: true, keys: 'present' } as never);
+    assert.equal((await anna.call('DELETE', '/c/account/keys/paper-2')).status, 200);
+    assert.deepEqual((await anna.call<{ accounts: { id: string }[] }>('GET', '/c/account')).body.accounts.map((a) => a.id), ['paper']);
+    assert.equal(annaStore.get('broker.paper-2'), undefined);
+    assert.equal((await anna.call('DELETE', '/c/account/keys/nope')).status, 404);
 
     // Support: the owner looks into Anna's account; changes only after a second confirmation; she sees it all.
     assert.equal((await anna.call('POST', '/c/support', { user: annaId })).status, 404, 'members cannot open another cell');

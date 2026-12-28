@@ -75,10 +75,22 @@ export function Tools({ ctx }: { ctx: Ctx }) {
   );
 }
 
+export interface PaperAccount {
+  id: string;
+  label: string;
+  keyEnd?: string;
+  setAt?: string;
+  accountEnd?: string;
+  fromMac?: boolean;
+}
+
 export interface Account {
   owner: boolean;
   data?: 'own' | 'shared' | 'none';
   keys: { onMac?: boolean; paper?: { setAt: string; keyEnd: string } | null };
+  /** 0.22.0: the person's paper accounts (labels and the keys' last four characters, never the keys). */
+  accounts?: PaperAccount[];
+  canAddKeys?: boolean;
   live: boolean;
   cell: { running: boolean };
   supportVisits: { ts: string; by: string; event: string; method?: string; path?: string }[];

@@ -85,7 +85,7 @@ export class Front {
     private readonly cells: Cells,
     /** Where the community answers on loopback (it moved behind the gateway). */
     private readonly community: () => string | undefined,
-    private readonly api: (req: IncomingMessage, res: ServerResponse, ctx: { who: Who; session: string; cell: string | null; support?: Support }) => Promise<boolean>,
+    private readonly api: (req: IncomingMessage, res: ServerResponse, ctx: { who: Who; session: string; cell: string | null; secure?: boolean; support?: Support }) => Promise<boolean>,
     private readonly log: (event: string, fields?: Record<string, unknown>) => void,
   ) {
     this.plain = createServer(this.onRequest);
@@ -233,7 +233,7 @@ export class Front {
     const { cell, support } = this.cellOf(id.who, id.session);
 
     if (!toCell) {
-      if (await this.api(req, res, { who: id.who, session: id.session, cell, ...(support ? { support } : {}) })) return;
+      if (await this.api(req, res, { who: id.who, session: id.session, cell, secure: this.secureReq(req), ...(support ? { support } : {}) })) return;
       return sendJson(res, 404, { error: 'not_found', detail: `${req.method} ${path}` });
     }
 

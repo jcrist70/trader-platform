@@ -418,6 +418,51 @@ export class Lan {
         },
       },
       {
+        // My account (0.22.0): the person's own sign-ins, without their tokens.
+        method: 'GET',
+        path: /^\/api\/me\/sessions$/,
+        who: 'member',
+        handler: ({ me, req }) => {
+          const mine = sha256(cookieOf(req) ?? '');
+          return { body: { sessions: s().sessions.filter((x) => x.memberId === me!.id).map((x) => ({ current: x.hash === mine, createdAt: x.createdAt, lastSeen: x.lastSeen })) } };
+        },
+      },
+      {
+        method: 'POST',
+        path: /^\/api\/me\/signout-others$/,
+        who: 'member',
+        handler: ({ me, req }) => {
+          const mine = sha256(cookieOf(req) ?? '');
+          const before = s().sessions.length;
+          s().sessions = s().sessions.filter((x) => x.memberId !== me!.id || x.hash === mine);
+          this.store.changed();
+          this.log('signout_others', { member: me!.id, ended: before - s().sessions.length });
+          return { body: { ended: before - s().sessions.length } };
+        },
+      },
+      {
+        // A new passcode, knowing the current one; the person's other sign-ins end, this one stays.
+        method: 'PUT',
+        path: /^\/api\/me\/passcode$/,
+        who: 'member',
+        handler: ({ me, req, body }) => {
+          const key = me!.name.toLowerCase();
+          const wait = this.throttle.check(key);
+          if (wait) throw new ApiError(429, `Too many tries. Wait ${wait} seconds.`);
+          if (typeof body.current !== 'string' || !checkPasscode(body.current, me!.salt, me!.passHash)) {
+            this.throttle.fail(key);
+            throw new ApiError(403, 'Your current passcode is not right.');
+          }
+          this.throttle.ok(key);
+          Object.assign(me!, (({ salt, hash }) => ({ salt, passHash: hash }))(hashPasscode(validPasscode(body.next))));
+          const mine = sha256(cookieOf(req) ?? '');
+          s().sessions = s().sessions.filter((x) => x.memberId !== me!.id || x.hash === mine);
+          this.store.changed();
+          this.log('passcode_changed', { member: me!.id });
+          return { body: { ok: true } };
+        },
+      },
+      {
         method: 'GET',
         path: /^\/api\/members$/,
         who: 'member',
