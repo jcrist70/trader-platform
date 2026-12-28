@@ -20,6 +20,8 @@ Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each s
 - **The gateway behind nginx** (`TP_GATEWAY_PROXY_FROM`): only the named proxy's `X-Forwarded-Proto` and `X-Real-IP` are believed. Session cookies are then Secure, and the visitor's real address goes to the community. Nothing else may reach the gateway.
 - **AI keys over https**: the owner can add the coach's keys from any device over https (the gateway says so; a browser cannot), not only on the Mac. On AWS there is no "this Mac".
 - `TP_NO_WATCH=1`: DEV without file watching, for a server.
+- **Tutor in PROD**: on AWS the platform runs as PROD only; the tutor uses the simulator account, so its tile is on there too.
+- **`pnpm core1 <command>`**: runs one of the platform's commands on CORE1 through SSM (for example `pnpm core1 community reset --mode prod --print`).
 
 ### How to see it
 

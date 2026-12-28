@@ -6,7 +6,7 @@
   "type": "module",
   "packageManager": "pnpm@10.12.1",
   "engines": {
-    "node": ">=22.4"
+    "node": ">=22.15"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
@@ -34,6 +34,7 @@
     "user": "node --import tsx tools/user.ts",
     "tls": "node --import tsx tools/tls.ts",
     "ship": "node tools/ship.mjs",
+    "core1": "node tools/core1.mjs",
     "tapes": "node --import tsx tools/tapes.ts",
     "data": "node --import tsx tools/data.ts",
     "stats": "node --import tsx tools/stats.ts",

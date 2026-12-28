@@ -13,12 +13,15 @@
  * Uses the AWS CLI; no keys or tokens are printed.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
+// CORE1's Node: one version, kept in Terraform's variables (node_version), brought up to it on each ship.
+const NODE = /variable "node_version" \{[^}]*default\s*=\s*"([0-9.]+)"/.exec(readFileSync(join(ROOT, 'infra', 'aws', 'variables.tf'), 'utf8'))?.[1];
+if (!NODE) throw new Error('infra/aws/variables.tf: no node_version default');
 
 const argv = process.argv.slice(2);
 const env = argv.includes('--env') ? argv[argv.indexOf('--env') + 1] : 'dev';
@@ -61,6 +64,8 @@ function refresh(rel) {
     'trap \'echo "ship: failed at: $BASH_COMMAND" >&2\' ERR',
     '. /etc/trader-platform.env',
     'for f in update.sh data.sh; do aws s3 cp "$TP_S3/releases/bin/$f" "/opt/trader-platform/bin/$f" --only-show-errors; chmod 755 "/opt/trader-platform/bin/$f"; done',
+    `if [ "$(node -v)" != "v${NODE}" ]; then curl -fsSL "https://nodejs.org/dist/v${NODE}/node-v${NODE}-linux-arm64.tar.xz" | tar -xJ -C /opt; for b in node npm npx corepack; do ln -sf "/opt/node-v${NODE}-linux-arm64/bin/$b" "/usr/local/bin/$b"; done; corepack enable --install-directory /usr/local/bin; fi`,
+    'echo "node $(node -v)"',
     // Corepack before 0.31 (Node 22.12) cannot check npm's current signing keys, so it cannot fetch pnpm.
     'if ! corepack --version | grep -Eq "^0\\.(3[1-9]|[4-9][0-9])\\.|^[1-9]"; then npm install -g corepack@latest 2>&1 | tail -n 5; corepack enable --install-directory /usr/local/bin; fi',
     'echo "corepack $(corepack --version)"',

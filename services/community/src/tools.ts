@@ -4,7 +4,8 @@ import type { ApiRoute } from './lan.ts';
 
 export const TOOLS = [
   { id: 'trader', path: '/trader', label: 'Live Trader', hint: 'Your own Alpaca account: chart, orders, positions and the ledger. Paper first.', prodOk: true },
-  { id: 'tutor', path: '/tutor', label: 'Tutor', hint: 'Practise on a replayed day with your own simulator account (DEV only).', prodOk: false },
+  // On AWS the platform runs as PROD only, and the tutor trades nothing real (the simulator account), so it is on there too (0.21.0).
+  { id: 'tutor', path: '/tutor', label: 'Tutor', hint: 'Practise on a replayed day with your own simulator account.', prodOk: true },
   { id: 'stat', path: '/stat#page=data', label: 'tradeStat', hint: 'Your stored days and your trades on their candles, with timing measures.', prodOk: true },
   { id: 'trendstat', path: '/stat#page=studies', label: 'trendstat studies', hint: 'Run and read trendstat’s studies and findings on your own data.', prodOk: true },
   { id: 'desk', path: '/desk', label: 'Desk', hint: 'Your accounts, ledger, record, services and data.', prodOk: true },
