@@ -2,7 +2,8 @@
 /**
  * AWS SSM Parameter Store, for the `aws` credential store (0.21.0, ADR-0028). Plain Node, no packages: AWS
  * Signature v4 with node:crypto, and credentials from the environment, the shared credentials file
- * (AWS_PROFILE), or the instance role through the instance metadata service (IMDSv2 only).
+ * (AWS_PROFILE), the AWS CLI (any sign-in it knows: aws login, SSO, credential_process), or the instance role
+ * through the instance metadata service (IMDSv2 only).
  *
  * Run as a child process so the platform's credential store can stay synchronous:
  *   node aws-ssm.mjs list <path>                 → {"<name>": "<value>", ...} for the parameters directly under <path>
@@ -11,6 +12,7 @@
  * Values go only to stdout for the parent; nothing is logged. SecureString with AWS's own key (aws/ssm).
  */
 import { createHash, createHmac } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -38,6 +40,13 @@ async function credentials() {
   } catch {
     /* no file */
   }
+  // On a workstation (macOS, or a named profile), ask the AWS CLI first: aws login, SSO and credential_process
+  // all resolve there, and nothing is written to disk. On the instance, its role comes first.
+  const workstation = process.platform === 'darwin' || Boolean(e.AWS_PROFILE);
+  if (workstation) {
+    const c = fromCli();
+    if (c) return c;
+  }
   // The instance role (IMDSv2).
   const imds = e.TP_IMDS_ENDPOINT ?? 'http://169.254.169.254';
   const t = await fetch(`${imds}/latest/api/token`, { method: 'PUT', headers: { 'X-aws-ec2-metadata-token-ttl-seconds': '300' }, signal: AbortSignal.timeout(2000) }).then((r) => (r.ok ? r.text() : undefined), () => undefined);
@@ -47,7 +56,22 @@ async function credentials() {
     const c = await fetch(`${imds}/latest/meta-data/iam/security-credentials/${role}`, { headers: h, signal: AbortSignal.timeout(2000) }).then((r) => r.json());
     return { id: c.AccessKeyId, secret: c.SecretAccessKey, token: c.Token };
   }
-  throw new Error('No AWS credentials: set AWS_PROFILE (or AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY), or run on the instance with its role. For SSO profiles: eval "$(aws configure export-credentials --format env)".');
+  if (!workstation) {
+    const c = fromCli();
+    if (c) return c;
+  }
+  throw new Error('No AWS credentials: set AWS_PROFILE (or AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY), sign in with aws login (or aws sso login), or run on the instance with its role.');
+}
+
+function fromCli() {
+  try {
+    const out = execFileSync(process.env.TP_AWS_CLI ?? 'aws', ['configure', 'export-credentials', '--format', 'process'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 30_000 });
+    const c = JSON.parse(out);
+    if (c.AccessKeyId && c.SecretAccessKey) return { id: c.AccessKeyId, secret: c.SecretAccessKey, token: c.SessionToken };
+  } catch {
+    /* no CLI, or not signed in */
+  }
+  return undefined;
 }
 
 const sha = (s) => createHash('sha256').update(s).digest('hex');

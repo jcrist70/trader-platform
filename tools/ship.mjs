@@ -16,6 +16,9 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
 const argv = process.argv.slice(2);
 const env = argv.includes('--env') ? argv[argv.indexOf('--env') + 1] : 'dev';
@@ -34,6 +37,8 @@ try {
   sh('git', ['archive', '--format=tar.gz', '-o', tgz, 'HEAD']);
   aws('s3', 'cp', tgz, `s3://${bucket}/releases/${commit}.tgz`, '--only-show-errors');
   aws('s3', 'cp', tgz, `s3://${bucket}/releases/current.tgz`, '--only-show-errors');
+  // CORE1's install scripts go from this copy (the GitHub job's checkout is the commit itself).
+  for (const f of ['update.sh', 'data.sh']) aws('s3', 'cp', join(ROOT, 'infra', 'aws', 'files', f), `s3://${bucket}/releases/bin/${f}`, '--only-show-errors');
   console.log(`Release ${commit} is in s3://${bucket}/releases/.`);
 } finally {
   rmSync(dir, { recursive: true, force: true });
@@ -48,16 +53,17 @@ if (inst.State.Name !== 'running') {
   sh('aws', ['ec2', 'wait', 'instance-running', '--instance-ids', inst.InstanceId]);
 }
 
-// CORE1's own scripts (update.sh, data.sh) come with each release, so a fix to them ships like any other code.
+// SSM runs its commands with /bin/sh (dash on Ubuntu), so the script goes to bash whole, base64-encoded (no quoting).
+// CORE1's install scripts come from this copy each time, so a fix to them ships like any other code.
 function refresh(rel) {
   return [
     'set -euo pipefail',
+    'trap \'echo "ship: failed at: $BASH_COMMAND" >&2\' ERR',
     '. /etc/trader-platform.env',
-    'T="$(mktemp -d)"',
-    `aws s3 cp "$TP_S3/releases/${rel}.tgz" "$T/r.tgz" --only-show-errors`,
-    'tar -xzf "$T/r.tgz" -C "$T" --wildcards "*infra/aws/files/*" 2>/dev/null || true',
-    'for f in update.sh data.sh; do if [ -f "$T/infra/aws/files/$f" ]; then install -m 755 "$T/infra/aws/files/$f" "/opt/trader-platform/bin/$f"; fi; done',
-    'rm -rf "$T"',
+    'for f in update.sh data.sh; do aws s3 cp "$TP_S3/releases/bin/$f" "/opt/trader-platform/bin/$f" --only-show-errors; chmod 755 "/opt/trader-platform/bin/$f"; done',
+    // Corepack before 0.31 (Node 22.12) cannot check npm's current signing keys, so it cannot fetch pnpm.
+    'if ! corepack --version | grep -Eq "^0\\.(3[1-9]|[4-9][0-9])\\.|^[1-9]"; then npm install -g corepack@latest 2>&1 | tail -n 5; corepack enable --install-directory /usr/local/bin; fi',
+    'echo "corepack $(corepack --version)"',
     `/opt/trader-platform/bin/update.sh ${rel}`,
   ];
 }
@@ -66,7 +72,7 @@ function refresh(rel) {
 let cmdId;
 for (let i = 0; i < 36 && !cmdId; i++) {
   try {
-    cmdId = JSON.parse(aws('ssm', 'send-command', '--instance-ids', inst.InstanceId, '--document-name', 'AWS-RunShellScript', '--comment', `ship ${commit}`, '--parameters', JSON.stringify({ commands: refresh(commit), executionTimeout: ['900'] }))).Command.CommandId;
+    cmdId = JSON.parse(aws('ssm', 'send-command', '--instance-ids', inst.InstanceId, '--document-name', 'AWS-RunShellScript', '--comment', `ship ${commit}`, '--parameters', JSON.stringify({ commands: [`echo ${Buffer.from(refresh(commit).join('\n') + '\n').toString('base64')} | base64 -d | bash`], executionTimeout: ['900'] }))).Command.CommandId;
   } catch {
     await new Promise((r) => setTimeout(r, 5000));
   }
@@ -85,7 +91,7 @@ for (;;) {
   if (inv.StandardOutputContent) console.log(inv.StandardOutputContent.trim());
   if (inv.Status !== 'Success') {
     console.error(inv.StandardErrorContent?.trim() ?? '');
-    console.error(`Ship failed (${inv.Status}). CORE1 is back on its previous release.`);
+    console.error(`Ship failed (${inv.Status}). CORE1 keeps the release it had (if any).`);
     process.exit(1);
   }
   console.log(`Shipped ${commit} to ${env}.`);

@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
@@ -46,6 +46,11 @@ test('aws credential store (0.21.0): SSM SecureStrings under the namespace, sign
     const bad = new AwsSecretStore('trader-platform.prod', { ...env, AWS_SECRET_ACCESS_KEY: 'nope' });
     assert.throws(() => bad.get('x'), /SignatureDoesNotMatch/);
     assert.equal(openSecretStore('prod', join(tempHome(), 'prod'), { ...env, TP_SECRET_STORE: 'aws' }).backend, 'aws');
+    // On a workstation with no keys on disk (aws login, SSO), the AWS CLI hands over short-lived credentials.
+    const cli = join(tempHome(), 'aws');
+    writeFileSync(cli, `#!/bin/sh\necho '{"Version":1,"AccessKeyId":"${CREDS.AWS_ACCESS_KEY_ID}","SecretAccessKey":"${CREDS.AWS_SECRET_ACCESS_KEY}"}'\n`, { mode: 0o755 });
+    const signedIn = new AwsSecretStore('trader-platform.prod', { TP_SSM_ENDPOINT: ssm.url, TP_SSM_CACHE_MS: '0', HOME: tempHome(), PATH: process.env.PATH, AWS_PROFILE: 'tf', TP_AWS_CLI: cli });
+    assert.equal(signedIn.get('ai.k11'), '11');
   } finally {
     ssm.close();
   }

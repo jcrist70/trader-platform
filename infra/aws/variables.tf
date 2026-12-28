@@ -64,5 +64,5 @@ variable "create_github_oidc_provider" {
 
 variable "node_version" {
   type    = string
-  default = "22.12.0"
+  default = "22.23.5"
 }

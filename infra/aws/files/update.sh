@@ -4,6 +4,7 @@
 # goes back to the previous one and fails.
 #   update.sh <release name>      (s3://<bucket>/releases/<name>.tgz)
 set -euo pipefail
+trap 'echo "update.sh: failed at line $LINENO: $BASH_COMMAND" >&2' ERR
 source /etc/trader-platform.env
 REL="${1:-current}"
 ID="$(date -u +%Y%m%d%H%M%S)-${REL:0:12}"
@@ -13,7 +14,7 @@ as_trader() { sudo -u trader env HOME=/home/trader PATH=/usr/local/bin:/usr/bin:
 as_trader mkdir -p "$DIR"
 as_trader aws s3 cp "$TP_S3/releases/$REL.tgz" - --quiet | as_trader tar -xz -C "$DIR"
 cd "$DIR"
-as_trader pnpm install --frozen-lockfile --reporter=silent
+as_trader pnpm install --frozen-lockfile --reporter=append-only 2>&1 | tail -n 25
 
 PREV="$(readlink -f /home/trader/app 2>/dev/null || true)"
 # The first install: the platform is not running yet, so the data seeded into S3 can be pulled in safely.
