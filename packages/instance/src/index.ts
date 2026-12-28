@@ -24,6 +24,15 @@ export function resolveMode(env: NodeJS.ProcessEnv = process.env): ModeT {
   return parsed.data;
 }
 
+/**
+ * Practice (replay and the simulator account) where it may run (0.21.1). DEV and TEST always. PROD only where
+ * TP_PRACTICE=1: the hosted platform (ADR-0028) runs as PROD alone, so the tutor must be there; the owner's Mac
+ * PROD, where live trading happens, keeps practice off. While a replay plays, the Trader screen refuses entries.
+ */
+export function practiceAllowed(mode: ModeT, env: NodeJS.ProcessEnv = process.env): boolean {
+  return mode !== 'prod' || env.TP_PRACTICE === '1';
+}
+
 // ---------------------------------------------------------------- root folder
 
 /** True on Windows. POSIX file modes and signals do not exist there (ADR-0009). */

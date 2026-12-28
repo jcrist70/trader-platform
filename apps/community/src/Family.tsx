@@ -7,12 +7,15 @@ import { Avatar } from './bits';
 export function Family({ ctx }: { ctx: Ctx }) {
   const [invites, setInvites] = useState<Invite[]>([]);
   const [addresses, setAddresses] = useState<string[]>([]);
+  const [hosted, setHosted] = useState(false);
+  const [resetLink, setResetLink] = useState<{ name: string; link: string } | null>(null);
   const [forName, setForName] = useState('');
   const [made, setMade] = useState<{ invite: Invite; links: string[] } | null>(null);
   const load = () =>
-    get<{ invites: Invite[]; addresses: string[] }>('/api/invites').then((r) => {
+    get<{ invites: Invite[]; addresses: string[]; hosted?: boolean }>('/api/invites').then((r) => {
       setInvites(r.invites);
       setAddresses(r.addresses);
+      setHosted(r.hosted === true);
     });
   useEffect(() => {
     void load();
@@ -27,7 +30,9 @@ export function Family({ ctx }: { ctx: Ctx }) {
   return (
     <div className="page narrow">
       <h1>Family</h1>
-      <p className="muted">Invite each person on their own. They open the link on their phone, tablet or laptop while on your home Wi-Fi, pick a name and a passcode, and they are in.</p>
+      <p className="muted">
+        Invite each person on their own. They open the link on their phone, tablet or laptop{hosted ? ', from anywhere' : ' while on your home Wi-Fi'}, pick a name and a passcode, and they are in.
+      </p>
       <section className="card">
         <h3>Invite someone</h3>
         <form
@@ -81,7 +86,10 @@ export function Family({ ctx }: { ctx: Ctx }) {
           {invites.map((i) => (
             <div key={i.code} className="row line">
               <span className="code">{i.code}</span>
-              <span className="grow">{i.forName ?? 'anyone'}</span>
+              <span className="grow">
+                {i.forName ?? 'anyone'}
+                {i.resetFor ? <span className="muted small"> · new passcode</span> : null}
+              </span>
               <span className="muted small">expires {when(i.expiresAt)}</span>
               {addresses[0] && (
                 <button className="link small" onClick={() => void copy(`${addresses[0]}/join?code=${i.code}`)}>
@@ -96,6 +104,7 @@ export function Family({ ctx }: { ctx: Ctx }) {
         </section>
       ) : null}
       <Cells ctx={ctx} />
+      {hosted ? null : (
       <details className="card help-card">
         <summary>
           <b>The link does not open on their device?</b>
@@ -114,8 +123,20 @@ export function Family({ ctx }: { ctx: Ctx }) {
           <li>The Mac must be awake with the platform running (<code>pnpm dev</code>).</li>
         </ol>
       </details>
+      )}
       <section className="card">
         <h3>Members · {members.length}</h3>
+        {resetLink ? (
+          <div className="invite-made">
+            <div className="eyebrow">Send {resetLink.name} this link to choose a new passcode (once, within a day)</div>
+            <div className="row">
+              <code className="grow">{resetLink.link}</code>
+              <button className="btn primary" onClick={() => void copy(resetLink.link)}>
+                Copy link
+              </button>
+            </div>
+          </div>
+        ) : null}
         {members.map((m) => (
           <div key={m.id} className="row line">
             <Avatar m={m} />
@@ -123,6 +144,23 @@ export function Family({ ctx }: { ctx: Ctx }) {
               <b>{m.name}</b> <span className="muted small">{m.role === 'owner' ? 'owner' : `joined ${when(m.createdAt)}`}</span>
             </span>
             {ctx.online.has(m.id) ? <span className="ok small">online</span> : null}
+            {m.role !== 'owner' ? (
+              <button
+                className="link small"
+                title="A one-time link, valid a day, to choose a new passcode. Their name stays."
+                onClick={() =>
+                  void post<{ links: string[] }>(`/api/members/${m.id}/reset`).then(
+                    (r) => {
+                      setResetLink({ name: m.name, link: r.links[0] ?? '' });
+                      void load();
+                    },
+                    (err) => ctx.say((err as Error).message),
+                  )
+                }
+              >
+                New passcode
+              </button>
+            ) : null}
             {m.role !== 'owner' ? (
               <button
                 className="link small"

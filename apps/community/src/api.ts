@@ -99,6 +99,7 @@ export interface Suggestion {
 export interface Invite {
   code: string;
   forName?: string;
+  resetFor?: string;
   createdAt: string;
   expiresAt: string;
 }

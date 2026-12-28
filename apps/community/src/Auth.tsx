@@ -14,13 +14,14 @@ export function Auth({ setupNeeded, onIn }: { setupNeeded: boolean; onIn: () => 
   const [pass2, setPass2] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [invite, setInvite] = useState<{ valid: boolean; forName?: string } | null>(null);
+  const [invite, setInvite] = useState<{ valid: boolean; forName?: string; reset?: boolean } | null>(null);
+  const reset = mode === 'join' && invite?.reset === true;
 
   useEffect(() => {
     if (mode !== 'join' || code.length < 8) return;
-    get<{ valid: boolean; forName?: string }>(`/api/invite?code=${encodeURIComponent(code)}`).then((r) => {
+    get<{ valid: boolean; forName?: string; reset?: boolean }>(`/api/invite?code=${encodeURIComponent(code)}`).then((r) => {
       setInvite(r);
-      if (r.forName && !name) setName(r.forName);
+      if (r.forName && (r.reset || !name)) setName(r.forName);
     });
   }, [mode, code]);
 
@@ -41,11 +42,13 @@ export function Auth({ setupNeeded, onIn }: { setupNeeded: boolean; onIn: () => 
     }
   };
 
-  const title = mode === 'signin' ? 'Sign in' : mode === 'join' ? 'Join the community' : 'Set up the community';
+  const title = mode === 'signin' ? 'Sign in' : reset ? 'Choose a new passcode' : mode === 'join' ? 'Join the community' : 'Set up the community';
   const intro =
     mode === 'signin'
       ? 'Use the name and passcode you chose when you joined.'
-      : mode === 'join'
+      : reset
+        ? 'Your name stays as it is. Choose a new passcode; any other device you were signed in on is signed out.'
+        : mode === 'join'
         ? 'Pick the name everyone will see and a passcode only you know. You will use them to sign in on any device.'
         : 'You are the owner. Enter the setup code that pnpm community printed on your Mac, then choose your name and passcode.';
 
@@ -57,14 +60,14 @@ export function Auth({ setupNeeded, onIn }: { setupNeeded: boolean; onIn: () => 
         <p className="muted">{intro}</p>
         {mode !== 'signin' ? (
           <label className="field">
-            {mode === 'join' ? 'Invitation code' : 'Setup code'}
+            {reset ? 'Code' : mode === 'join' ? 'Invitation code' : 'Setup code'}
             <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} autoComplete="off" inputMode="text" required />
             {mode === 'join' && invite && !invite.valid ? <span className="bad small">That invitation is not valid any more. Ask for a new one.</span> : null}
           </label>
         ) : null}
         <label className="field">
           Your name
-          <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="username" required maxLength={24} />
+          <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="username" required maxLength={24} readOnly={reset} />
         </label>
         <label className="field">
           Passcode
@@ -83,7 +86,7 @@ export function Auth({ setupNeeded, onIn }: { setupNeeded: boolean; onIn: () => 
           </div>
         ) : null}
         <button className="btn primary wide" disabled={busy}>
-          {busy ? 'One moment…' : mode === 'signin' ? 'Sign in' : mode === 'join' ? 'Join' : 'Set up'}
+          {busy ? 'One moment…' : mode === 'signin' ? 'Sign in' : reset ? 'Save and sign in' : mode === 'join' ? 'Join' : 'Set up'}
         </button>
         <div className="auth-alt small">
           {mode !== 'signin' ? (

@@ -15,3 +15,12 @@ test('family addresses: no VM bridges, tunnels or self-assigned ones; a fixed on
     delete process.env.TP_COMMUNITY_ADDRESS;
   }
 });
+
+test('the hosted platform (0.21.1): one public address for every link', () => {
+  process.env.TP_PUBLIC_URL = 'https://trader.example.com/';
+  try {
+    assert.deepEqual(lanAddresses(47545), ['https://trader.example.com']);
+  } finally {
+    delete process.env.TP_PUBLIC_URL;
+  }
+});

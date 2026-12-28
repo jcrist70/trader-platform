@@ -32,6 +32,8 @@ export interface Member {
 export interface Invite {
   code: string;
   forName?: string;
+  /** A new passcode for this member (0.21.1), not a new member. */
+  resetFor?: string;
   createdBy: string;
   createdAt: string;
   expiresAt: string;

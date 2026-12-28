@@ -33,7 +33,8 @@ function writeTape(home: string): void {
 test('ET wall times convert across daylight time, and PROD never replays', () => {
   assert.equal(new Date(etToEpoch('2026-12-18', '09:30')).toISOString(), '2026-12-18T14:30:00.000Z');
   assert.equal(new Date(etToEpoch('2026-07-01', '09:30')).toISOString(), '2026-07-01T13:30:00.000Z');
-  assert.equal(replayAllowed('prod'), false);
+  assert.equal(replayAllowed('prod', {}), false);
+  assert.equal(replayAllowed('prod', { TP_PRACTICE: '1' }), true, 'the hosted platform (0.21.1)');
   assert.equal(replayAllowed('dev'), true);
 });
 

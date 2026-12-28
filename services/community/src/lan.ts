@@ -73,6 +73,9 @@ export { bonjourName };
  * works on a device that has never seen the platform.
  */
 export function lanAddresses(port: number, scheme: 'http' | 'https' = 'http'): string[] {
+  // The hosted platform (0.21.1): one address, from anywhere (TP_PUBLIC_URL, e.g. https://trader.coindrivendev.com).
+  const hosted = process.env.TP_PUBLIC_URL?.trim().replace(/\/$/, '');
+  if (hosted) return [hosted];
   const out = homeIPv4s().map((ip) => `${scheme}://${ip}:${port}`);
   // The Bonjour name first: it stays the same when the router hands the Mac a new number.
   const name = bonjourName();
@@ -338,7 +341,7 @@ export class Lan {
         handler: ({ url }) => {
           const code = (url.searchParams.get('code') ?? '').trim().toUpperCase();
           const inv = s().invites.find((i) => i.code === code && !i.usedBy && Date.parse(i.expiresAt) > Date.now());
-          return { body: { valid: !!inv, ...(inv?.forName ? { forName: inv.forName } : {}) } };
+          return { body: { valid: !!inv, ...(inv?.forName ? { forName: inv.forName } : {}), ...(inv?.resetFor ? { reset: true } : {}) } };
         },
       },
       {
@@ -349,6 +352,17 @@ export class Lan {
           const code = typeof body.code === 'string' ? body.code.trim().toUpperCase() : '';
           const inv = s().invites.find((i) => i.code === code && !i.usedBy && Date.parse(i.expiresAt) > Date.now());
           if (!inv) throw new ApiError(403, 'That invitation is not valid any more. Ask for a new one.');
+          // A new passcode for someone already in (0.21.1): the owner's one-time link; their name stays, their other
+          // sign-ins end.
+          if (inv.resetFor) {
+            const who = s().members.find((x) => x.id === inv.resetFor);
+            if (!who) throw new ApiError(403, 'That link is not valid any more. Ask for a new one.');
+            Object.assign(who, (({ salt, hash }) => ({ salt, passHash: hash }))(hashPasscode(validPasscode(body.passcode))));
+            s().sessions = s().sessions.filter((x) => x.memberId !== who.id);
+            inv.usedBy = who.id;
+            this.log('passcode_reset', { member: who.id });
+            return this.signIn(who);
+          }
           const m = this.addMember(validName(body.name), validPasscode(body.passcode), 'member');
           inv.usedBy = m.id;
           this.log('member_joined', { member: m.id });
@@ -410,6 +424,23 @@ export class Lan {
         handler: () => ({ body: { members: s().members.map(publicMember), online: this.online() } }),
       },
       {
+        // The owner gives someone a new passcode (0.21.1): a one-time link, valid a day; it replaces any earlier one.
+        method: 'POST',
+        path: /^\/api\/members\/([^/]+)\/reset$/,
+        who: 'owner',
+        handler: ({ params, me }) => {
+          const m = s().members.find((x) => x.id === params[0]);
+          if (!m) throw new ApiError(404, 'no such member');
+          if (m.role === 'owner') throw new ApiError(400, 'The owner sets a new passcode with: pnpm core1 community reset --mode prod --print (or pnpm community reset on the Mac).');
+          s().invites = s().invites.filter((i) => i.resetFor !== m.id);
+          const inv = { code: newCode(), forName: m.name, resetFor: m.id, createdBy: me!.id, createdAt: now(), expiresAt: new Date(Date.now() + 86400_000).toISOString() };
+          s().invites.push(inv);
+          this.store.changed();
+          this.log('passcode_reset_link', { member: m.id });
+          return { status: 201, body: { invite: inv, links: lanAddresses(this.publicPort()).map((a) => `${a}/join?code=${inv.code}`) } };
+        },
+      },
+      {
         method: 'DELETE',
         path: /^\/api\/members\/([^/]+)$/,
         who: 'owner',
@@ -429,7 +460,7 @@ export class Lan {
         method: 'GET',
         path: /^\/api\/invites$/,
         who: 'owner',
-        handler: () => ({ body: { invites: s().invites.filter((i) => !i.usedBy && Date.parse(i.expiresAt) > Date.now()), addresses: lanAddresses(this.publicPort()) } }),
+        handler: () => ({ body: { invites: s().invites.filter((i) => !i.usedBy && Date.parse(i.expiresAt) > Date.now()), addresses: lanAddresses(this.publicPort()), hosted: Boolean(process.env.TP_PUBLIC_URL) } }),
       },
       {
         method: 'POST',

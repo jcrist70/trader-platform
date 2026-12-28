@@ -26,6 +26,8 @@ if (!NODE) throw new Error('infra/aws/variables.tf: no node_version default');
 const argv = process.argv.slice(2);
 const env = argv.includes('--env') ? argv[argv.indexOf('--env') + 1] : 'dev';
 if (!['dev', 'prod'].includes(env)) throw new Error('--env dev|prod');
+// The address people open (WEB1's nginx, outputs.tf), and practice on (the hosted platform runs as PROD alone).
+const PUBLIC_URL = env === 'prod' ? 'https://trader.coindrivendev.com' : 'https://trader-dev.coindrivendev.com';
 const sh = (cmd, args, opts = {}) => execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], ...opts }).trim();
 const aws = (...args) => sh('aws', [...args, '--output', 'json']);
 
@@ -62,9 +64,12 @@ function refresh(rel) {
   return [
     'set -euo pipefail',
     'trap \'echo "ship: failed at: $BASH_COMMAND" >&2\' ERR',
+    // Settings added since CORE1 was built (0.21.1): set once, kept.
+    `grep -q '^TP_PRACTICE=' /etc/trader-platform.env || echo 'TP_PRACTICE=1' >> /etc/trader-platform.env`,
+    `grep -q '^TP_PUBLIC_URL=' /etc/trader-platform.env || echo 'TP_PUBLIC_URL=${PUBLIC_URL}' >> /etc/trader-platform.env`,
     '. /etc/trader-platform.env',
     'for f in update.sh data.sh; do aws s3 cp "$TP_S3/releases/bin/$f" "/opt/trader-platform/bin/$f" --only-show-errors; chmod 755 "/opt/trader-platform/bin/$f"; done',
-    `if [ "$(node -v)" != "v${NODE}" ]; then curl -fsSL "https://nodejs.org/dist/v${NODE}/node-v${NODE}-linux-arm64.tar.xz" | tar -xJ -C /opt; for b in node npm npx corepack; do ln -sf "/opt/node-v${NODE}-linux-arm64/bin/$b" "/usr/local/bin/$b"; done; corepack enable --install-directory /usr/local/bin; fi`,
+    `if [ "$(node -v)" != "v${NODE}" ]; then curl -fsSL "https://nodejs.org/dist/v${NODE}/node-v${NODE}-linux-arm64.tar.xz" | tar -xJ -C /opt; for b in node npm npx corepack; do ln -sf /opt/node-v${NODE}-linux-arm64/bin/$b /usr/local/bin/$b; done; corepack enable --install-directory /usr/local/bin; fi`,
     'echo "node $(node -v)"',
     // Corepack before 0.31 (Node 22.12) cannot check npm's current signing keys, so it cannot fetch pnpm.
     'if ! corepack --version | grep -Eq "^0\\.(3[1-9]|[4-9][0-9])\\.|^[1-9]"; then npm install -g corepack@latest 2>&1 | tail -n 5; corepack enable --install-directory /usr/local/bin; fi',

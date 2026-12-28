@@ -472,7 +472,7 @@ export class MarketHub {
         path: '/v1/replay/start',
         auth: true,
         handler: async (req) => {
-          if (!replayAllowed(this.ctx.mode)) throw new HttpError(403, 'Replay runs in DEV and TEST only; PROD trades the live market.');
+          if (!replayAllowed(this.ctx.mode)) throw new HttpError(403, 'Replay runs in DEV and TEST, and on the hosted platform; this PROD trades the live market.');
           const body = await readJson<{ day?: string; feed?: string; golden?: string; symbols?: string[]; speed?: number; from?: string; paused?: boolean }>(req);
           // A golden tape is checked against its hashes before a single event plays.
           let golden: { dir: string; id: string } | undefined;

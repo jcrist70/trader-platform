@@ -80,7 +80,7 @@ await runAsMain({
       hub.tapReplay({ quote: (q) => s.quote(q), trade: (t) => s.trade(t), status: (st) => s.status(st) });
     }
     return [
-      { method: 'GET', path: '/v1/sim', auth: true, handler: () => (sim ? { status: 200, body: sim.view() } : { status: 404, body: { error: 'not_found', detail: 'The simulator runs in DEV and TEST only.' } }) },
+      { method: 'GET', path: '/v1/sim', auth: true, handler: () => (sim ? { status: 200, body: sim.view() } : { status: 404, body: { error: 'not_found', detail: 'The simulator runs in DEV and TEST, and on the hosted platform.' } }) },
       ...recordRoutes(ctx, record),
       ...statRoutes(ctx, record),
       // Practice from one's own days (0.20.3, ADR-0027 §3c): what this cell's store holds, in the community's steps.

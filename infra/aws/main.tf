@@ -268,6 +268,7 @@ resource "aws_instance" "core1" {
     node_version = var.node_version
     update_sh    = file("${path.module}/files/update.sh")
     data_sh      = file("${path.module}/files/data.sh")
+    public_url   = "https://${local.mode == "prod" ? "trader" : "trader-dev"}.coindrivendev.com"
   })
 
   tags = { Name = "CORE1-${local.name}" }

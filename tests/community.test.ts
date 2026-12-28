@@ -81,6 +81,21 @@ test('community (0.18.0): setup, invitations, sign-in, guards, chat, feed and mi
     for (let i = 0; i < 5; i++) assert.equal((await phone.call('POST', '/api/signin', { name: 'Anna', passcode: 'wrong-pass' })).status, 401);
     assert.equal((await phone.call('POST', '/api/signin', { name: 'Anna', passcode: 'anna-pass' })).status, 429, 'five wrong passcodes lock the name for a minute');
 
+    // The owner gives Anna a new passcode (0.21.1): a one-time link; her name stays; her other sign-ins end.
+    const resetId = (await anna.call<{ member: { id: string } }>('GET', '/api/me')).body.member.id;
+    assert.equal((await anna.call('POST', `/api/members/${resetId}/reset`, {})).status, 403, 'only the owner');
+    const rl = await owner.call<{ invite: { code: string }; links: string[] }>('POST', `/api/members/${resetId}/reset`, {});
+    assert.equal(rl.status, 201);
+    assert.deepEqual((await new Browser(base).call('GET', `/api/invite?code=${rl.body.invite.code}`)).body, { valid: true, forName: 'Anna', reset: true });
+    const laptop = new Browser(base);
+    const renewed = await laptop.call<{ member: { name: string } }>('POST', '/api/join', { code: rl.body.invite.code, name: 'Someone else', passcode: 'anna-new-1' });
+    assert.equal(renewed.status, 200);
+    assert.equal(renewed.body.member.name, 'Anna', 'the name stays');
+    assert.equal((await anna.call('GET', '/api/me')).status, 401, 'her other sign-ins end');
+    assert.equal((await new Browser(base).call('POST', '/api/join', { code: rl.body.invite.code, name: 'Anna', passcode: 'again-123' })).status, 403, 'the link works once');
+    assert.equal((await owner.call<{ members: unknown[] }>('GET', '/api/members')).body.members.length, 2, 'no new member');
+    anna.cookie = laptop.cookie;
+
     // Live chat: Anna's socket hears the owner's message; unread counts; the welcome line.
     const heard: { type: string; message?: { text: string } }[] = [];
     const ws = new WebSocket(`${base.replace('http', 'ws')}/api/ws`, { headers: { cookie: anna.cookie, origin: base } });

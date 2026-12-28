@@ -1,7 +1,8 @@
 /**
  * Session replay (0.8.0, ADR-0013): plays a recorded day from the market-data store back through the
  * market hub, in the order it arrived (each event's receive time `rx`), at 1× to 30×, with pause and
- * stop. DEV and TEST only; PROD trades the live market and never replays. Replayed events are published
+ * stop. DEV and TEST, and PROD where practice is on (TP_PRACTICE=1, the hosted platform, 0.21.1); the Mac's PROD
+ * trades the live market and never replays. Replayed events are published
  * on the `market` channel exactly as live ones are, and never recorded again.
  *
  * The replay clock is the recorded session's time: it starts at the chosen ET time (or the first
@@ -10,13 +11,14 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { MarketBar, MarketQuote, MarketTrade, Mode, ReplayStatus } from '@tp/contracts';
+import { practiceAllowed } from '@tp/instance';
 import type { Feed } from './alpaca.ts';
 import { hasTape, readTape, type TapeKind } from './tape.ts';
 
 export const REPLAY_SPEEDS = [1, 2, 5, 10, 30] as const;
 export type ReplaySpeed = (typeof REPLAY_SPEEDS)[number];
 
-export const replayAllowed = (mode: Mode) => mode !== 'prod';
+export const replayAllowed = (mode: Mode, env: NodeJS.ProcessEnv = process.env) => practiceAllowed(mode, env);
 
 type Ev = { rx: number; ev: MarketTrade | MarketQuote | MarketBar };
 

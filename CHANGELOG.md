@@ -2,6 +2,18 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.21.1] — 2026-12-28 — Practice on the hosted platform; a new passcode for a member
+
+### Added
+
+- **Tutor on AWS.** Replay and the simulator account run in PROD where `TP_PRACTICE=1`: on the hosted platform, which runs as PROD alone. `pnpm ship` sets it on CORE1. Your Mac's PROD, where live trading happens, keeps practice off. While a replay plays, the Trader screen refuses entries, as in DEV.
+- **New passcode for a member.** Family → Members → New passcode gives a one-time link, valid for a day. They choose a new passcode; their name stays, and their other sign-ins end. The owner's own reset stays `pnpm core1 community reset --mode prod --print`.
+- **One public address** (`TP_PUBLIC_URL`, set by `pnpm ship`). Invitations and reset links use `https://trader.coindrivendev.com`, not home Wi-Fi addresses. The Family page then says "from anywhere" and leaves out the Wi-Fi help.
+
+### How to see it
+
+- `pnpm test` → `community`: the reset link (owner only, once, name kept, other sign-ins ended, no new member); `replay`: practice in PROD only with `TP_PRACTICE=1`; `lan-addresses`: the public address.
+
 ## [0.21.0] — 2026-12-28 — The platform on AWS: trader.coindrivendev.com (ADR-0028)
 
 ### Added
