@@ -579,6 +579,26 @@ export class MarketHub {
       { method: 'GET', path: '/v1/recorder', auth: true, handler: () => ({ status: 200, body: this.recorder.status() }) },
       { method: 'GET', path: '/v1/tapes', auth: true, handler: () => ({ status: 200, body: { store: this.recorder.status().store, tapes: listTapes(this.recorder.status().store) } }) },
       {
+        // The person's choice of feed (0.22.1): SIP (with the automatic fall back to IEX when the plan has no SIP),
+        // or IEX always (Alpaca's free plan). A fixed TP_DATA_FEED wins.
+        method: 'PUT',
+        path: '/v1/market/feed',
+        auth: true,
+        handler: async (req) => {
+          const body = await readJson<{ feed?: string }>(req);
+          if (body.feed !== 'sip' && body.feed !== 'iex') throw new HttpError(400, 'feed is "sip" or "iex"');
+          if (this.env.TP_DATA_FEED === 'sip' || this.env.TP_DATA_FEED === 'iex') throw new HttpError(409, `The feed is fixed to ${this.env.TP_DATA_FEED} here (TP_DATA_FEED).`);
+          if (body.feed !== this.config.feed || this.config.fallback) {
+            this.config.feed = body.feed;
+            delete this.config.fallback;
+            this.save();
+            this.ctx.log('market_feed_chosen', { feed: body.feed });
+            this.switchStream();
+          }
+          return { status: 200, body: { status: this.view() } };
+        },
+      },
+      {
         method: 'POST',
         path: '/v1/market/watch',
         auth: true,

@@ -177,6 +177,9 @@ export class Lan {
 
   // ------------------------------------------------------------ http
 
+  /** Someone was removed (0.22.1): the coach drops their keys. */
+  onLeave?: (m: Member) => void;
+
   memberOf(req: IncomingMessage): Member | undefined {
     const token = cookieOf(req);
     if (!token) return undefined;
@@ -491,6 +494,8 @@ export class Lan {
         who: 'owner',
         handler: ({ params, me }) => {
           if (params[0] === me!.id) throw new ApiError(400, 'The owner cannot remove themselves.');
+          const leaving = s().members.find((m) => m.id === params[0]);
+          if (leaving) this.onLeave?.(leaving);
           const before = s().members.length;
           s().members = s().members.filter((m) => m.id !== params[0]);
           if (s().members.length === before) throw new ApiError(404, 'no such member');

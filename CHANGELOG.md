@@ -2,6 +2,37 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.22.1] — 2026-12-28 — The coach's key, per person; SIP or IEX, per person
+
+### Added
+
+- **The coach's key, per person.** Whose key answers someone, in order:
+  1. **Their own key:** added by themselves in My account, or given to them by the owner.
+  2. **The owner's key:** if the owner lets them use it.
+  3. **Otherwise none**, and the coach says how to get one.
+
+  **Family → The coach, per person:** for each person and provider (Anthropic, OpenAI), the owner can:
+  - let them use the owner's key;
+  - give them a key, and take it back;
+  - see whether they added their own. A person's own key is theirs; the owner cannot remove it.
+
+  How keys are kept:
+  - Keys go in only over https or on the platform's Mac.
+  - Each is stored under the person's name (`ai.<provider>-<member id>`) and never shown again, only its last four characters.
+  - A removed member's keys go with them.
+  - The owner's key no longer answers members automatically: the owner chooses, per person.
+- **Market data, per person** (My account → Market data):
+  - **SIP when my plan has it:** with the automatic fall back to IEX when the key's plan has no SIP, and a check every 30 minutes.
+  - **IEX always:** for a free Alpaca plan.
+
+  The page shows what is in use now and why. Earlier days stay SIP for everyone, since Alpaca's free plan has them. A fixed `TP_DATA_FEED` still wins.
+
+### How to see it
+
+- `pnpm test`:
+  - `coach`: the owner's key only when allowed; her own key first; the owner cannot remove it; a key the owner gives and takes back; no key, no answer.
+  - `market`: choosing IEX (not a fall back, kept in market.json), then SIP again.
+
 ## [0.22.0] — 2026-12-28 — My account: your own paper accounts, passcode, devices
 
 ### Added

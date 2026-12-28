@@ -27,6 +27,10 @@ export interface Member {
   salt: string;
   createdAt: string;
   ai: AiAccess;
+  /** The coach's keys for this person (0.22.1): may they use the owner's key, per provider (the owner decides). */
+  aiUse?: Partial<Record<'anthropic' | 'openai', boolean>>;
+  /** Their own key per provider (never the key): added by themselves, or given by the owner. */
+  aiKeys?: Partial<Record<'anthropic' | 'openai', { by: 'self' | 'owner'; setAt: string; end: string }>>;
 }
 
 export interface Invite {

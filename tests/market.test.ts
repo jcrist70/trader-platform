@@ -4,6 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { createClient } from '@tp/client';
@@ -208,6 +209,16 @@ describe('market hub problems are reported in plain words', () => {
       assert.equal(up.feed, 'sip');
       assert.equal(up.fallback, undefined);
       assert.deepEqual([...new Set(mock.feedsSeen)], ['sip'], 'straight to SIP, no IEX connection first');
+
+      // The person's own choice (0.22.1): IEX always, for a free plan; then back to SIP.
+      const feedPut = (feed: string) => fetch(`${master.base}/v1/market/feed`, { method: 'PUT', headers: { authorization: `Bearer ${api(master).token}`, 'content-type': 'application/json' }, body: JSON.stringify({ feed }) });
+      assert.equal((await feedPut('nasdaq')).status, 400);
+      assert.equal((await feedPut('iex')).status, 200);
+      const chose = await pollState(api(master), 'live');
+      assert.deepEqual([chose.feed, chose.fallback], ['iex', undefined], 'IEX by choice, not a fall back');
+      assert.equal(JSON.parse(readFileSync(join(master.root, 'config', 'market.json'), 'utf8')).feed, 'iex', 'kept across restarts');
+      assert.equal((await feedPut('sip')).status, 200);
+      assert.equal((await pollState(api(master), 'live')).feed, 'sip');
     } finally {
       await master.stop();
       await mock.stop();

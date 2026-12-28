@@ -108,6 +108,9 @@ function trendstatFindings(): string {
     : '';
 }
 
+/** The credential-store item for a person's own coach key (0.22.1): ai.<provider>-<member id>. */
+export const memberKey = (provider: 'anthropic' | 'openai', id: string) => `ai.${provider}-${id.toLowerCase()}`;
+
 export class Coach {
 
   constructor(
@@ -129,11 +132,35 @@ export class Coach {
   config(): CoachConfig {
     return this.st.config ?? { provider: 'anthropic', model: DEFAULT_MODELS.anthropic };
   }
-  /** Whether the chosen provider can answer: a key for Anthropic and OpenAI; Ollama needs none. */
-  ready(): { ok: boolean; why?: string } {
+  /**
+   * Whose key answers this person (0.22.1): their own (added by them, or given by the owner), else the owner's if
+   * the owner lets them use it, else none. The owner always uses their own.
+   */
+  keyFor(me: Member | undefined, provider: 'anthropic' | 'openai'): { key?: string; source: 'own' | 'given' | 'owner' | 'none' } {
+    if (!me || me.role === 'owner') {
+      const key = this.secret(`ai.${provider}`);
+      return key ? { key, source: 'own' } : { source: 'none' };
+    }
+    const mark = me.aiKeys?.[provider];
+    const mine = mark ? this.secret(memberKey(provider, me.id)) : undefined;
+    if (mine) return { key: mine, source: mark!.by === 'owner' ? 'given' : 'own' };
+    if (me.aiUse?.[provider]) {
+      const key = this.secret(`ai.${provider}`);
+      if (key) return { key, source: 'owner' };
+    }
+    return { source: 'none' };
+  }
+  /** Whether the chosen provider can answer this person: a key for Anthropic and OpenAI; Ollama needs none. */
+  ready(me?: Member): { ok: boolean; why?: string; source?: string } {
     const c = this.config();
     if (c.provider === 'ollama') return { ok: true };
-    return this.secret(`ai.${c.provider}`) ? { ok: true } : { ok: false, why: `No ${c.provider === 'anthropic' ? 'Anthropic' : 'OpenAI'} key yet. On the platform's Mac, run: pnpm secrets set ai.${c.provider}` };
+    const k = this.keyFor(me, c.provider);
+    if (k.key) return { ok: true, source: k.source };
+    const name = c.provider === 'anthropic' ? 'Anthropic' : 'OpenAI';
+    return {
+      ok: false,
+      why: !me || me.role === 'owner' ? `No ${name} key yet. Add it in My account (over https), or on the platform's Mac: pnpm secrets set ai.${c.provider}` : `No ${name} key for you yet. Add your own in My account, or ask the owner to let you use theirs or give you one.`,
+    };
   }
 
   /** The most output each Anthropic model allows, learned from its model list or from the API's own answer. */
@@ -145,7 +172,7 @@ export class Coach {
    * streamed (the API's advice for long answers); if a model takes fewer output tokens than asked, the API says
    * how many and the coach asks again with exactly that. Base URLs can be pointed elsewhere for tests.
    */
-  async complete(system: string, messages: { role: 'user' | 'assistant'; content: string }[], onText?: (soFar: string) => void): Promise<string> {
+  async complete(system: string, messages: { role: 'user' | 'assistant'; content: string }[], onText?: (soFar: string) => void, key = ''): Promise<string> {
     const c = this.config();
     const base = process.env.TP_AI_BASE_URL;
     const signal = AbortSignal.timeout(15 * 60_000);
@@ -165,7 +192,7 @@ export class Coach {
         try {
           res = await fetch(`${base ?? 'https://api.anthropic.com'}/v1/messages`, {
             method: 'POST',
-            headers: { 'x-api-key': this.secret('ai.anthropic') ?? '', 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+            headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
             body: JSON.stringify({ model: c.model, max_tokens: maxTokens, system, messages, stream: true, ...(effort ? { output_config: { effort } } : {}) }),
             signal,
           });
@@ -238,7 +265,7 @@ export class Coach {
         c.provider === 'openai'
           ? await fetch(`${base ?? 'https://api.openai.com'}/v1/chat/completions`, {
               method: 'POST',
-              headers: { authorization: `Bearer ${this.secret('ai.openai') ?? ''}`, 'content-type': 'application/json' },
+              headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
               body: JSON.stringify({ model: c.model, messages: [{ role: 'system', content: system }, ...messages], ...(c.effort && c.effort !== 'default' && /^o\d|^gpt-5/.test(c.model) ? { reasoning_effort: c.effort === 'xhigh' || c.effort === 'max' ? 'high' : c.effort } : {}) }),
               signal,
             })
@@ -296,6 +323,25 @@ export class Coach {
     }
   }
 
+  private member(id: string): Member {
+    const m = this.store.state.members.find((x) => x.id === id && x.role !== 'owner');
+    if (!m) throw new ApiError(404, 'no such member');
+    return m;
+  }
+  /** A person's own coach key: stored under their name, marked (never kept) in the community's state. */
+  private setKey(m: Member, provider: 'anthropic' | 'openai', key: string | undefined, by: 'self' | 'owner'): void {
+    this.setSecret(memberKey(provider, m.id), key);
+    m.aiKeys = { ...(m.aiKeys ?? {}) };
+    if (key) m.aiKeys[provider] = { by, setAt: new Date().toISOString(), end: key.slice(-4) };
+    else delete m.aiKeys[provider];
+    this.store.changed();
+    this.log(key ? 'coach_member_key_set' : 'coach_member_key_removed', { member: m.id, provider, by });
+  }
+  /** When someone leaves: their coach keys go with them. */
+  forget(m: Member): void {
+    for (const p of ['anthropic', 'openai'] as const) if (m.aiKeys?.[p]) this.setSecret(memberKey(p, m.id), undefined);
+  }
+
   private mine(me: Member, id: string): Thread {
     const t = this.st.threads.find((x) => x.id === id && x.memberId === me.id);
     if (!t) throw new ApiError(404, 'no such conversation');
@@ -313,8 +359,11 @@ export class Coach {
         handler: ({ me, req }) => ({
           body: {
             config: this.config(),
-            ready: this.ready(),
+            ready: this.ready(me),
             onThisMac: onThisMac(req),
+            // The person's own coach keys (marks only) and whether the owner lets them use the owner's (0.22.1).
+            keys: me!.role === 'owner' ? { anthropic: !!this.secret('ai.anthropic'), openai: !!this.secret('ai.openai') } : undefined,
+            mine: me!.role === 'owner' ? undefined : { keys: me!.aiKeys ?? {}, ownerKey: me!.aiUse ?? {} },
             access: me!.ai,
             threads: this.st.threads.filter((t) => t.memberId === me!.id).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map((t) => this.summary(t)),
             sessions: this.practice.sessionsOf(me!.id),
@@ -372,6 +421,81 @@ export class Coach {
         },
       },
       {
+        // A person's own coach key (0.22.1), added by themselves: over https or on the Mac, into the credential
+        // store under their own name; never shown again. Removing it also removes one the owner gave them.
+        method: 'PUT',
+        path: /^\/api\/me\/ai-keys\/(anthropic|openai)$/,
+        who: 'member',
+        handler: async ({ me, req, params, body }) => {
+          if (me!.role === 'owner') throw new ApiError(400, 'The owner’s keys are the coach’s own: My account → Coach.');
+          if (!onThisMac(req)) throw new ApiError(403, 'Add keys over https, so a key never crosses a network in clear.');
+          const provider = params[0] as 'anthropic' | 'openai';
+          const key = typeof body.key === 'string' ? body.key.trim() : '';
+          if (!KEY.test(key)) throw new ApiError(400, 'That does not look like an API key.');
+          this.setKey(me!, provider, key, 'self');
+          return { body: { mine: { keys: me!.aiKeys ?? {}, ownerKey: me!.aiUse ?? {} }, ready: this.ready(me) } };
+        },
+      },
+      {
+        method: 'DELETE',
+        path: /^\/api\/me\/ai-keys\/(anthropic|openai)$/,
+        who: 'member',
+        handler: ({ me, params }) => {
+          this.setKey(me!, params[0] as 'anthropic' | 'openai', undefined, 'self');
+          return { body: { mine: { keys: me!.aiKeys ?? {}, ownerKey: me!.aiUse ?? {} }, ready: this.ready(me) } };
+        },
+      },
+      {
+        // The owner, per person: may they use the owner's key; and the owner's own gift of a key (0.22.1).
+        method: 'GET',
+        path: /^\/api\/members\/ai$/,
+        who: 'owner',
+        handler: () => ({
+          body: {
+            members: this.store.state.members.filter((m) => m.role !== 'owner').map((m) => ({ id: m.id, use: m.aiUse ?? {}, keys: m.aiKeys ?? {} })),
+            ownerKeys: { anthropic: !!this.secret('ai.anthropic'), openai: !!this.secret('ai.openai') },
+          },
+        }),
+      },
+      {
+        method: 'PUT',
+        path: /^\/api\/members\/([^/]+)\/ai$/,
+        who: 'owner',
+        handler: ({ params, body }) => {
+          const m = this.member(params[0]!);
+          const use = (body.use ?? {}) as Record<string, unknown>;
+          m.aiUse = { ...(m.aiUse ?? {}) };
+          for (const p of ['anthropic', 'openai'] as const) if (typeof use[p] === 'boolean') m.aiUse[p] = use[p] as boolean;
+          this.store.changed();
+          this.log('coach_owner_key_use', { member: m.id, use: m.aiUse });
+          return { body: { id: m.id, use: m.aiUse, keys: m.aiKeys ?? {} } };
+        },
+      },
+      {
+        method: 'PUT',
+        path: /^\/api\/members\/([^/]+)\/ai-keys\/(anthropic|openai)$/,
+        who: 'owner',
+        handler: ({ req, params, body }) => {
+          if (!onThisMac(req)) throw new ApiError(403, 'Give keys over https, or on the platform’s own Mac.');
+          const m = this.member(params[0]!);
+          const key = typeof body.key === 'string' ? body.key.trim() : '';
+          if (!KEY.test(key)) throw new ApiError(400, 'That does not look like an API key.');
+          this.setKey(m, params[1] as 'anthropic' | 'openai', key, 'owner');
+          return { body: { id: m.id, use: m.aiUse ?? {}, keys: m.aiKeys ?? {} } };
+        },
+      },
+      {
+        method: 'DELETE',
+        path: /^\/api\/members\/([^/]+)\/ai-keys\/(anthropic|openai)$/,
+        who: 'owner',
+        handler: ({ params }) => {
+          const m = this.member(params[0]!);
+          if (m.aiKeys?.[params[1] as 'anthropic' | 'openai']?.by === 'self') throw new ApiError(400, `That key is ${m.name}'s own; only they can remove it.`);
+          this.setKey(m, params[1] as 'anthropic' | 'openai', undefined, 'owner');
+          return { body: { id: m.id, use: m.aiUse ?? {}, keys: m.aiKeys ?? {} } };
+        },
+      },
+      {
         // Open (or find) a conversation: about one session, or a new general one.
         method: 'POST',
         path: /^\/api\/coach\/threads$/,
@@ -425,8 +549,10 @@ export class Coach {
           const t = this.mine(me!, params[0]!);
           const text = typeof body.text === 'string' ? body.text.trim() : '';
           if (!text) throw new ApiError(400, 'Write a question first.');
-          const ready = this.ready();
+          const ready = this.ready(me);
           if (!ready.ok) throw new ApiError(409, ready.why!);
+          const provider = this.config().provider;
+          const key = provider === 'ollama' ? '' : (this.keyFor(me, provider).key ?? '');
           const fromTutor = body.from === 'tutor';
           const screen = fromTutor && me!.ai.own && typeof body.screen === 'string' ? body.screen : '';
           // Headlines the person's own browser fetched for the window it was given (0.20.4), if they allow news.
@@ -462,7 +588,7 @@ export class Coach {
           };
           let answer: string;
           try {
-            answer = await this.complete(`${SYSTEM}\n\n# What you may use\n${context}`, [...history, { role: 'user', content: text }], onText);
+            answer = await this.complete(`${SYSTEM}\n\n# What you may use\n${context}`, [...history, { role: 'user', content: text }], onText, key);
           } finally {
             if (pending) clearTimeout(pending);
           }

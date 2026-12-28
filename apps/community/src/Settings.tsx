@@ -17,6 +17,8 @@ export function Settings({ ctx, onOut }: { ctx: Ctx; onOut: () => void }) {
     <div className="page narrow">
       <h1>My account</h1>
       <AlpacaSetup ctx={ctx} />
+      <MarketData ctx={ctx} />
+      <CoachKeys ctx={ctx} />
       <Passcode ctx={ctx} />
       <Devices ctx={ctx} />
       <section className="card">
@@ -225,6 +227,130 @@ function Devices({ ctx }: { ctx: Ctx }) {
       ) : (
         <p className="muted small">Signed in on this device only.</p>
       )}
+    </section>
+  );
+}
+
+/**
+ * Market data (0.22.1): SIP needs Alpaca's paid plan; without it the platform falls back to IEX by itself and says
+ * so here. Or choose IEX outright (the free plan). Earlier days are SIP for everyone: Alpaca's free plan has them.
+ */
+function MarketData({ ctx }: { ctx: Ctx }) {
+  type St = { feed: 'sip' | 'iex'; fallback?: { reason: string; since: string }; state?: string };
+  const [st, setSt] = useState<St | null>(null);
+  const [chosen, setChosen] = useState<'sip' | 'iex' | null>(null);
+  const load = () =>
+    get<{ status: St & { configured?: 'sip' | 'iex' } }>('/v1/market').then(
+      (r) => {
+        setSt(r.status);
+        setChosen(r.status.fallback ? 'sip' : r.status.feed);
+      },
+      () => setSt(null),
+    );
+  useEffect(() => {
+    void load();
+  }, []);
+  if (!st || !chosen) return null;
+  const pick = (feed: 'sip' | 'iex') =>
+    put<{ status: St }>('/v1/market/feed', { feed }).then(
+      (r) => {
+        setSt(r.status);
+        setChosen(feed);
+        ctx.say(feed === 'iex' ? 'Market data now comes from IEX.' : 'Market data now asks for SIP (and falls back to IEX by itself if your plan has no SIP).');
+      },
+      (e) => ctx.say((e as Error).message),
+    );
+  return (
+    <section className="card">
+      <h3>Market data</h3>
+      <p className="muted small">
+        SIP is every US exchange, and needs Alpaca's paid market-data plan. IEX is one exchange, free with any Alpaca account. Earlier days come as SIP either way (Alpaca's free plan has them).
+      </p>
+      <label className="toggle">
+        <input type="radio" name="feed" checked={chosen === 'sip'} onChange={() => void pick('sip')} />
+        <span>
+          <b>SIP when my plan has it</b>
+          <span className="muted small"> If it does not, the platform uses IEX by itself, and checks every 30 minutes whether SIP works again.</span>
+        </span>
+      </label>
+      <label className="toggle">
+        <input type="radio" name="feed" checked={chosen === 'iex'} onChange={() => void pick('iex')} />
+        <span>
+          <b>IEX always</b>
+          <span className="muted small"> For a free Alpaca plan.</span>
+        </span>
+      </label>
+      <p className="small mt">
+        Now: <b>{st.feed.toUpperCase()}</b>
+        {st.fallback ? <span className="warn"> · IEX because your key's plan has no SIP (since {when(st.fallback.since)})</span> : null}
+      </p>
+    </section>
+  );
+}
+
+/**
+ * The coach's key for you (0.22.1): your own (added here over https, or given to you by the owner), or the owner's
+ * if the owner lets you use it. The owner's own keys are in the Coach card below.
+ */
+function CoachKeys({ ctx }: { ctx: Ctx }) {
+  type Mark = { by: 'self' | 'owner'; setAt: string; end: string };
+  type Mine = { keys: Partial<Record<'anthropic' | 'openai', Mark>>; ownerKey: Partial<Record<'anthropic' | 'openai', boolean>> };
+  const [o, setO] = useState<{ mine?: Mine; onThisMac?: boolean; config: { provider: string }; ready: { ok: boolean; why?: string; source?: string } } | null>(null);
+  const [key, setKey] = useState<Record<string, string>>({});
+  const load = () => get<NonNullable<typeof o>>('/api/coach').then(setO, () => setO(null));
+  useEffect(() => {
+    void load();
+  }, []);
+  if (!o?.mine || ctx.me.role === 'owner') return null;
+  const mine = o.mine;
+  const NAME = { anthropic: 'Anthropic (Claude)', openai: 'OpenAI' } as const;
+  return (
+    <section className="card">
+      <h3>The coach's key for you</h3>
+      <p className="muted small">
+        The coach uses {o.config.provider === 'anthropic' ? 'Anthropic' : o.config.provider === 'openai' ? 'OpenAI' : 'Ollama'} now.{' '}
+        {o.ready.ok ? (o.ready.source === 'owner' ? 'It answers you with the owner’s key, which the owner lets you use.' : o.ready.source === 'given' ? 'It answers you with a key the owner gave you.' : o.ready.source === 'own' ? 'It answers you with your own key.' : '') : (o.ready.why ?? '')}
+      </p>
+      {(['anthropic', 'openai'] as const).map((p) => {
+        const m = mine.keys[p];
+        return (
+          <div key={p} className="row wrap line">
+            <span className="grow">
+              <b>{NAME[p]}</b>{' '}
+              <span className="muted small">
+                {m ? `${m.by === 'owner' ? 'given by the owner' : 'your own'} key ending ${m.end}, added ${when(m.setAt)}` : mine.ownerKey[p] ? 'the owner’s key (the owner lets you)' : 'no key'}
+              </span>
+            </span>
+            {m ? (
+              <button className="link small" onClick={() => void del(`/api/me/ai-keys/${p}`).then(load, (e) => ctx.say((e as Error).message))}>
+                Remove
+              </button>
+            ) : o.onThisMac ? (
+              <>
+                <input type="password" value={key[p] ?? ''} onChange={(e) => setKey({ ...key, [p]: e.target.value })} placeholder={p === 'anthropic' ? 'sk-ant-…' : 'sk-…'} autoComplete="off" />
+                <button
+                  className="btn"
+                  disabled={!key[p]}
+                  onClick={() =>
+                    void put(`/api/me/ai-keys/${p}`, { key: (key[p] ?? '').trim() }).then(
+                      () => {
+                        setKey({ ...key, [p]: '' });
+                        ctx.say(`Your ${NAME[p]} key is stored. It is never shown again.`);
+                        void load();
+                      },
+                      (e) => ctx.say((e as Error).message),
+                    )
+                  }
+                >
+                  Add my key
+                </button>
+              </>
+            ) : (
+              <span className="muted small">Add a key over https.</span>
+            )}
+          </div>
+        );
+      })}
     </section>
   );
 }

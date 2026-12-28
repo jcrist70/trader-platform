@@ -56,6 +56,7 @@ await runAsMain({
           (name, value) => (value === undefined ? void ctx.store.delete(name) : ctx.store.set(name, value)),
           (event, fields) => ctx.log(event, fields),
         );
+        l.onLeave = (m) => coach.forget(m);
         return [...practice.routes(), ...coach.routes(), ...toolRoutes(ctx.root, ctx.mode)];
       },
     );

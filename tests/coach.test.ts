@@ -100,7 +100,7 @@ test('coach: conversations, what it reads, providers', async () => {
     type Th = { thread: { id: string; title: string; sessionId?: string; messages: { role: string; text: string; from?: string }[] }; reply?: { text: string } };
     let ov = (await anna.call<Ov>('GET', '/api/coach')).body;
     assert.equal(ov.ready.ok, false);
-    assert.match(ov.ready.why!, /pnpm secrets set ai\.anthropic/, 'says how to set it up');
+    assert.match(ov.ready.why!, /Add your own in My account, or ask the owner/, 'says how to set it up (0.22.1)');
     assert.deepEqual(ov.config, { provider: 'anthropic', model: 'claude-sonnet-5-5' });
     const general = (await anna.call<Th>('POST', '/api/coach/threads', {})).body.thread;
     assert.equal((await anna.call('POST', `/api/coach/threads/${general.id}/messages`, { text: 'hi' })).status, 409, 'no key: not set up');
@@ -119,7 +119,12 @@ test('coach: conversations, what it reads, providers', async () => {
     const live = (await owner.call<Models>('GET', '/api/coach/models?provider=anthropic')).body;
     assert.deepEqual([live.live, live.models.map((m) => m.label)], [true, ['Claude Sonnet 5.5 (claude-sonnet-5-5)', 'Claude Opus 5.5 (claude-opus-5-5)']], 'Anthropic’s own list');
     assert.equal((await anna.call('GET', '/api/coach/models')).status, 403);
-    assert.equal((await anna.call<Ov>('GET', '/api/coach')).body.ready.ok, true);
+    // The owner's key answers a member only when the owner lets them use it (0.22.1).
+    assert.equal((await anna.call<Ov>('GET', '/api/coach')).body.ready.ok, false, "the owner's key is not everyone's");
+    const annaId = (await owner.call<{ members: { id: string; name: string }[] }>('GET', '/api/members')).body.members.find((m) => m.name === 'Anna')!.id;
+    assert.equal((await anna.call('PUT', `/api/members/${annaId}/ai`, { use: { anthropic: true } })).status, 403, 'the owner decides');
+    assert.equal((await owner.call('PUT', `/api/members/${annaId}/ai`, { use: { anthropic: true, openai: true } })).status, 200);
+    assert.deepEqual((await anna.call<{ ready: { ok: boolean; source: string } }>('GET', '/api/coach')).body.ready, { ok: true, source: 'owner' });
     // Keys are added only from the platform's own Mac, never over the Wi-Fi.
     assert.equal(onThisMac({ socket: { remoteAddress: '127.0.0.1' } }), true);
     assert.equal(onThisMac({ socket: { remoteAddress: '::ffff:127.0.0.1' } }), true);
@@ -248,6 +253,30 @@ test('coach: conversations, what it reads, providers', async () => {
     assert.match(bad.body.error, /did not accept the key/);
     assert.equal((await anna.call<Th>('GET', `/api/coach/threads/${general.id}`)).body.thread.messages.length, before);
     ai.status.code = 200;
+
+    // Her own key comes first (0.22.1); the owner cannot remove it; without it, the owner's again (allowed).
+    const askKey = async () => {
+      assert.equal((await anna.call('POST', `/api/coach/threads/${general.id}/messages`, { text: 'whose key?' })).status, 200);
+      return ai.seen.at(-1)!.headers['x-api-key'];
+    };
+    assert.equal((await anna.call('PUT', '/api/me/ai-keys/anthropic', { key: 'sk-anna-own-key' })).status, 200);
+    assert.equal(openSecretStore('test', svc.root, { TP_SECRET_STORE: 'file' }).get(`ai.anthropic-${annaId}`), 'sk-anna-own-key', 'under her own name');
+    const mineNow = (await anna.call<{ mine: { keys: { anthropic: { by: string; end: string } } } }>('GET', '/api/coach')).body.mine;
+    assert.deepEqual([mineNow.keys.anthropic.by, mineNow.keys.anthropic.end], ['self', '-key']);
+    assert.ok(!JSON.stringify(mineNow).includes('sk-anna'), 'never sent back');
+    assert.equal(await askKey(), 'sk-anna-own-key');
+    assert.equal((await owner.call('DELETE', `/api/members/${annaId}/ai-keys/anthropic`)).status, 400, 'her own key is hers');
+    assert.equal((await anna.call('DELETE', '/api/me/ai-keys/anthropic')).status, 200);
+    assert.equal(await askKey(), 'sk-test-key', "the owner's, which she may use");
+    // A key the owner gives her: hers to use, the owner's to take back.
+    assert.equal((await owner.call('PUT', `/api/members/${annaId}/ai-keys/anthropic`, { key: 'sk-given-to-anna' })).status, 200);
+    assert.equal(await askKey(), 'sk-given-to-anna');
+    const listed = (await owner.call<{ members: { id: string; use: { anthropic?: boolean }; keys: { anthropic?: { by: string } } }[] }>('GET', '/api/members/ai')).body.members.find((m) => m.id === annaId)!;
+    assert.deepEqual([listed.use.anthropic, listed.keys.anthropic?.by], [true, 'owner']);
+    assert.equal((await owner.call('DELETE', `/api/members/${annaId}/ai-keys/anthropic`)).status, 200);
+    await owner.call('PUT', `/api/members/${annaId}/ai`, { use: { anthropic: false } });
+    assert.equal((await anna.call('POST', `/api/coach/threads/${general.id}/messages`, { text: 'still?' })).status, 409, 'no key of her own, and not the owner’s');
+    await owner.call('PUT', `/api/members/${annaId}/ai`, { use: { anthropic: true } });
 
     // Asking counts for Start here; a conversation can be deleted.
     assert.equal((await anna.call<{ startHere: { id: string; done: boolean }[] }>('GET', '/api/me')).body.startHere.find((s) => s.id === 'coach')!.done, true);
