@@ -13,6 +13,7 @@ const PACKAGES = join(HERE, 'packages');
 const PKG = join(HERE, '..', '..', 'package.json');
 export { platformVersion } from '../trader/build.ts';
 import { platformVersion } from '../trader/build.ts';
+import { iconLink } from '@tp/service-kit/icons';
 
 
 export interface Built {
@@ -65,6 +66,7 @@ export const tutorHtml = (): string => `<!doctype html>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Tutor ${platformVersion()}</title>
+    ${iconLink('tutor')}
     <link rel="stylesheet" href="/tutor/app.css" />
   </head>
   <body>

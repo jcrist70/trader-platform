@@ -20,3 +20,12 @@
 - `/v1/replay`, `/v1/replay/start`, `/v1/replay/control`; `ReplayStatus` joins the `market` channel (contracts 0.6.0).
 - The replay loads the day into memory. IEX days are small; SIP days with every quote are large, so R0 moves replay onto the compacted store (ADR-0011) before SIP tapes are played.
 - tradeTutor's session clock (1×, 2×, 5×, 10×, 30×, the same speeds as tradeTutor-v01; 1× for new users) builds on this clock.
+
+## Amendment (0.24.6): the replay goes beside the live market, not in its place
+
+A replay used to replace the live market on the master: the channel, the latest quote, the bars, the snapshot and the volume all became the replayed day's until it was stopped. A replay the Tutor left loaded therefore put Live Trader on a past day, even after the Tutor was closed. Now:
+
+- **The live market is always published.** A replay's trades, quotes and bars go out beside it, each marked `replay: true`.
+- **Every screen takes one or the other.** Live Trader takes only unmarked events; the Tutor only marked events of the day it loaded; the desk, the replay while one is loaded.
+- **The routes answer for the live market** (`/v1/market`, `/v1/market/bars`, `/v1/market/snapshot`, `/v1/market/dualvol`) unless the caller asks for the replay with `?replay=1`.
+- **Live Trader's entries are no longer refused** while a replay is loaded: its prices are the market's.

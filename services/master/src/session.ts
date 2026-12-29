@@ -19,6 +19,7 @@ import type { IncomingMessage } from 'node:http';
 import { join } from 'node:path';
 import { readServiceRecord, replaceFile } from '@tp/instance';
 import type { Route } from '@tp/service-kit';
+import { iconLink } from '@tp/service-kit/icons';
 
 const COOKIE = 'tpm';
 const MAX_AGE_S = 30 * 86_400;
@@ -45,7 +46,7 @@ function sameOrigin(req: IncomingMessage): boolean {
   return true;
 }
 
-const page = (title: string, script: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark"><title>${title}</title>
+const page = (title: string, script: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark"><title>${title}</title>${iconLink('platform')}
 <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0f14;color:#e6edf3;font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}main{max-width:520px;padding:24px}code{background:#1c2530;padding:2px 6px;border-radius:6px}p{color:#9fb0c2}</style></head>
 <body><main id="m"><p>Opening…</p></main><script>${script}</script></body></html>`;
 

@@ -2,6 +2,51 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.24.6] — 2026-12-29 — Live Trader stays live whatever the Tutor replays
+
+### Fixed
+
+- **Live Trader showed a past day.** When the Tutor (or the desk) loaded a recorded day, the master put that day in place of the live market for every screen: the channel, the latest quote, the bars, the snapshot and the volume. It stayed so until the replay was stopped, and closing the Tutor does not stop it. So Live Trader showed 22 Dec on the 29th, with prices running into the replayed session and a flat line to its end.
+  - **The live market is always published.** The replay's events go out beside it, marked as the replay (0.24.1).
+  - **Live Trader takes live events only,** and its bars, quote and volume are always today's.
+  - **The Tutor gets the replay's figures by asking for them** (`?replay=1`); the desk does the same while it replays.
+  - **Live Trader's entries are no longer refused** while a replay is loaded somewhere on the instance: its prices are the market's.
+- ADR-0013 records the change.
+
+### How to see it
+
+- Load a day in the Tutor, then open Live Trader: its chart, quote and tape are today's, and they stay so after the Tutor is closed.
+- `pnpm test`: while the Tutor plays a day, none of its trades or quotes reaches Live Trader, and Live Trader's order is not refused.
+
+## [0.24.5] — 2026-12-29 — every tab has its own icon
+
+### Added
+
+- **Tab icons.** Each screen's browser tab shows its own icon, a white mark on a colored square:
+  - **Community:** blue, two people.
+  - **Live Trader:** red, two candles.
+  - **Tutor:** amber, play.
+  - **tradeStat:** violet, rising bars.
+  - **Desk:** green, four panes.
+  - **The platform's own pages** (status, sign-in, "Starting…", the certificate page): teal, a rising line.
+
+  Each icon is SVG built into its page, so it needs no extra request and works through the gateway the same as on the Mac.
+
+### How to see it
+
+- Open the Community, Tutor and tradeStat in tabs: each tab shows its icon.
+- `pnpm test`: every page names its icon, and no two screens share one.
+
+## [0.24.4] — 2026-12-29 — AWS trusts the GitHub ship from this repository
+
+### Fixed
+
+- **The GitHub ship job could not sign in to AWS** ("Not authorized to perform sts:AssumeRoleWithWebIdentity"). Since 2026-07-15 GitHub names a new repository's jobs with its fixed ids as well as its name: `repo:jcrist70@10572785/trader-platform@1505856874:environment:prod`, not `repo:jcrist70/trader-platform:environment:prod`. This repository was created on 2026-12-21, so its jobs carry the new name. The deploy role now trusts both forms, each exactly; the ids are the variable `github_repo_ids`.
+
+### How to see it
+
+- `terraform -chdir=infra/aws apply` changes only the deploy role's trust; then re-run the failed ship job.
+
 ## [0.24.3] — 2026-12-29 — a feed switch no longer locks itself out for 30 s
 
 ### Fixed

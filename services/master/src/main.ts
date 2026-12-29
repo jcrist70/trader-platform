@@ -18,6 +18,7 @@ import { MarketHub } from './market/hub.ts';
 import { replayAllowed } from './market/replay.ts';
 import { Simulator } from './sim/sim.ts';
 import { HttpError, PLATFORM_VERSION, queryOf, runAsMain, type ServiceContext } from '@tp/service-kit';
+import { iconLink } from '@tp/service-kit/icons';
 
 const VERSION = PLATFORM_VERSION;
 const SERVICES: ServiceName[] = ['master', 'order-engine', 'stats'];
@@ -48,7 +49,7 @@ function statusPage(ctx: ServiceContext, view: ServicesViewT): string {
       return `<tr><td>${esc(s.service)}</td><td>${state}</td><td>${h ? esc(h.version) : '—'}</td><td>${h ? Math.round(h.uptimeMs / 1000) + ' s' : '—'}</td><td>${h ? esc(h.bootId.slice(0, 8)) : esc(s.error ?? '')}</td></tr>`;
     })
     .join('');
-  return `<!doctype html><html><head><meta charset="utf-8"><title>trader-platform · ${ctx.mode.toUpperCase()}</title>
+  return `<!doctype html><html><head><meta charset="utf-8"><title>trader-platform · ${ctx.mode.toUpperCase()}</title>${iconLink('platform')}
 <meta http-equiv="refresh" content="2">
 <style>body{font:14px system-ui;background:#0b0f17;color:#e2e8f0;margin:32px}h1{font-size:20px}.mode{padding:2px 8px;border-radius:6px;background:${ctx.mode === 'prod' ? '#7f1d1d' : ctx.mode === 'dev' ? '#1e3a8a' : '#374151'}}
 table{border-collapse:collapse;margin-top:16px}td,th{padding:6px 14px;border-bottom:1px solid #1f2937;text-align:left}.ok{color:#4ade80}.down{color:#f87171}code{color:#93c5fd}</style></head>
@@ -63,7 +64,7 @@ table{border-collapse:collapse;margin-top:16px}td,th{padding:6px 14px;border-bot
 let hub: MarketHub | undefined;
 /** The broker simulator (0.16.0, ADR-0023), DEV and TEST only: fills against the replay. */
 let sim: Simulator | undefined;
-const deskHtml = readFileSync(new URL('./desk/desk.html', import.meta.url), 'utf8');
+const deskHtml = readFileSync(new URL('./desk/desk.html', import.meta.url), 'utf8').replace('</title>', `</title>\n${iconLink('desk')}`);
 
 await runAsMain({
   service: 'master',

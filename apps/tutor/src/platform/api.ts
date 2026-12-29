@@ -282,7 +282,7 @@ export function platformTutor(w: Wiring): TradeTutorApi & { close(): void } {
     let footprints: FootprintBar[] | undefined;
     if (revealed.length) {
       try {
-        const dv = await call<{ tick: { time: number; buyVol: number; sellVol: number; tradeCount: number }[] }>(w.master, 'GET', `/v1/market/dualvol?symbol=${encodeURIComponent(symbol)}`);
+        const dv = await call<{ tick: { time: number; buyVol: number; sellVol: number; tradeCount: number }[] }>(w.master, 'GET', `/v1/market/dualvol?symbol=${encodeURIComponent(symbol)}&replay=1`);
         const byTime = new Map(dv.tick.map((t) => [t.time, t]));
         footprints = revealed.flatMap((b) => {
           const t = byTime.get(b.time);

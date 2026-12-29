@@ -8,6 +8,7 @@ import { readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { platformVersion } from '../trader/build.ts';
+import { iconLink } from '@tp/service-kit/icons';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const SRC = join(HERE, 'src');
@@ -62,6 +63,7 @@ export const communityHtml = (): string => `<!doctype html>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
     <title>Community ${platformVersion()}</title>
+    ${iconLink('community')}
     <link rel="stylesheet" href="/app.css" />
   </head>
   <body>

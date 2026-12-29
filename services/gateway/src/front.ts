@@ -19,6 +19,7 @@ import type { TLSSocket } from 'node:tls';
 import type { Duplex } from 'node:stream';
 import { join } from 'node:path';
 import type { Cells, CellService } from './cells.ts';
+import { iconLink } from '@tp/service-kit/icons';
 
 export interface Who {
   id: string;
@@ -448,7 +449,7 @@ function sendHtml(res: ServerResponse, status: number, body: string): void {
   res.end(body);
 }
 
-const STARTING = `<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="2"><title>Starting…</title>
+const STARTING = `<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="2"><title>Starting…</title>${iconLink('platform')}
 <body style="font:16px system-ui;background:#0b0f17;color:#e2e8f0;display:grid;place-items:center;height:100vh;margin:0">
 <div style="text-align:center"><div style="font-size:20px;margin-bottom:8px">Starting your own services…</div><div style="color:#94a3b8">This takes a few seconds the first time. The page opens by itself.</div></div></body>`;
 
@@ -474,7 +475,7 @@ function setupPage(host: string, target: string, fingerprint: string, ua: string
   };
   const go = `https://${host}${target}`;
   const esc2 = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] ?? c);
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>A secure connection, once</title>
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>A secure connection, once</title>${iconLink('platform')}
 <style>body{font:16px/1.55 system-ui,sans-serif;background:#0b0f17;color:#e2e8f0;margin:0;padding:28px;display:flex;justify-content:center}main{max-width:560px}h1{font-size:22px;margin:0 0 8px}p{color:#94a3b8}ol{padding-left:22px}li{margin:6px 0}.btn{display:inline-block;margin:6px 8px 6px 0;padding:10px 16px;border-radius:10px;background:#1e3a8a;color:#fff;text-decoration:none;font-weight:600}.btn.ghost{background:transparent;border:1px solid #334155}code{color:#93c5fd}.fp{font:12px ui-monospace,monospace;color:#64748b;word-break:break-all}.ok{color:#4ade80}</style></head>
 <body><main><h1>A secure connection, once per device</h1>
 <p>The platform now encrypts everything between this device and the Mac, so passcodes and keys never cross the Wi-Fi in clear. This device needs the platform's home certificate, one time.</p>

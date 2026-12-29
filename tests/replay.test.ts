@@ -63,14 +63,15 @@ test('a recorded day plays back in arrival order from the chosen time, with paus
     assert.equal(started.status, 201);
     assert.equal(started.body.state, 'playing');
 
-    // The chart seed and the header come from the tape, never past the replay clock.
-    const bars = await call('GET', '/v1/market/bars?symbol=RGTI');
+    // Asked for the replay (0.24.6): the chart seed and the header come from the tape, never past the replay clock.
+    const bars = await call('GET', '/v1/market/bars?symbol=RGTI&replay=1');
     assert.equal(bars.body.feed, 'iex');
     assert.deepEqual((bars.body.bars as { t: string }[]).map((b) => b.t), [at('09:58:00'), at('09:59:00')], 'the 10:00 bar arrives at 10:01');
-    const snap = await call('GET', '/v1/market/snapshot?symbol=RGTI');
+    const snap = await call('GET', '/v1/market/snapshot?symbol=RGTI&replay=1');
     assert.equal(snap.body.dayOpen, 11.9);
     const market = await call('GET', '/v1/market');
-    assert.deepEqual((market.body.status as { symbols: string[] }).symbols, ['RGTI'], 'the replay symbols are the watch list while it plays');
+    assert.deepEqual((market.body.status as { symbols: string[] }).symbols, [], 'the live watch list stays the live one while a replay plays (0.24.6)');
+    assert.deepEqual(Object.keys((await call('GET', '/v1/market?replay=1')).body.latest as object), ['RGTI'], 'the replay’s book, when asked for');
 
     const end = Date.now() + 8000;
     while (Date.now() < end && !events.some((e) => e.type === 'replay' && e.state === 'ended')) await new Promise((r) => setTimeout(r, 50));

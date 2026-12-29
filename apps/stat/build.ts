@@ -8,6 +8,7 @@ import { readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { platformVersion } from '../trader/build.ts';
+import { iconLink } from '@tp/service-kit/icons';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const SRC = join(HERE, 'src');
@@ -61,6 +62,7 @@ export const statHtml = (): string => `<!doctype html>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>tradeStat ${platformVersion()}</title>
+    ${iconLink('stat')}
     <link rel="stylesheet" href="/stat/app.css" />
   </head>
   <body>

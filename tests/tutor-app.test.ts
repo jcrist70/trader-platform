@@ -131,21 +131,25 @@ test('the tutor on the platform: Load, Play at 30×, FIRE Short fills on the sim
     assert.deepEqual([res.symbol, res.barCount, res.warmupCount, res.feedLabel, res.sessionBars?.length], ['RGTI', 10, 30, 'SIP', 40], 'warmup before 09:30, the regular session after');
     assert.equal((await tt.orders.placeLong({ symbol: 'RGTI', qty: 100, tol: 0.01, allowPartialFill: true })).ok, false, 'no replayed quote until it plays');
 
-    // Live Trader on the same instance refuses entries while the replay is loaded: its prices are the replay's.
+    // Live Trader on the same instance stays on the live market while the replay plays (0.24.6): none of the
+    // replay's quotes or trades reach it, and its orders go to its broker account as always.
     const { platformApi } = await import('../apps/trader/src/platform/api.ts');
     const live = platformApi({ master: { base: master.base, token: mTok }, engine: { base: engine.base, token: eTok } });
+    let liveHeard = 0;
+    live.onQuote((q) => q && liveHeard++);
+    live.onTapePrint(() => liveHeard++);
     try {
       await live.symbolSet('RGTI');
-      const refused = await live.orderLong({ symbol: 'RGTI', qty: 1, tol: 0.01, allowPartialFill: true, clickBid: 12, clickAsk: 12.01, smartEntryPricing: false, entrySampleMs: 0 });
-      assert.equal(refused.ok, false);
-      assert.match(refused.error ?? '', /replaying/);
+      const sent = await live.orderLong({ symbol: 'RGTI', qty: 1, tol: 0.01, allowPartialFill: true, clickBid: 12, clickAsk: 12.01, smartEntryPricing: false, entrySampleMs: 0 });
+      assert.doesNotMatch(sent.error ?? '', /replay/, 'no refusal for a replay');
+
+      await tt.replay.setSpeed(30);
+      assert.ok((await tt.replay.play()).ok);
+      await until(() => bars.find((b) => !b.partial), 'a finished candle', 8000);
+      assert.equal(liveHeard, 0, 'the replay never reaches Live Trader');
     } finally {
       live.close();
     }
-
-    await tt.replay.setSpeed(30);
-    assert.ok((await tt.replay.play()).ok);
-    await until(() => bars.find((b) => !b.partial), 'a finished candle', 8000);
     await until(() => replay.find((s) => s.playing && s.total === 10), 'replay panel playing');
     // The tape only rises, so a short at the bid on screen can always trade (a long at the ask may be left behind).
     const fire = await tt.orders.placeShort({ symbol: 'RGTI', qty: 100, tol: 0.01, allowPartialFill: true });
@@ -319,7 +323,9 @@ test('the tutor takes only the replay: the live market never reaches its chart, 
     await waitFor(() => (bars.length > 3 ? true : undefined), 10_000);
     assert.ok((await tt.replay.pause()).ok);
     await waitFor(() => (seen.some((e) => e.type === 'trade' && e.replay === true) ? true : undefined));
-    assert.ok(seen.filter((e) => e.type === 'trade').every((e) => e.replay === true), 'while the replay is loaded, only its trades are on the channel, each marked as the replay');
+    await waitFor(() => (seen.some((e) => e.type === 'trade' && e.price === 99) ? true : undefined));
+    assert.ok(seen.filter((e) => e.type === 'trade' && e.price === 99).every((e) => !e.replay), 'the live market goes on beside the replay, unmarked (0.24.6)');
+    assert.ok(seen.filter((e) => e.type === 'trade' && e.price !== 99).every((e) => e.replay === true), 'every replayed trade is marked');
     assert.ok(bars.every((b) => b.close < 50 && map.etDay(b.time * 1000) === DAY), 'every candle is the recorded day');
 
     // The master starts again (as after a crash): its replay is gone and the live market is on the channel.

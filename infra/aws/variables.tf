@@ -56,6 +56,12 @@ variable "github_repo" {
   default     = "jcrist70/trader-platform"
 }
 
+variable "github_repo_ids" {
+  description = "owner id/repository id of github_repo (api.github.com/repos/<owner/name>: owner.id, id). Repositories created after 2026-07-15 sign their jobs with these ids in the subject."
+  type        = string
+  default     = "10572785/1505856874"
+}
+
 variable "create_github_oidc_provider" {
   description = "false if this AWS account already has the GitHub Actions OIDC provider."
   type        = bool

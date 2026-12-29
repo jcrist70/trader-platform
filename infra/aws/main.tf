@@ -340,6 +340,12 @@ resource "aws_iam_openid_connect_provider" "github" {
 
 locals {
   github_oidc_arn = "arn:aws:iam::${local.account}:oidc-provider/token.actions.githubusercontent.com"
+  # GitHub names a job by owner and repository; for repositories created after 2026-07-15 (this one: 2026-12-21)
+  # it adds their fixed ids: repo:owner@ownerid/name@repoid:environment:prod. Both forms, each exact (0.24.4).
+  github_subjects = [
+    "repo:${var.github_repo}:environment:prod",
+    "repo:${split("/", var.github_repo)[0]}@${split("/", var.github_repo_ids)[0]}/${split("/", var.github_repo)[1]}@${split("/", var.github_repo_ids)[1]}:environment:prod",
+  ]
 }
 
 resource "aws_iam_role" "deploy" {
@@ -356,7 +362,7 @@ resource "aws_iam_role" "deploy" {
           "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
           # The workflow's ship job runs in the GitHub environment "prod" (limit that environment to the
           # main branch in GitHub's settings); GitHub then names the job by its environment, not its branch.
-          "token.actions.githubusercontent.com:sub" = "repo:${var.github_repo}:environment:prod"
+          "token.actions.githubusercontent.com:sub" = local.github_subjects
         }
       }
     }]

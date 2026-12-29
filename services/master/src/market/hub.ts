@@ -98,9 +98,9 @@ export class MarketHub {
     return this.config.fallback ? 'iex' : this.config.feed;
   }
 
-  /** The status clients see: during a replay its symbol list is the replay's. */
+  /** The live market's status (0.24.6: also during a replay, whose symbols are in its own status). */
   private view(): MarketStatus {
-    return this.replay ? { ...this.status, symbols: [...this.replay.symbols] } : this.status;
+    return this.status;
   }
 
   private makeStatus(state: MarketStatus['state'], message?: string): MarketStatus {
@@ -122,27 +122,28 @@ export class MarketHub {
 
   private makeStream(feed: Feed): AlpacaStream {
     return new AlpacaStream(ALPACA_STREAM_URL(feed, this.env), feed, () => this.keys(), {
-      // The live stream is always recorded; while a replay plays, only the replay is published.
+      // The live stream is always recorded and always published (0.24.6): a replay's events go out beside it,
+      // marked, so Live Trader stays on the market whatever the Tutor or the desk replays.
       onTrade: (t) => {
         this.share?.trade(t);
         // Symbols only members watch are passed on, never recorded or shown here.
         if (!this.config.watch.includes(t.symbol)) return;
         this.lastTrade.set(t.symbol, t);
         this.recorder.trade(t);
-        if (!this.replay) this.ctx.publish('market', t);
+        this.ctx.publish('market', t);
       },
       onQuote: (q) => {
         this.share?.quote(q);
         if (!this.config.watch.includes(q.symbol)) return;
         this.lastQuote.set(q.symbol, q);
         this.recorder.quote(q); // every raw quote is recorded; only the published stream is coalesced
-        if (!this.replay) this.pendingQuotes.set(q.symbol, q);
+        this.pendingQuotes.set(q.symbol, q);
       },
       onBar: (b) => {
         this.share?.bar(b);
         if (!this.config.watch.includes(b.symbol)) return;
         this.recorder.bar(b);
-        if (!this.replay) this.ctx.publish('market', b);
+        this.ctx.publish('market', b);
       },
       onState: (state, message) => this.setState(state, message),
       onError: (code) => {
@@ -325,6 +326,19 @@ export class MarketHub {
 
   // ------------------------------------------------------------ replay
 
+  /** The replay's coalesced quotes not yet sent (the live ones stay). */
+  private dropReplayQuotes(): void {
+    for (const k of this.pendingQuotes.keys()) if (k.endsWith(' replay')) this.pendingQuotes.delete(k);
+  }
+
+  /**
+   * The replay, when the caller asks for it (`?replay=1`, 0.24.6) and one is loaded. Without it every market route
+   * answers for the live market, so a replay left loaded never shows on a live screen.
+   */
+  private replayFor(req: Parameters<Route['handler']>[0]): Replay | undefined {
+    return queryOf(req).get('replay') === '1' ? this.replay : undefined;
+  }
+
   private replayStatus(): ReplayStatus {
     return this.replay ? this.replay.status() : { type: 'replay', state: 'off' };
   }
@@ -408,16 +422,19 @@ export class MarketHub {
         method: 'GET',
         path: '/v1/market',
         auth: true,
-        handler: () => ({
+        handler: (req) => {
+          const r = this.replayFor(req);
+          return {
           status: 200,
           body: {
             status: this.view(),
-            latest: this.replay
-              ? Object.fromEntries(this.replay.symbols.map((s) => [s, { trade: this.replay!.lastTrade.get(s), quote: this.replay!.lastQuote.get(s) }]))
+            latest: r
+              ? Object.fromEntries(r.symbols.map((s) => [s, { trade: r.lastTrade.get(s), quote: r.lastQuote.get(s) }]))
               : Object.fromEntries(this.config.watch.map((s) => [s, { trade: this.lastTrade.get(s), quote: this.lastQuote.get(s) }])),
             replay: this.replayStatus(),
           },
-        }),
+          };
+        },
       },
       {
         method: 'GET',
@@ -505,7 +522,7 @@ export class MarketHub {
                 },
                 quote: (q) => {
                   this.replayTap?.quote(q);
-                  this.pendingQuotes.set(q.symbol, { ...q, replay: true });
+                  this.pendingQuotes.set(`${q.symbol} replay`, { ...q, replay: true });
                 },
                 bar: (b) => this.ctx.publish('market', { ...b, replay: true }),
                 status: (st) => {
@@ -518,7 +535,7 @@ export class MarketHub {
             throw new HttpError(400, (err as Error).message);
           }
           this.replay?.stop();
-          this.pendingQuotes.clear();
+          this.dropReplayQuotes();
           this.replay = replay;
           this.replayTap?.status(replay.status());
           // A replay started part-way through the day: the book as it stood at that time.
@@ -565,7 +582,7 @@ export class MarketHub {
             else if (body.action === 'stop') {
               r.stop();
               this.replay = undefined;
-              this.pendingQuotes.clear();
+              this.dropReplayQuotes();
               this.replayTap?.status({ type: 'replay', state: 'off' });
               this.ctx.log('replay_stop', { day: r.day });
               this.ctx.publish('market', this.replayStatus());
@@ -616,7 +633,8 @@ export class MarketHub {
         auth: true,
         handler: async (req) => {
           const symbol = symbolParam(req);
-          if (this.replay) return { status: 200, body: MarketBars.parse({ symbol, feed: this.replay.feed, bars: await this.replayBars(symbol) }) };
+          const r = this.replayFor(req);
+          if (r) return { status: 200, body: MarketBars.parse({ symbol, feed: r.feed, bars: await this.replayBars(symbol) }) };
           const date = queryOf(req).get('date') ?? undefined;
           let used: Feed = this.feed;
           // An earlier day is SIP for everyone (0.20.2): Alpaca refuses a plan without SIP only the last 15 minutes.
@@ -641,10 +659,11 @@ export class MarketHub {
         auth: true,
         handler: async (req) => {
           const symbol = symbolParam(req);
-          const day = this.replay ? this.replay.day : etDay(new Date().toISOString());
-          const feed = this.replay ? this.replay.feed : this.feed;
-          const dir = this.replay?.golden ? join(goldenDir(this.recorder.status().store, this.replay.golden), symbol) : join(this.recorder.status().store, 'tapes', feed, day, symbol);
-          const marketBars = this.replay ? await this.replayBars(symbol) : await rest((f) => fetchBars(ALPACA_DATA_URL(this.env), requireKeys(), symbol, f, undefined));
+          const r = this.replayFor(req);
+          const day = r ? r.day : etDay(new Date().toISOString());
+          const feed = r ? r.feed : this.feed;
+          const dir = r?.golden ? join(goldenDir(this.recorder.status().store, r.golden), symbol) : join(this.recorder.status().store, 'tapes', feed, day, symbol);
+          const marketBars = r ? await this.replayBars(symbol) : await rest((f) => fetchBars(ALPACA_DATA_URL(this.env), requireKeys(), symbol, f, undefined));
           const bars = marketBars.map((b) => ({ time: Math.floor(Date.parse(b.t) / 1000), open: b.o, high: b.h, low: b.l, close: b.c, volume: b.v }));
           const trades = (await readTape(dir, 'trades')).map((t) => ({ tMs: Date.parse(String(t.ts)), p: Number(t.price), s: Number(t.size) }));
           const quotes = (await readTape(dir, 'quotes')).map((q) => ({ tMs: Date.parse(String(q.ts)), bid: Number(q.bid), ask: Number(q.ask) }));
@@ -686,7 +705,7 @@ export class MarketHub {
         auth: true,
         handler: async (req) => {
           const symbol = symbolParam(req);
-          if (this.replay) return { status: 200, body: await this.replaySnapshot(symbol) };
+          if (this.replayFor(req)) return { status: 200, body: await this.replaySnapshot(symbol) };
           const snap: MarketSnapshot = await rest((feed) => fetchSnapshot(ALPACA_DATA_URL(this.env), requireKeys(), symbol, feed));
           return { status: 200, body: snap };
         },

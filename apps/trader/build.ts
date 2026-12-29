@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { iconLink } from '@tp/service-kit/icons';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const SRC = join(HERE, 'src');
@@ -70,6 +71,7 @@ export const traderHtml = (): string => `<!doctype html>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Live Trader ${platformVersion()}</title>
+    ${iconLink('trader')}
     <link rel="stylesheet" href="/trader/app.css" />
   </head>
   <body>

@@ -399,14 +399,14 @@ function flushTape() {
 }
 
 // ---------------------------------------------------------------- actions
-async function loadSnap(s) { try { S.snap[s] = await api('/v1/market/snapshot?symbol=' + s); } catch (e) { showMsg('Snapshot for ' + s + ': ' + e.message); } }
+async function loadSnap(s) { try { S.snap[s] = await api('/v1/market/snapshot?symbol=' + s + (replayOn() ? '&replay=1' : '')); } catch (e) { showMsg('Snapshot for ' + s + ': ' + e.message); } }
 async function select(s) {
   S.sel = s; S.cur = null; $('tape').textContent = ''; $('tapeSym').textContent = '· ' + s; $('tkSym').textContent = s; renderTicket();
   renderWatch(); renderHeader();
   if (candles) { $('chartNote').style.display = 'flex'; $('chartNote').textContent = 'Loading today\'s bars for ' + s + '…'; }
   await loadSnap(s); renderHeader(); renderWatch();
   try {
-    const r = await api('/v1/market/bars?symbol=' + s);
+    const r = await api('/v1/market/bars?symbol=' + s + (replayOn() ? '&replay=1' : ''));
     if (S.sel !== s) return;
     setBars(r.bars.map((b) => ({ time: chartTime(b.t), o: b.o, h: b.h, l: b.l, c: b.c, v: b.v })));
     try { candles && chart.timeScale().scrollToRealTime(); } catch (err) { chartFailed(err); }
@@ -466,6 +466,8 @@ function connect() {
     const d = m.data;
     if (d.type === 'status') return applyStatus(d);
     if (d.type === 'replay') return applyReplay(d);
+    // Live and a replay share the channel (0.24.6): while the desk replays it shows the replay, otherwise live.
+    if ((d.type === 'quote' || d.type === 'trade' || d.type === 'bar') && !!d.replay !== !!replayOn()) return;
     if (d.type === 'quote') { S.quote[d.symbol] = d; if (d.symbol === S.sel) renderHeader(); schedulePosRender(); return; }
     if (d.type === 'trade') {
       S.last[d.symbol] = d;
@@ -567,7 +569,7 @@ $('rpStart').onclick = async () => {
 
 async function refresh() {
   try {
-    const r = await api('/v1/market');
+    const r = await api('/v1/market' + (replayOn() ? '?replay=1' : ''));
     applyStatus(r.status);
     if (r.replay) applyReplay(r.replay, true);
     for (const [s, v] of Object.entries(r.latest || {})) { if (v.trade) S.last[s] = v.trade; if (v.quote) S.quote[s] = v.quote; }
