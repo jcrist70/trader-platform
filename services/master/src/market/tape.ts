@@ -16,8 +16,9 @@
  */
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { replaceFile } from '@tp/instance';
+import { dropSummary, relOf, summaryFromRows } from '../catalog/summary.ts';
 import { readParquet, writeParquet, type ParquetColumn } from './parquet.ts';
 
 export type TapeKind = 'trades' | 'quotes' | 'bars';
@@ -231,6 +232,13 @@ export async function compactSymbolDay(symDir: string, symbol: string): Promise<
     }
     replaceFile(tmp, pq);
     for (const n of taken) unlinkSync(join(symDir, n));
+    // The new Parquet's summary, from the rows in hand (0.24.0); the JSON-lines tapes it replaced lose theirs.
+    // (Only for the store's own tapes: <store>/tapes/<feed>/<day>/<SYMBOL>.)
+    if (basename(resolve(symDir, '..', '..', '..')) === 'tapes') {
+      const store = resolve(symDir, '..', '..', '..', '..');
+      summaryFromRows(store, relOf(store, pq), rows);
+      for (const n of names) dropSummary(store, relOf(store, join(symDir, n)));
+    }
     out.push({ symbol, kind, rows: rows.length, jsonlBytes, parquetBytes: statSync(pq).size, sha256: h.digest('hex') });
   }
   return out;

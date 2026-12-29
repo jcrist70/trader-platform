@@ -16,6 +16,8 @@ export interface KindStats {
   rthMinutes: number;
   fromHistory: number;
   compacted: boolean;
+  /** 0.24.0: false until every tape of this kind is counted. */
+  counted?: boolean;
 }
 export interface CatalogRow {
   feed: 'iex' | 'sip';
@@ -29,6 +31,8 @@ export interface CatalogRow {
   complete: boolean;
   golden: string[];
   bytes: number;
+  /** 0.24.0: all its tapes counted. */
+  counted?: boolean;
 }
 export interface Bar {
   t: string;
@@ -156,7 +160,8 @@ export type BuiltBars = Record<string, Record<string, { day: string; bars?: numb
 
 export interface Api {
   hasStats: boolean;
-  catalog(refresh?: boolean): Promise<{ engine: string; store: string; rows: CatalogRow[] }>;
+  /** The list at once; `count`: count the chosen rows' tapes not counted yet (read once, kept). */
+  catalog(q?: { count?: boolean; feed?: string; symbol?: string; day?: string }): Promise<{ engine: string; store: string; rows: CatalogRow[] }>;
   replayInfo(): Promise<{ golden: { id: string; feed: string; day: string; symbols: string[]; createdAt: string; note?: string }[] }>;
   bars(day: string, symbol: string, feed?: string): Promise<{ feed: string; source: string; bars: Bar[] }>;
   recordDays(): Promise<{ day: string; events: number }[]>;
@@ -205,7 +210,13 @@ export function client(o: { master: Base; stats?: Base }): Api {
   const urls = new Map<string, string>();
   return {
     hasStats: !!s,
-    catalog: (refresh) => call(m, 'GET', `/v1/catalog${refresh ? '?refresh=1' : ''}`),
+    catalog: (q = {}) => {
+      const p = new URLSearchParams();
+      if (q.count) p.set('count', '1');
+      for (const k of ['feed', 'symbol', 'day'] as const) if (q[k]) p.set(k, q[k]!);
+      const s = p.toString();
+      return call(m, 'GET', `/v1/catalog${s ? `?${s}` : ''}`);
+    },
     replayInfo: () => call(m, 'GET', '/v1/replay'),
     bars: (day, symbol, feed) => call(m, 'GET', `/v1/replay/bars?day=${day}&symbol=${encodeURIComponent(symbol)}${feed ? `&feed=${feed}` : ''}`),
     recordDays: async () => (await call<{ days: { day: string; events: number }[] }>(m, 'GET', '/v1/stat/days')).days,

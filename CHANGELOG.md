@@ -2,6 +2,25 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.24.0] — 2026-12-29 — tradeStat's catalog lists at once; the tapes are counted when written
+
+### Changed
+
+- **The catalog lists, it does not count.** Days, symbols, feeds and sizes come from the folders, so the Data page opens at once, whatever the store holds. Before, the first open read every tape (1.3 GB on AWS).
+- **Counted when the data is written.** Each tape gets a small summary: records, first and last, the regular-session minutes it has data in, and how many records came from history. It is kept at `<store>/index/<the tape's path>.json`.
+  - **The recorder** brings its tapes' summaries up to date every half minute, reading only the lines added since.
+  - **A history fill** counts the rows it adds as they join the fill file.
+  - **Compaction** writes the Parquet's summary from the rows it already has.
+  - **Today's row** stays current: the catalog also reads a few MB of new lines itself when a summary is a little behind.
+- **Counted only what you open.** A day with no summary yet (recorded before 0.24.0) shows `…` until you open it; it is then counted once and kept. "Count N days (size, once)" counts the shown ones on request.
+- **Parquet tapes counted from their footer.** A Parquet compacted before 0.24.0 has its rows counted from the footer (the last few KB), with no column read. Its coverage comes from the recording's own gaps. The old way read the whole time column.
+- **Kept beside the store, by relative path.** The summaries travel with the store: the Mac to AWS, S3 and back. The old per-instance `state/catalog.json`, keyed by full paths (so the move to AWS made it count everything again), is removed.
+- **Safe for the tapes.** A tape only grows, so a summary is brought up to date from where it ended; the file's first bytes show it is still the same file, and a half-written last line waits. Tapes are read in 4 MB pieces, letting the master's other work run between them.
+
+### How to see it
+
+- `pnpm test` → `catalog`: listed with nothing counted and no tape read; one row counted on request and kept; growth read from where the summary ended; a half-written line waits; another file under the same name counted afresh; moved to another folder and still counted; compaction's summary from its rows; an old Parquet counted from its footer.
+
 ## [0.23.1] — 2026-12-29 — tradeStat's catalog on the small machine; a crashed service comes back
 
 ### Fixed

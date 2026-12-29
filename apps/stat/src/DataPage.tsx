@@ -13,10 +13,12 @@ export function DataPage({ api, say }: { api: Api; say: (m: string | null) => vo
   const [bars, setBars] = useState<{ bars: Bar[]; source: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const load = async (refresh = false) => {
+  const [counting, setCounting] = useState(false);
+  const key = (r: CatalogRow) => `${r.feed}/${r.day}/${r.symbol}`;
+  const load = async () => {
     setBusy(true);
     try {
-      const c = await api.catalog(refresh);
+      const c = await api.catalog();
       setRows(c.rows);
       setEngine(c.engine);
       setStore(c.store);
@@ -29,6 +31,23 @@ export function DataPage({ api, say }: { api: Api; say: (m: string | null) => vo
   useEffect(() => {
     void load();
   }, []);
+  // Count what is asked for (0.24.0): the opened row, or the shown rows on request; read once, kept.
+  const count = async (q: { feed?: string; symbol?: string; day?: string }) => {
+    setCounting(true);
+    try {
+      const c = await api.catalog({ ...q, count: true });
+      const fresh = new Map(c.rows.map((r) => [key(r), r]));
+      setRows((old) => (old ?? []).map((r) => fresh.get(key(r)) ?? r));
+      setPick((p) => (p ? (fresh.get(key(p)) ?? p) : p));
+    } catch (e) {
+      say(`Counting: ${(e as Error).message}`);
+    } finally {
+      setCounting(false);
+    }
+  };
+  useEffect(() => {
+    if (pick && pick.counted === false) void count({ feed: pick.feed, symbol: pick.symbol, day: pick.day });
+  }, [pick?.feed, pick?.day, pick?.symbol]);
   useEffect(() => {
     if (!pick) return;
     setBars(null);
@@ -36,10 +55,12 @@ export function DataPage({ api, say }: { api: Api; say: (m: string | null) => vo
       (b) => setBars(b),
       (e) => say(`Candles: ${(e as Error).message}`),
     );
-  }, [pick]);
+  }, [pick?.feed, pick?.day, pick?.symbol]);
 
   const shown = useMemo(() => (rows ?? []).filter((r) => (!feed || r.feed === feed) && (!symbol || r.symbol.includes(symbol.toUpperCase()))).sort((a, b) => b.day.localeCompare(a.day) || a.feed.localeCompare(b.feed) || a.symbol.localeCompare(b.symbol)), [rows, feed, symbol]);
   const total = shown.reduce((a, r) => a + r.bytes, 0);
+  const uncounted = shown.filter((r) => r.counted === false);
+  const uncountedBytes = uncounted.reduce((a, r) => a + r.bytes, 0);
   const symbols = [...new Set((rows ?? []).map((r) => r.symbol))].sort();
 
   return (
@@ -57,11 +78,17 @@ export function DataPage({ api, say }: { api: Api; say: (m: string | null) => vo
             <option key={s}>{s}</option>
           ))}
         </select>
-        <button onClick={() => void load(true)} disabled={busy}>
+        <button onClick={() => void load()} disabled={busy}>
           {busy ? 'Reading…' : 'Re-read'}
         </button>
+        {uncounted.length ? (
+          <button onClick={() => void count({ ...(feed ? { feed } : {}), ...(symbol ? { symbol } : {}) })} disabled={counting} title="Reads these tapes once and keeps their counts; new data is counted as it is written.">
+            {counting ? 'Counting…' : `Count ${uncounted.length} day${uncounted.length === 1 ? '' : 's'} (${bytes(uncountedBytes)}, once)`}
+          </button>
+        ) : null}
         <span className="muted small">
           {shown.length} symbol-days · {bytes(total)} · {engine} index over {store}
+          {uncounted.length ? ' · … = not counted yet: open a day to count it' : ''}
         </span>
       </section>
       {rows === null ? (
@@ -89,7 +116,7 @@ export function DataPage({ api, say }: { api: Api; say: (m: string | null) => vo
             </thead>
             <tbody>
               {shown.map((r) => (
-                <tr key={`${r.feed}/${r.day}/${r.symbol}`} className={pick === r ? 'sel' : ''} onClick={() => setPick(r)}>
+                <tr key={key(r)} className={pick && key(pick) === key(r) ? 'sel' : ''} onClick={() => setPick(r)}>
                   <td>{r.day}</td>
                   <td>{r.feed.toUpperCase()}</td>
                   <td>{r.symbol}</td>
@@ -100,14 +127,12 @@ export function DataPage({ api, say }: { api: Api; say: (m: string | null) => vo
                     <span className="small">{Math.round(r.tradeCoverage * 100)}%</span>
                     {r.complete ? <span className="ok small"> whole</span> : null}
                   </td>
-                  <td className="num">{r.trades?.records.toLocaleString() ?? '—'}</td>
-                  <td className="num">{r.quotes?.records.toLocaleString() ?? '—'}</td>
-                  <td className="num">{r.bars?.records.toLocaleString() ?? '—'}</td>
-                  <td className="num">{r.trades?.fromHistory ? r.trades.fromHistory.toLocaleString() : '—'}</td>
+                  <td className="num">{n(r.trades)}</td>
+                  <td className="num">{n(r.quotes)}</td>
+                  <td className="num">{n(r.bars)}</td>
+                  <td className="num">{r.trades?.counted === false ? '…' : r.trades?.fromHistory ? r.trades.fromHistory.toLocaleString() : '—'}</td>
                   <td className="small">{gapText(r)}</td>
-                  <td className="small">
-                    {etTime(r.trades?.first ?? r.quotes?.first)} – {etTime(r.trades?.last ?? r.quotes?.last)}
-                  </td>
+                  <td className="small">{r.counted === false && !(r.trades?.first ?? r.quotes?.first) ? '…' : `${etTime(r.trades?.first ?? r.quotes?.first)} – ${etTime(r.trades?.last ?? r.quotes?.last)}`}</td>
                   <td className="num">{bytes(r.bytes)}</td>
                   <td>{r.golden.length ? <span className="badge" title={r.golden.join('\n')}>golden</span> : null}</td>
                 </tr>
@@ -127,6 +152,12 @@ export function DataPage({ api, say }: { api: Api; say: (m: string | null) => vo
       ) : null}
     </div>
   );
+}
+
+/** A kind's records: '…' until counted (0.24.0). */
+function n(k?: { records: number; counted?: boolean }): string {
+  if (!k) return '—';
+  return k.counted === false ? '…' : k.records.toLocaleString();
 }
 
 function gapText(r: CatalogRow): string {

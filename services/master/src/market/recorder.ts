@@ -10,8 +10,9 @@
  *
  * The store is TP_STORE if set; else <TP_HOME>/store; else the platform data folder's `store`.
  */
+import { extend } from '../catalog/summary.ts';
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import type { MarketBar, MarketQuote, MarketTrade, Mode } from '@tp/contracts';
 import { storeRoot } from '@tp/instance';
 import { readCompacted } from './tape.ts';
@@ -64,6 +65,9 @@ export class Recorder {
   private feed: Feed = 'sip';
   private buffers = new Map<string, string[]>();
   private flushTimer: NodeJS.Timeout | undefined;
+  /** Tapes appended to since their summaries were last brought up to date (0.24.0). */
+  private touched = new Set<string>();
+  private summaryTimer: NodeJS.Timeout | undefined;
   private lockTimer: NodeJS.Timeout | undefined;
   private stats: RecorderStats;
 
@@ -87,6 +91,8 @@ export class Recorder {
       if (!this.haveLock) this.tryLock();
     }, Number(this.env.TP_RECORDER_LOCK_POLL_MS ?? 5000));
     this.flushTimer = setInterval(() => this.flush(), 500);
+    // The tapes' summaries, counted as they are written (0.24.0): every half minute only the new lines are read.
+    this.summaryTimer = setInterval(() => void this.summarize(), Number(this.env.TP_SUMMARY_MS ?? 30_000));
     return () => this.stop();
   }
 
@@ -120,6 +126,7 @@ export class Recorder {
   private stop(): void {
     clearInterval(this.flushTimer);
     clearInterval(this.lockTimer);
+    clearInterval(this.summaryTimer);
     if (this.haveLock) {
       if (this.live) this.segment('stop', 'master stopping');
       this.flush();
@@ -198,9 +205,25 @@ export class Recorder {
       try {
         mkdirSync(join(file, '..'), { recursive: true });
         appendFileSync(file, lines.join('\n') + '\n');
+        if (/(trades|quotes|bars)\.jsonl$/.test(rel)) this.touched.add(rel.split(sep).join('/'));
       } catch (err) {
         this.log('recorder_write_error', { file, message: (err as Error).message });
       }
+    }
+  }
+
+  private summarizing = false;
+  private async summarize(): Promise<void> {
+    if (this.summarizing || !this.touched.size) return;
+    this.summarizing = true;
+    const rels = [...this.touched];
+    this.touched.clear();
+    try {
+      for (const rel of rels) await extend(this.root, rel);
+    } catch (err) {
+      this.log('summary_error', { message: (err as Error).message });
+    } finally {
+      this.summarizing = false;
     }
   }
 
