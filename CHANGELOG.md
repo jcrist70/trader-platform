@@ -2,6 +2,17 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.24.2] — 2026-12-29 — the GitHub ship passes typecheck
+
+### Fixed
+
+- **`pnpm typecheck` failed on a clean install (the GitHub ship).** The app builds take esbuild's types, and a test opens a WebSocket with `ws`, but the root package declared neither: they came along with `tsx` and the services, so they resolved only where something had put them at the top of `node_modules`. The root now declares `esbuild` and `ws` (dev), at the versions the lockfile already has; nothing new is downloaded.
+
+### How to see it
+
+- On the Mac, `pnpm install` once, then `pnpm typecheck`.
+- Merge to main: the GitHub test job passes typecheck.
+
 ## [0.24.1] — 2026-12-29 — the Tutor shows the recorded session only
 
 ### Fixed
