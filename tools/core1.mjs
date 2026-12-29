@@ -8,6 +8,7 @@
  *   pnpm core1 user --mode prod                         everyone's cells on CORE1
  *   pnpm core1 secrets list --mode prod                 names only, never values
  *   pnpm core1 status | start | stop                    is CORE1 on; turn it on or off now (it also runs 06:00–18:00 ET by itself)
+ *   pnpm core1 journal [lines]                          the platform's own output on CORE1 (crashes, out of memory) and memory now
  *   pnpm core1 restart                                  restart the platform's services (a replaced key counts at once)
  *   pnpm core1 logs [name] [service] [lines]            the last log lines, everyone's or one person's
  *                                                       (e.g. pnpm core1 logs Anna master 80); values are never logged
@@ -71,11 +72,14 @@ for (const [name, dir] of places) {
 }`;
 const logs = argv[0] === 'logs';
 const restart = argv[0] === 'restart';
+const journal = argv[0] === 'journal';
 const script = [
   'set -euo pipefail',
   'set -a; . /etc/trader-platform.env; set +a',
   'cd /home/trader/app',
-  restart
+  journal
+    ? `free -m; echo; echo "Out-of-memory kills (kernel):"; (journalctl -k --no-pager -n 2000 | grep -i -E 'out of memory|oom-kill|killed process' | tail -n 5) || echo "  none"; echo; journalctl -u tp-platform --no-pager -o cat -n ${Number(argv[1]) || 60}`
+    : restart
     ? 'systemctl restart tp-platform && echo "The platform restarted; it answers again in about half a minute."'
     : logs
     ? `exec sudo -u trader --preserve-env env HOME=/home/trader PATH=/usr/local/bin:/usr/bin:/bin node -e ${q(LOGS)} ${argv.slice(1).map(q).join(' ')}`

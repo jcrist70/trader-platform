@@ -13,7 +13,8 @@
  * from the history planner's own reckoning (live spans from segments.jsonl, filled spans from fills.jsonl), so
  * the catalog and `pnpm tapes fill` always agree on what is missing.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs';
+import { StringDecoder } from 'node:string_decoder';
 import { dirname, join } from 'node:path';
 import { replaceFile } from '@tp/instance';
 import { filledSpans, KINDS, kindGaps, liveSpans, sessionOf, type Kind } from '../market/history.ts';
@@ -219,23 +220,42 @@ const gapCoverage = (gapSec?: number) => Math.max(0, Math.round((1 - (gapSec ?? 
  * quotes carry "ts", bars "t"; the arrival time "rx" is not the market's time and is not used.
  */
 export function scanJsonl(file: string, session: { from: number; to: number }): FileStats & { minuteList: number[] } {
-  const text = readFileSync(file, 'utf8');
   const minutes = new Set<number>();
   let records = 0;
+  let bytes = 0;
   let first: string | undefined;
   let last: string | undefined;
   const re = /"(?:ts|t)":"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z?)"/g;
-  for (const line of text.split('\n')) {
-    if (!line) continue;
+  const line = (l: string) => {
+    if (!l) return;
     re.lastIndex = 0;
-    const m = re.exec(line);
-    if (!m) continue;
+    const m = re.exec(l);
+    if (!m) return;
     records++;
     const ts = m[1]!;
     if (!first || ts < first) first = ts;
     if (!last || ts > last) last = ts;
     const ms = Date.parse(ts.slice(0, 19) + 'Z');
     if (ms >= session.from && ms < session.to) minutes.add(Math.floor(ms / 60_000));
+  };
+  // Read in 4 MB pieces (0.23.1): a day's quotes can be hundreds of MB, and the whole file as one string (with its
+  // lines split out) ran the hosted platform's small machine out of memory.
+  const fd = openSync(file, 'r');
+  try {
+    const buf = Buffer.alloc(4 << 20);
+    const dec = new StringDecoder('utf8');
+    let carry = '';
+    for (;;) {
+      const n = readSync(fd, buf, 0, buf.length, null);
+      if (!n) break;
+      bytes += n;
+      const parts = (carry + dec.write(buf.subarray(0, n))).split('\n');
+      carry = parts.pop() ?? '';
+      for (const p of parts) line(p);
+    }
+    line(carry + dec.end());
+  } finally {
+    closeSync(fd);
   }
-  return { records, bytes: Buffer.byteLength(text), rthMinutes: minutes.size, ...(first ? { first } : {}), ...(last ? { last } : {}), minuteList: [...minutes] };
+  return { records, bytes, rthMinutes: minutes.size, ...(first ? { first } : {}), ...(last ? { last } : {}), minuteList: [...minutes] };
 }

@@ -16,8 +16,11 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const prod = process.argv.includes('--prod');
 const mode = prod ? 'prod' : (process.env.TP_MODE ?? 'dev');
 const services = ['master', 'order-engine', 'stats', 'community', 'gateway'];
-const children = services.map((svc) => {
-  const child = spawn(process.execPath, ['--import', 'tsx', ...(prod || process.env.TP_NO_WATCH === '1' ? [] : ['--watch']), `services/${svc}/src/main.ts`], {
+const watching = !(prod || process.env.TP_NO_WATCH === '1');
+let stopping = false;
+const children = [];
+const start = (svc, i) => {
+  const child = spawn(process.execPath, ['--import', 'tsx', ...(watching ? ['--watch'] : []), `services/${svc}/src/main.ts`], {
     cwd: ROOT,
     env: { ...process.env, TP_MODE: mode, TP_STOP_ON_STDIN_CLOSE: '1' },
     stdio: ['pipe', 'pipe', 'pipe'],
@@ -34,8 +37,25 @@ const children = services.map((svc) => {
   };
   pipe(child.stdout, process.stdout);
   pipe(child.stderr, process.stderr);
+  // Without watching (PROD, and the hosted platform), a service that ends on its own is started again
+  // (0.23.1): the others keep running, and a crash (out of memory, say) does not leave the platform half up.
+  // Quick repeats wait longer, up to a minute.
+  child.on('exit', (code, signal) => {
+    if (stopping || watching) return;
+    const quick = Date.now() - child.startedAt < 60_000;
+    child.backoff = quick ? Math.min((child.backoff ?? 1000) * 2, 60_000) : 1000;
+    process.stderr.write(`${tag} ended (${signal ?? `code ${code}`}); starting it again in ${child.backoff / 1000} s\n`);
+    setTimeout(() => {
+      if (stopping) return;
+      const next = start(svc, i);
+      next.backoff = child.backoff;
+      children[i] = next;
+    }, child.backoff);
+  });
+  child.startedAt = Date.now();
   return child;
-});
+};
+services.forEach((svc, i) => (children[i] = start(svc, i)));
 
 // One browser tab, signed in, once everything answers (not again when a service restarts on a code change).
 if (!process.argv.includes('--no-open') && process.env.TP_NO_OPEN !== '1') {
@@ -44,7 +64,6 @@ if (!process.argv.includes('--no-open') && process.env.TP_NO_OPEN !== '1') {
   for (const [stream, out] of [[opener.stdout, process.stdout], [opener.stderr, process.stderr]]) stream.on('data', (d) => out.write(String(d).split(/\r?\n/).filter(Boolean).map((l) => `${tag} ${l}\n`).join('')));
 }
 
-let stopping = false;
 const stop = () => {
   if (stopping) return;
   stopping = true;

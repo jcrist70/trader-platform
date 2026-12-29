@@ -2,6 +2,18 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.23.1] — 2026-12-29 — tradeStat's catalog on the small machine; a crashed service comes back
+
+### Fixed
+
+- **tradeStat's catalog on AWS ("Catalog: socket hang up").** Indexing the store read each recorded tape whole, as one string with its lines split out. A day's quotes can be hundreds of MB, more than CORE1's memory allows. Tapes are now read in 4 MB pieces, with the same counts.
+- **A service that ended on its own stayed down** under `pnpm start` and on the hosted platform (no file watching to restart it). It is now started again: after 1 second, longer if it keeps ending (up to a minute). The others keep running throughout.
+
+### Added
+
+- **Tests:** each test file may take up to 5 minutes (it was 30 seconds); the gateway's had grown past 30 with each person's accounts. Tests keep their own, tighter limits.
+- **`pnpm core1 journal [lines]`:** the platform's own output on CORE1 (crashes, out of memory), the kernel's out-of-memory kills, and memory now.
+
 ## [0.23.0] — 2026-12-29 — 2-step sign-in; the owner's Admin page
 
 ### Added

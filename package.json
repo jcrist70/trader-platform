@@ -1,6 +1,6 @@
 {
   "name": "trader-platform",
-  "version": "0.23.0",
+  "version": "0.23.1",
   "private": true,
   "description": "Trader platform rev2: order engine and master services, shared contracts, PROD/DEV/TEST instances.",
   "type": "module",
@@ -10,7 +10,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "node --import tsx --test --test-timeout=30000 --test-reporter=spec \"tests/*.test.ts\"",
+    "test": "node --import tsx --test --test-timeout=300000 --test-reporter=spec \"tests/*.test.ts\"",
     "check:architecture": "node tools/check-architecture.mjs",
     "specs": "node --import tsx tools/gen-specs.ts",
     "dev:master": "node tools/run.mjs master --mode dev --watch",

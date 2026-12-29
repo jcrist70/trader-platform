@@ -127,6 +127,7 @@ aws login
 | A member's passcode | Admin → Members → New passcode (a one-time link; their 2-step stays) |
 | A member's phone lost | Admin → Members → Reset 2-step (they set it up again at their next sign-in) |
 | Everyone's services on CORE1 | `pnpm core1 user --mode prod` |
+| Crashes, out of memory, memory now | `pnpm core1 journal 80` |
 | Restart the platform's services | `pnpm core1 restart` (about half a minute of "asleep") |
 | Keys in SSM (names only) | `TP_SECRET_STORE=aws pnpm secrets list --mode prod` |
 | Add a key to SSM | `TP_SECRET_STORE=aws pnpm secrets set ai.anthropic --mode prod` (or `broker.<id>`, `data.alpaca`). A new key counts at once; a replaced or removed one within 5 minutes, or at once after `pnpm core1 restart` |
