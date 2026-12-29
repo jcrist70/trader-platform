@@ -24,6 +24,8 @@ export interface Who {
   id: string;
   name: string;
   role: 'owner' | 'member';
+  /** 2-step (0.23.0): the next page load asks for a code (12 hours on, or the market opened since). */
+  mfaStale?: boolean;
 }
 
 interface Support {
@@ -178,11 +180,17 @@ export class Front {
     const base = this.community();
     if (!base) return undefined;
     const r = await fetch(`${base}/api/me`, { headers: { cookie: `tpc=${token}` }, signal: AbortSignal.timeout(3000) }).catch(() => undefined);
-    const body = r?.ok ? ((await r.json()) as { member?: Who }) : undefined;
-    const who = body?.member && typeof body.member.id === 'string' ? { id: body.member.id, name: body.member.name, role: body.member.role } : null;
+    const body = r?.ok ? ((await r.json()) as { member?: Who; mfa?: { stale?: boolean } }) : undefined;
+    const who = body?.member && typeof body.member.id === 'string' ? { id: body.member.id, name: body.member.name, role: body.member.role, ...(body.mfa?.stale ? { mfaStale: true } : {}) } : null;
     this.who.set(session, { who, at: Date.now() });
     if (this.who.size > 500) for (const [k, v] of this.who) if (Date.now() - v.at > 60_000) this.who.delete(k);
     return who ? { who, session } : undefined;
+  }
+
+  /** Drop what the gateway remembers about this cookie's sign-in. */
+  forget(req: IncomingMessage): void {
+    const token = /(?:^|;\s*)tpc=([^;]+)/.exec(req.headers.cookie ?? '')?.[1];
+    if (token) this.who.delete(createHash('sha256').update(token).digest('hex'));
   }
 
   /** The cell a session reaches: its own (null for the owner), or the member the owner is supporting. */
@@ -217,7 +225,11 @@ export class Front {
     const toCell = MASTER_PATHS.test(path) ? 'master' : CELL_PREFIX.exec(path)?.[1];
     const ownApi = path === '/c' || path.startsWith('/c/');
 
-    if (!toCell && !ownApi) return this.toCommunity(req, res);
+    if (!toCell && !ownApi) {
+      // Signing in or out, or giving a 2-step code, changes who this is: ask the community afresh next time.
+      if (req.method === 'POST' && /^\/api\/(signin|signout|join|setup|mfa\/)/.test(path)) this.forget(req);
+      return this.toCommunity(req, res);
+    }
 
     // Changes must come from a page of this very address (the community's rule, kept for the tools).
     if (!['GET', 'HEAD'].includes(req.method ?? 'GET') && !this.sameOrigin(req)) return sendJson(res, 403, { error: 'origin', detail: 'cross-site request refused' });
@@ -229,6 +241,12 @@ export class Front {
         return void res.end();
       }
       return sendJson(res, 401, { error: 'unauthorized', detail: 'Sign in to the community first.' });
+    }
+    // 2-step (0.23.0): opening a tool's page after 12 hours, or after the market opened, asks for a code first.
+    // Only a page load: the screens' own requests (orders included) are never stopped for it.
+    if (id.who.mfaStale && req.method === 'GET' && (req.headers['sec-fetch-dest'] === 'document' || (req.headers.accept ?? '').includes('text/html')) && toCell === 'master' && !/^\/v1\/|^\/ws$/.test(path)) {
+      res.writeHead(302, { location: `/?next=${encodeURIComponent(path + url.search)}`, 'cache-control': 'no-store' });
+      return void res.end();
     }
     const { cell, support } = this.cellOf(id.who, id.session);
 

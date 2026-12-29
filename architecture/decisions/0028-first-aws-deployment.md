@@ -94,7 +94,7 @@ Cost is controlled by the instance's size and its hours (§1), not by Kubernetes
 
 - `infra/aws/`: Terraform (bootstrap state bucket; CORE1, its subnet, route through WEB1, S3 endpoint, security groups, S3 bucket, instance role, schedules, GitHub OIDC deploy role), CORE1's first-boot script and systemd units (`tp-data`, `tp-data-push.timer`, `tp-platform`), `update.sh` (install, switch, check, roll back), WEB1's `trader.conf` as a Terraform output (with the asleep page), `web1-forward.sh`, and a README with every step.
 - The `aws` credential store (SSM, Signature v4 in plain Node), the gateway behind nginx (`TP_GATEWAY_PROXY_FROM`), `pnpm ship`, and `.github/workflows/ship-prod.yml`.
-- Still to come: 2-step codes, My account, Admin (§4, §5); k3s (§7).
+- 0.22.0–0.23.0: My account (paper accounts, passcode, devices, market data, the coach's key), 2-step sign-in required on AWS, and the owner's Admin page (§4, §5). Still to come: k3s (§7).
 
 ## Consequences
 

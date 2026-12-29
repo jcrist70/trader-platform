@@ -5,11 +5,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { get, live, post, type AiAccess, type Member, type Page, type Step } from './api';
 import { Auth } from './Auth';
+import { CodeStep } from './Mfa';
 import { Home } from './Home';
 import { Chat } from './Chat';
 import { Feed } from './Feed';
 import { Milestones } from './Milestones';
 import { Family } from './Family';
+import { Admin } from './Admin';
 import { Settings } from './Settings';
 import { Practice } from './Practice';
 import { Coach } from './Coach';
@@ -32,6 +34,8 @@ export interface Ctx {
   refresh: () => void;
   say: (msg: string) => void;
   setAi: (a: AiAccess) => void;
+  /** 2-step (0.23.0). */
+  mfa: { on: boolean; required: boolean; stale: boolean; recoveryLeft: number };
 }
 
 const NAV: { id: Page; label: string; hint: string; icon: string; owner?: boolean }[] = [
@@ -42,7 +46,8 @@ const NAV: { id: Page; label: string; hint: string; icon: string; owner?: boolea
   { id: 'milestones', label: 'Milestones', hint: 'Goals the platform tracks', icon: 'star' },
   { id: 'coach', label: 'Coach', hint: 'Ask the AI about how it went', icon: 'coach' },
   { id: 'tools', label: 'Tools', hint: 'Live Trader, Tutor, tradeStat, desk: your own', icon: 'tools' },
-  { id: 'family', label: 'Family', hint: 'Invite people, manage members', icon: 'people', owner: true },
+  { id: 'family', label: 'Family', hint: 'Invite people, who is in', icon: 'people', owner: true },
+  { id: 'admin', label: 'Admin', hint: 'Members, sign-ins, services, keys, audit', icon: 'shield', owner: true },
   { id: 'settings', label: 'My account', hint: 'Alpaca accounts, passcode, devices, the coach', icon: 'gear' },
 ];
 
@@ -68,7 +73,8 @@ function pageFromPath(): { page: Page; arg?: string } {
 }
 
 function Shell({ onOut }: { onOut: () => void }) {
-  const [me, setMe] = useState<{ member: Member; ai: AiAccess; startHere: Step[]; unread: Record<string, number> } | null>(null);
+  type Mfa = { on: boolean; required: boolean; stale: boolean; recoveryLeft: number };
+  const [me, setMe] = useState<{ member: Member; ai: AiAccess; startHere: Step[]; unread: Record<string, number>; mfa?: Mfa } | null>(null);
   const [members, setMembers] = useState<Map<string, Member>>(new Map());
   const [online, setOnline] = useState<Set<string>>(new Set());
   const [up, setUp] = useState(true);
@@ -79,7 +85,7 @@ function Shell({ onOut }: { onOut: () => void }) {
   const toastT = useRef<number | undefined>(undefined);
 
   const refresh = useCallback(() => {
-    get<{ member: Member; ai: AiAccess; startHere: Step[]; unread: Record<string, number> }>('/api/me').then(setMe, (e) => (e.status === 401 ? onOut() : undefined));
+    get<{ member: Member; ai: AiAccess; startHere: Step[]; unread: Record<string, number>; mfa?: Mfa }>('/api/me').then(setMe, (e) => (e.status === 401 ? onOut() : undefined));
     get<{ members: Member[]; online: string[] }>('/api/members').then((r) => {
       setMembers(new Map(r.members.map((m) => [m.id, m])));
       setOnline(new Set(r.online));
@@ -141,11 +147,38 @@ function Shell({ onOut }: { onOut: () => void }) {
             refresh,
             say,
             setAi: (ai) => setMe({ ...me, ai }),
+            mfa: me.mfa ?? { on: false, required: false, stale: false, recoveryLeft: 0 },
           }
         : null,
     [me, members, online, go, route.arg, on, refresh, say],
   );
   if (!ctx) return <div className="center muted">Loading…</div>;
+  // 2-step (0.23.0): 12 hours on, or the market opened since the last code: ask once, at this page load.
+  if (ctx.mfa.stale && !location.pathname.startsWith('/embed/'))
+    return (
+      <div className="auth">
+        <div className="card auth-card">
+          <div className="auth-brand">Community</div>
+          <CodeStep
+            name={ctx.me.name}
+            why={'It has been a while (12 hours, or the market opened since your last code).'}
+            onDone={() => {
+              const next = new URLSearchParams(location.search).get('next');
+              if (next && next.startsWith('/') && !next.startsWith('//')) return location.assign(next);
+              refresh();
+            }}
+          />
+        </div>
+      </div>
+    );
+  {
+    // Sent here by the gateway's check, but already fresh (another tab gave the code): straight on.
+    const next = new URLSearchParams(location.search).get('next');
+    if (next && next.startsWith('/') && !next.startsWith('//')) {
+      location.assign(next);
+      return <div className="center muted">Opening…</div>;
+    }
+  }
   // Inside the Tutor: the coach alone, no menu; links that would leave it open the community in a new tab.
   if (location.pathname.startsWith('/embed/')) {
     const embedCtx: Ctx = { ...ctx, go: (page, arg) => void window.open(`/${page === 'home' ? '' : page}${arg ? `/${encodeURIComponent(arg)}` : ''}`, '_blank', 'noopener') };
@@ -229,6 +262,7 @@ function Shell({ onOut }: { onOut: () => void }) {
           {route.page === 'coach' ? <Coach ctx={ctx} /> : null}
           {route.page === 'tools' ? <Tools ctx={ctx} /> : null}
           {route.page === 'family' && ctx.me.role === 'owner' ? <Family ctx={ctx} /> : null}
+          {route.page === 'admin' && ctx.me.role === 'owner' ? <Admin ctx={ctx} /> : null}
           {route.page === 'settings' ? <Settings ctx={ctx} onOut={onOut} /> : null}
         </main>
       </div>

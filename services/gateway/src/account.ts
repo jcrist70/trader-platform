@@ -244,6 +244,23 @@ export function accountApi(cells: Cells, front: () => Front, names: (req: Incomi
       sendJson(res, 200, { share: on, data: cells.usesShare(user) ? 'shared' : marks(user).dataFrom ? 'own' : 'none' });
       return true;
     }
+    // Paper or live, per person (0.23.0): the order engine refuses live accounts unless this says live. Live keys
+    // are not taken yet (paper first): the switch is the owner's decision, kept for when they are.
+    const pol = /^\/c\/cells\/([^/]+)\/policy$/.exec(path);
+    if (m === 'PUT' && pol) {
+      const user = pol[1]!;
+      if (!(await names(req)).has(user) || user === ctx.who.id) {
+        sendJson(res, 404, { error: 'not_found', detail: 'no such member' });
+        return true;
+      }
+      const live = (await body(req)).live === true;
+      cells.ensureFolder(user);
+      writeFileSync(join(cells.root(user), 'config', 'policy.json'), JSON.stringify({ live }, null, 2) + '\n');
+      log('policy_set', { user, live });
+      if (cells.running(user)) await cells.restart(user);
+      sendJson(res, 200, { live });
+      return true;
+    }
     const act = /^\/c\/cells\/([^/]+)\/(restart|stop)$/.exec(path);
     if (m === 'POST' && act) {
       const user = act[1]!;
@@ -253,6 +270,7 @@ export function accountApi(cells: Cells, front: () => Front, names: (req: Incomi
       }
       if (act[2] === 'stop') cells.stop(user);
       else await cells.restart(user);
+      log(act[2] === 'stop' ? 'cell_stop' : 'cell_restart', { user });
       sendJson(res, 200, { cell: await cells.view(user) });
       return true;
     }

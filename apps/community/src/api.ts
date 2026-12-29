@@ -104,7 +104,7 @@ export interface Invite {
   expiresAt: string;
 }
 
-export type Page = 'home' | 'chat' | 'feed' | 'milestones' | 'practice' | 'coach' | 'tools' | 'family' | 'settings';
+export type Page = 'home' | 'chat' | 'feed' | 'milestones' | 'practice' | 'coach' | 'tools' | 'family' | 'admin' | 'settings';
 
 export class ApiError extends Error {
   constructor(

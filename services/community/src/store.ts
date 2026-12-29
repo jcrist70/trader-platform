@@ -31,6 +31,8 @@ export interface Member {
   aiUse?: Partial<Record<'anthropic' | 'openai', boolean>>;
   /** Their own key per provider (never the key): added by themselves, or given by the owner. */
   aiKeys?: Partial<Record<'anthropic' | 'openai', { by: 'self' | 'owner'; setAt: string; end: string }>>;
+  /** 2-step sign-in (0.23.0): on since; the recovery codes' hashes (each used once); the last code's step. */
+  mfa?: { since: string; recovery: string[]; last?: number };
 }
 
 export interface Invite {
@@ -49,6 +51,10 @@ export interface Session {
   memberId: string;
   createdAt: string;
   lastSeen: string;
+  /** 2-step (0.23.0): signed in with the passcode, waiting for the code (or for the person to set it up). */
+  pending?: 'code' | 'enroll';
+  /** When this sign-in last gave a 2-step code. */
+  mfaAt?: string;
 }
 
 export interface Room {

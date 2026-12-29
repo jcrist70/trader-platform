@@ -8,7 +8,6 @@ export function Family({ ctx }: { ctx: Ctx }) {
   const [invites, setInvites] = useState<Invite[]>([]);
   const [addresses, setAddresses] = useState<string[]>([]);
   const [hosted, setHosted] = useState(false);
-  const [resetLink, setResetLink] = useState<{ name: string; link: string } | null>(null);
   const [forName, setForName] = useState('');
   const [made, setMade] = useState<{ invite: Invite; links: string[] } | null>(null);
   const load = () =>
@@ -103,8 +102,6 @@ export function Family({ ctx }: { ctx: Ctx }) {
           ))}
         </section>
       ) : null}
-      <CoachForMembers ctx={ctx} />
-      <Cells ctx={ctx} />
       {hosted ? null : (
       <details className="card help-card">
         <summary>
@@ -127,17 +124,6 @@ export function Family({ ctx }: { ctx: Ctx }) {
       )}
       <section className="card">
         <h3>Members · {members.length}</h3>
-        {resetLink ? (
-          <div className="invite-made">
-            <div className="eyebrow">Send {resetLink.name} this link to choose a new passcode (once, within a day)</div>
-            <div className="row">
-              <code className="grow">{resetLink.link}</code>
-              <button className="btn primary" onClick={() => void copy(resetLink.link)}>
-                Copy link
-              </button>
-            </div>
-          </div>
-        ) : null}
         {members.map((m) => (
           <div key={m.id} className="row line">
             <Avatar m={m} />
@@ -145,35 +131,11 @@ export function Family({ ctx }: { ctx: Ctx }) {
               <b>{m.name}</b> <span className="muted small">{m.role === 'owner' ? 'owner' : `joined ${when(m.createdAt)}`}</span>
             </span>
             {ctx.online.has(m.id) ? <span className="ok small">online</span> : null}
-            {m.role !== 'owner' ? (
-              <button
-                className="link small"
-                title="A one-time link, valid a day, to choose a new passcode. Their name stays."
-                onClick={() =>
-                  void post<{ links: string[] }>(`/api/members/${m.id}/reset`).then(
-                    (r) => {
-                      setResetLink({ name: m.name, link: r.links[0] ?? '' });
-                      void load();
-                    },
-                    (err) => ctx.say((err as Error).message),
-                  )
-                }
-              >
-                New passcode
-              </button>
-            ) : null}
-            {m.role !== 'owner' ? (
-              <button
-                className="link small"
-                onClick={() => {
-                  if (confirm(`Remove ${m.name}? They are signed out and cannot sign in again. Their posts stay.`)) void del(`/api/members/${m.id}`).then(() => ctx.refresh());
-                }}
-              >
-                Remove
-              </button>
-            ) : null}
           </div>
         ))}
+        <button className="link small mt" onClick={() => ctx.go('admin')}>
+          New passcodes, 2-step, sign-ins, services, the coach, removing someone: Admin →
+        </button>
       </section>
     </div>
   );
@@ -195,7 +157,7 @@ interface CellRow {
  * idle. The owner can restart or stop one, and open a member's tools to help them (support: looking only until you
  * confirm a change; the member sees every visit).
  */
-function Cells({ ctx }: { ctx: Ctx }) {
+export function Cells({ ctx }: { ctx: Ctx }) {
   const [rows, setRows] = useState<{ cells: CellRow[]; members: { user: string; name: string }[] } | null>(null);
   const load = () => get<{ cells: CellRow[]; members: { user: string; name: string }[] }>('/c/cells').then(setRows, () => setRows(null));
   useEffect(() => {
@@ -277,7 +239,7 @@ function Cells({ ctx }: { ctx: Ctx }) {
  * The coach, per person (0.22.1): let someone use your Anthropic or OpenAI key, give them a key of their own, or
  * leave it to them to add theirs. Keys go in over https and are never shown again; only their last four characters.
  */
-function CoachForMembers({ ctx }: { ctx: Ctx }) {
+export function CoachForMembers({ ctx }: { ctx: Ctx }) {
   type Mark = { by: 'self' | 'owner'; setAt: string; end: string };
   type Row = { id: string; use: Partial<Record<'anthropic' | 'openai', boolean>>; keys: Partial<Record<'anthropic' | 'openai', Mark>> };
   const [rows, setRows] = useState<Row[] | null>(null);

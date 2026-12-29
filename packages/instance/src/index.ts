@@ -461,14 +461,15 @@ export const SECRET_SCOPES: Record<ServiceNameT, readonly string[]> = {
   // The stats service holds no market-data or trading keys: its data comes from the platform store.
   stats: ['token.stats'],
   // The community service (ADR-0026): its own token and the AI providers' keys; no trading or market-data keys.
-  community: ['token.community', 'ai.'],
+  // mfa.<member id> (0.23.0): each person's authenticator secret for the 2-step sign-in.
+  community: ['token.community', 'ai.', 'mfa.'],
   // gateway (0.20.0, ADR-0027): its own token; each cell's service tokens, read only, to route to it; and each
   // cell's Alpaca keys, write only, so a person can add theirs from their own device. It can never read a key.
   gateway: ['token.gateway', 'token.master', 'token.order-engine', 'token.stats', 'broker.', 'data.', 'tls.'],
 };
 
 /** Valid item names: `token.<service>`, `broker.<profile id>`, `data.<provider>`, `ai.<provider>` (0.18.0). */
-export const SECRET_NAME = /^(token\.(master|order-engine|stats|community|gateway|record)|tls\.[a-z0-9][a-z0-9-]*|broker\.[a-z0-9][a-z0-9-]*|data\.[a-z0-9][a-z0-9-]*|ai\.[a-z0-9][a-z0-9-]*)$/;
+export const SECRET_NAME = /^(token\.(master|order-engine|stats|community|gateway|record)|tls\.[a-z0-9][a-z0-9-]*|broker\.[a-z0-9][a-z0-9-]*|data\.[a-z0-9][a-z0-9-]*|ai\.[a-z0-9][a-z0-9-]*|mfa\.[a-z0-9][a-z0-9-]*)$/;
 
 export function inScope(service: ServiceNameT, name: string): boolean {
   return SECRET_SCOPES[service].some((p) => (p.endsWith('.') ? name.startsWith(p) : name === p));

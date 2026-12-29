@@ -57,6 +57,8 @@ await runAsMain({
           (event, fields) => ctx.log(event, fields),
         );
         l.onLeave = (m) => coach.forget(m);
+        l.secrets = { get: (name) => ctx.store.get(name), set: (name, value) => (value === undefined ? void ctx.store.delete(name) : ctx.store.set(name, value)) };
+        l.logDir = join(ctx.root, 'logs');
         return [...practice.routes(), ...coach.routes(), ...toolRoutes(ctx.root, ctx.mode)];
       },
     );

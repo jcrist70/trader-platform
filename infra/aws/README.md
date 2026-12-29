@@ -122,8 +122,10 @@ aws login
 | Ship the last commit | `pnpm ship --env prod` (turns CORE1 on if it is off; after 18:00 ET, `pnpm core1 stop` when done) |
 | Logs, everyone's | `pnpm core1 logs` |
 | Logs, one person, one service | `pnpm core1 logs JC-TestMac-1 master 80` (name as in Family; `owner` for yours; services: master, order-engine, stats, community, gateway) |
-| Your own passcode, forgotten | `pnpm core1 community reset --mode prod --print`, then open `https://trader.coindrivendev.com/setup?code=<code>` |
-| A member's passcode | Family → Members → New passcode (a one-time link) |
+| Your own passcode, forgotten | `pnpm core1 community reset --mode prod --print`, then open `https://trader.coindrivendev.com/setup?code=<code>` (also clears your 2-step: you set it up again) |
+| Your phone lost (2-step) | Sign in with one of your recovery codes; or the reset above |
+| A member's passcode | Admin → Members → New passcode (a one-time link; their 2-step stays) |
+| A member's phone lost | Admin → Members → Reset 2-step (they set it up again at their next sign-in) |
 | Everyone's services on CORE1 | `pnpm core1 user --mode prod` |
 | Restart the platform's services | `pnpm core1 restart` (about half a minute of "asleep") |
 | Keys in SSM (names only) | `TP_SECRET_STORE=aws pnpm secrets list --mode prod` |

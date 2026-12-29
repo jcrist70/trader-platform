@@ -4,6 +4,7 @@ import { del, get, post, put, when, type AiAccess } from './api';
 import type { Ctx } from './App';
 import { CoachSetup } from './Coach';
 import type { Account, PaperAccount } from './Tools';
+import { MfaCard } from './Mfa';
 
 const ITEMS: { key: keyof AiAccess; label: string; hint: string }[] = [
   { key: 'own', label: 'My own record', hint: 'Your practice sessions: trades, entries and exits, the candles you saw, your results; and your Tutor screen when you ask from the Tutor.' },
@@ -19,6 +20,7 @@ export function Settings({ ctx, onOut }: { ctx: Ctx; onOut: () => void }) {
       <AlpacaSetup ctx={ctx} />
       <MarketData ctx={ctx} />
       <CoachKeys ctx={ctx} />
+      <MfaCard ctx={ctx} mfa={ctx.mfa} onChange={ctx.refresh} />
       <Passcode ctx={ctx} />
       <Devices ctx={ctx} />
       <section className="card">

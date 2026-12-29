@@ -67,6 +67,8 @@ function refresh(rel) {
     // Settings added since CORE1 was built (0.21.1): set once, kept.
     `grep -q '^TP_PRACTICE=' /etc/trader-platform.env || echo 'TP_PRACTICE=1' >> /etc/trader-platform.env`,
     `grep -q '^TP_PUBLIC_URL=' /etc/trader-platform.env || echo 'TP_PUBLIC_URL=${PUBLIC_URL}' >> /etc/trader-platform.env`,
+    // 2-step sign-in for everyone on the hosted platform (0.23.0).
+    `grep -q '^TP_MFA=' /etc/trader-platform.env || echo 'TP_MFA=required' >> /etc/trader-platform.env`,
     '. /etc/trader-platform.env',
     'for f in update.sh data.sh; do aws s3 cp "$TP_S3/releases/bin/$f" "/opt/trader-platform/bin/$f" --only-show-errors; chmod 755 "/opt/trader-platform/bin/$f"; done',
     `if [ "$(node -v)" != "v${NODE}" ]; then curl -fsSL "https://nodejs.org/dist/v${NODE}/node-v${NODE}-linux-arm64.tar.xz" | tar -xJ -C /opt; for b in node npm npx corepack; do ln -sf /opt/node-v${NODE}-linux-arm64/bin/$b /usr/local/bin/$b; done; corepack enable --install-directory /usr/local/bin; fi`,

@@ -2,6 +2,32 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.23.0] — 2026-12-29 — 2-step sign-in; the owner's Admin page
+
+### Added
+
+- **2-step sign-in.** A code from an authenticator app (Google or Microsoft Authenticator, 1Password, Authy…) as well as the passcode.
+  - **Required for everyone on the hosted platform** (`TP_MFA=required`, set by `pnpm ship` on CORE1). On the Mac it is each person's choice (My account → 2-step sign-in).
+  - **Setting up:** a QR code (drawn by the platform; no outside library), the key as text, and a link that opens the app on a phone. The first code proves it. Ten recovery codes are shown once; each works once.
+  - **Signing in:** the passcode starts it and the code finishes it. Until then nothing opens: no API call, no tool, no live connection.
+  - **Asked again** at the next page load after 12 hours, or after the market opens (09:30 New York, weekdays), so each trading day starts with a fresh code. Only a page load asks, the community's or a tool's (the gateway sends a tool's page by the code and back). The screens' own requests, orders included, are never stopped for it.
+  - **Kept safe:** a code is refused if used twice. Five wrong codes wait a minute. The secret is in the credential store (`mfa.<member id>`, SSM on AWS), never in the community's state; recovery codes are kept only as hashes.
+  - **Lost phone:** use a recovery code. The owner can reset a member's 2-step (they set it up again at their next sign-in). The owner's own reset code (`pnpm core1 community reset`) also clears the owner's. A member's new-passcode link leaves their 2-step in place, so a link alone cannot take an account.
+- **Admin (the owner's page).**
+  - **Members:** 2-step on or off and recovery codes left, sign-ins, last seen. New passcode (link), reset 2-step, sign out everywhere, paper or live, remove.
+  - **Everyone's sign-ins:** who, when, last seen, last code, waiting for a code; end any one.
+  - **Their services and data sharing**, and **the coach per person** (both moved here from Family).
+  - **The site's certificate:** issuer, expiry, days left, asked of WEB1's nginx by name.
+  - **Audit:** what you and the members changed, from the community's and the gateway's own logs. That covers joins and removals, invitations, passcodes, 2-step, sign-ins ended, coach keys, Alpaca accounts, sharing, paper/live, services, support visits. Keys and passcodes are never in them.
+- **Paper or live, per person** (`PUT /c/cells/<id>/policy`): the order engine already refuses live accounts unless allowed. Live keys are not taken yet (paper first).
+- **Family** is now invitations and who is in; managing people moved to Admin.
+
+### How to see it
+
+- `pnpm test`:
+  - `mfa`: RFC 6238 vectors; the QR code read back by OpenCV where installed; market opens (EST, EDT, weekends); setup, a code used once, a sign-in waiting for its code, recovery codes once, Admin's members, sign-ins and reset; the audit trail; required for everyone; the refresh after the time is up, with requests going on meanwhile.
+  - `aws`: through the proxy, a tool's page goes by the code when the time is up, an API call does not, and after the code it opens straight away.
+
 ## [0.22.5] — 2026-12-28 — Keys read from SSM are kept 5 minutes
 
 ### Changed

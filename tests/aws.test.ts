@@ -10,6 +10,7 @@ import { createServer, request } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { fromBase32, hotp, step } from '../services/community/src/mfa.ts';
 import { AwsSecretStore, openSecretStore } from '@tp/instance';
 import { spawnService, tempHome, tokenFor } from './helpers.ts';
 
@@ -70,7 +71,7 @@ test('aws credential store (0.21.0): SSM SecureStrings under the namespace, sign
 
 test('gateway behind nginx (0.21.0): only the proxy is believed; Secure cookies; keys over https', { timeout: 120_000 }, async () => {
   const home = tempHome();
-  const community = await spawnService('community', 'test', home);
+  const community = await spawnService('community', 'test', home, { TP_MFA_MAX_AGE_MS: '1500' });
   const alpaca = createServer((req, res) => {
     const ok = req.url === '/v2/account' && String(req.headers['apca-api-key-id']).startsWith('PKGOOD');
     res.writeHead(ok ? 200 : 401, { 'content-type': 'application/json' });
@@ -83,11 +84,11 @@ test('gateway behind nginx (0.21.0): only the proxy is believed; Secure cookies;
     const base = `http://127.0.0.1:${gw.port}`;
     const host = 'trader.example.com';
     const call = (method: string, path: string, body?: unknown, extra: Record<string, string> = {}) =>
-      new Promise<{ status: number; cookie?: string; json: () => Promise<Record<string, unknown>> }>((resolve, reject) => {
+      new Promise<{ status: number; cookie?: string; location?: string; json: () => Promise<Record<string, unknown>> }>((resolve, reject) => {
         const r = request(base + path, { method, headers: { host, 'x-tpc': '1', origin: `https://${host}`, 'content-type': 'application/json', 'x-forwarded-proto': 'https', 'x-real-ip': '203.0.113.7', ...extra } }, (m) => {
           let b = '';
           m.on('data', (d) => (b += d));
-          m.on('end', () => resolve({ status: m.statusCode!, ...(m.headers['set-cookie'] ? { cookie: m.headers['set-cookie'][0] } : {}), json: async () => JSON.parse(b) as Record<string, unknown> }));
+          m.on('end', () => resolve({ status: m.statusCode!, ...(m.headers['set-cookie'] ? { cookie: m.headers['set-cookie'][0] } : {}), ...(m.headers.location ? { location: m.headers.location } : {}), json: async () => JSON.parse(b) as Record<string, unknown> }));
         });
         r.on('error', reject);
         r.end(body ? JSON.stringify(body) : undefined);
@@ -117,6 +118,17 @@ test('gateway behind nginx (0.21.0): only the proxy is believed; Secure cookies;
     const ownerStore = openSecretStore('test', gateway.root, { TP_SECRET_STORE: 'file' });
     assert.equal(JSON.parse(ownerStore.get('broker.paper')!).keyId, 'PKGOODPAPERKEY000009');
     assert.equal(ownerStore.get('data.alpaca'), undefined, "the owner's market-data key is never touched");
+
+    // 2-step through the gateway (0.23.0): when the time is up (12 hours; 1.5 s here), opening a tool's page goes
+    // by the code first and comes back; the screens' own requests are never stopped for it.
+    const s = String((await (await call('POST', '/api/mfa/setup', {}, { cookie })).json()).secret).replace(/\s/g, '');
+    assert.equal((await call('POST', '/api/mfa/enroll', { code: hotp(fromBase32(s), step()) }, { cookie })).status, 200);
+    await new Promise((r) => setTimeout(r, 1700));
+    const later = await call('GET', '/tutor?day=1', undefined, { cookie, accept: 'text/html', 'sec-fetch-dest': 'document' });
+    assert.deepEqual([later.status, later.location], [302, '/?next=%2Ftutor%3Fday%3D1']);
+    assert.notEqual((await call('GET', '/v1/market', undefined, { cookie, accept: 'application/json' })).status, 302, 'not an API call');
+    assert.equal((await call('POST', '/api/mfa/verify', { code: hotp(fromBase32(s), step() + 1) }, { cookie })).status, 200);
+    assert.notEqual((await call('GET', '/tutor?day=1', undefined, { cookie, accept: 'text/html' })).status, 302, 'given: straight through');
   } finally {
     await gateway.stop();
     await community.stop();

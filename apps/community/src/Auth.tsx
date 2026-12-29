@@ -1,6 +1,7 @@
 /** Sign in, join with an invitation, or set up the owner (0.18.0). */
 import { useEffect, useState } from 'react';
 import { get, post } from './api';
+import { CodeStep, EnrollStep } from './Mfa';
 
 type Mode = 'signin' | 'join' | 'setup';
 
@@ -16,6 +17,18 @@ export function Auth({ setupNeeded, onIn }: { setupNeeded: boolean; onIn: () => 
   const [busy, setBusy] = useState(false);
   const [invite, setInvite] = useState<{ valid: boolean; forName?: string; reset?: boolean } | null>(null);
   const reset = mode === 'join' && invite?.reset === true;
+  // 2-step (0.23.0): after the passcode, the code (or setting the app up first).
+  const [mfa, setMfa] = useState<{ step: 'code' | 'enroll'; name?: string } | null>(null);
+  useEffect(() => {
+    get<{ pending: 'code' | 'enroll' | null; name?: string }>('/api/mfa/state').then((r) => (r.pending ? setMfa({ step: r.pending, ...(r.name ? { name: r.name } : {}) }) : undefined), () => undefined);
+  }, []);
+  const finish = () => {
+    // Back to the page that asked (a tool, after the gateway's 2-step check), or Home.
+    const next = new URLSearchParams(location.search).get('next');
+    if (next && next.startsWith('/') && !next.startsWith('//')) return location.assign(next);
+    history.replaceState(null, '', '/');
+    onIn();
+  };
 
   useEffect(() => {
     if (mode !== 'join' || code.length < 8) return;
@@ -31,10 +44,9 @@ export function Auth({ setupNeeded, onIn }: { setupNeeded: boolean; onIn: () => 
     if (mode !== 'signin' && pass !== pass2) return setError('The two passcodes are not the same.');
     setBusy(true);
     try {
-      if (mode === 'signin') await post('/api/signin', { name, passcode: pass });
-      else await post(mode === 'join' ? '/api/join' : '/api/setup', { code, name, passcode: pass });
-      history.replaceState(null, '', '/');
-      onIn();
+      const r = mode === 'signin' ? await post<{ mfa?: 'code' | 'enroll'; name?: string }>('/api/signin', { name, passcode: pass }) : await post<{ mfa?: 'code' | 'enroll'; name?: string }>(mode === 'join' ? '/api/join' : '/api/setup', { code, name, passcode: pass });
+      if (r.mfa) setMfa({ step: r.mfa, ...(r.name ? { name: r.name } : {}) });
+      else finish();
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -52,6 +64,22 @@ export function Auth({ setupNeeded, onIn }: { setupNeeded: boolean; onIn: () => 
         ? 'Pick the name everyone will see and a passcode only you know. You will use them to sign in on any device.'
         : 'You are the owner. Enter the setup code that pnpm community printed on your Mac, then choose your name and passcode.';
 
+  if (mfa)
+    return (
+      <div className="auth">
+        <div className="card auth-card">
+          <div className="auth-brand">Community</div>
+          {mfa.step === 'code' ? <CodeStep {...(mfa.name ? { name: mfa.name } : {})} onDone={finish} /> : <EnrollStep why="This platform asks everyone for a code from an authenticator app as well as the passcode." onDone={finish} />}
+          <button
+            type="button"
+            className="link small mt"
+            onClick={() => void post('/api/signout').finally(() => setMfa(null))}
+          >
+            Not you? Start again
+          </button>
+        </div>
+      </div>
+    );
   return (
     <div className="auth">
       <form className="card auth-card" onSubmit={submit}>
