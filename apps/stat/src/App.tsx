@@ -12,6 +12,7 @@ import { DataPage } from './DataPage';
 import { TradesPage } from './TradesPage';
 import { StudiesPage } from './StudiesPage';
 import { FindingsPage } from './FindingsPage';
+import { iconUrl } from '@tp/service-kit/icons';
 
 declare const __TP_VERSION__: string;
 type Page = 'data' | 'trades' | 'studies' | 'findings';
@@ -28,6 +29,9 @@ export function App({ api }: { api: Api }) {
   const [notice, setNotice] = useState<string | null>(null);
   useEffect(() => {
     history.replaceState(null, '', `#${page}`);
+    // The tab's icon follows the page: Studies is trendstat's own tool in the community's list (0.24.7).
+    const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    if (link) link.href = iconUrl(page === 'studies' ? 'studies' : 'stat');
   }, [page]);
   const say = useMemo(() => (m: string | null) => setNotice(m), []);
   return (

@@ -2,6 +2,19 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.24.7] — 2026-12-29 — the tool tiles
+
+### Changed
+
+- **Your tools (Home and Tools).** Each tile shows the tool's tab icon, its name, and what it is for: "Trade your account", "Practise a past day", "Your days and trades", "Studies and findings", "Accounts and services". On the Tools page the line is the full description.
+  - On Home the five tiles sit in one row on a computer and two columns on a phone.
+  - The open-in-new-tab arrow sits in the corner and turns gold on hover, with the border; the keyboard focus ring shows.
+- **trendstat studies has its own icon** (pink, a lens over a line). tradeStat's tab shows it while on Studies, and the bars icon on its other pages.
+
+### How to see it
+
+- Home and Tools in the Community.
+
 ## [0.24.6] — 2026-12-29 — Live Trader stays live whatever the Tutor replays
 
 ### Fixed

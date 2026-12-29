@@ -211,11 +211,25 @@ table.cmp th { text-align: left; color: #9fb0c2; font-weight: 600; padding: 6px 
 table.cmp td { padding: 6px 8px; border-bottom: 1px solid #141b24; white-space: nowrap; }
 table.cmp .num { text-align: right; }
 
-.tools { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
-.tools.compact { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
-.tool { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: 12px; background: #121a23; border: 1px solid #2a3542; color: #e6edf3; text-decoration: none; }
-.tools.compact .tool { padding: 10px 12px; }
+.tools { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.tools.compact { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.tool { position: relative; display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; border-radius: 12px; background: #121a23; border: 1px solid #2a3542; color: #e6edf3; text-decoration: none; transition: border-color 0.12s, background 0.12s, transform 0.12s; }
+.tools.compact .tool { flex-direction: column; align-items: flex-start; gap: 10px; padding: 12px 14px; }
+.tools.compact .tool-go { position: absolute; top: 12px; right: 12px; }
+.tool-icon { flex: none; width: 32px; height: 32px; border-radius: 8px; }
+.tools.compact .tool-icon { width: 28px; height: 28px; }
+.tools.compact .tool-text { width: 100%; }
+.tool-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.tool-name { font-weight: 650; font-size: 14px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tool-hint { color: #8b9bb0; font-size: 12.5px; line-height: 1.35; }
+.tools.compact .tool-hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
+.tool-go { flex: none; color: #5b6b7e; font-size: 13px; line-height: 1; transition: color 0.12s, transform 0.12s; }
 a.tool:hover { border-color: #e6c66a; background: #17212c; }
+a.tool:hover .tool-go { color: #e6c66a; transform: translate(1px, -1px); }
+@media (max-width: 560px) {
+  .tools.compact { grid-template-columns: 1fr 1fr; }
+}
+a.tool:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
 .tool.off { opacity: 0.5; }
 .home-tools { margin: 0 0 16px; }
 .home-tools .eyebrow { margin-bottom: 8px; }

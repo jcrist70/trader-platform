@@ -4,8 +4,18 @@
  * person's own cell. The community never holds a token.
  */
 import { useEffect, useState } from 'react';
+import { iconUrl, type IconName } from '@tp/service-kit/icons';
 import { del, get } from './api';
 import type { Ctx } from './App';
+
+/** Each tool's tab icon and a few words on what it is for (0.24.7). */
+const LOOK: Record<string, { icon: IconName; short: string }> = {
+  trader: { icon: 'trader', short: 'Trade your account' },
+  tutor: { icon: 'tutor', short: 'Practise a past day' },
+  stat: { icon: 'stat', short: 'Your days and trades' },
+  trendstat: { icon: 'studies', short: 'Studies and findings' },
+  desk: { icon: 'desk', short: 'Accounts and services' },
+};
 
 export interface Tool {
   id: string;
@@ -28,19 +38,33 @@ export function ToolTiles({ ctx, compact = false }: { ctx: Ctx; compact?: boolea
   if (!t) return null;
   return (
     <div className={`tools ${compact ? 'compact' : ''}`}>
-      {t.tools.map((x) =>
-        x.available && x.url ? (
-          <a key={x.id} className="tool" href={x.url} target="_blank" rel="noopener noreferrer">
-            <b>{x.label} ↗</b>
-            {!compact && <span className="muted small">{x.hint}</span>}
-          </a>
-        ) : (
+      {t.tools.map((x) => {
+        const look = LOOK[x.id];
+        const off = !x.available || !x.url;
+        const body = (
+          <>
+            {look ? <img className="tool-icon" src={iconUrl(look.icon)} alt="" /> : <span className="tool-icon" />}
+            <span className="tool-text">
+              <span className="tool-name">{x.label}</span>
+              <span className="tool-hint">{off ? (x.id === 'tutor' ? 'Runs in DEV only.' : 'Not available') : compact ? (look?.short ?? x.hint) : x.hint}</span>
+            </span>
+            {!off && (
+              <span className="tool-go" aria-hidden="true">
+                ↗
+              </span>
+            )}
+          </>
+        );
+        return off ? (
           <span key={x.id} className="tool off" title={x.id === 'tutor' ? 'The tutor runs in DEV only.' : 'Not available'}>
-            <b>{x.label}</b>
-            {!compact && <span className="muted small">{x.id === 'tutor' ? 'Runs in DEV only.' : x.hint}</span>}
+            {body}
           </span>
-        ),
-      )}
+        ) : (
+          <a key={x.id} className="tool" href={x.url!} target="_blank" rel="noopener noreferrer" title={`${x.hint} Opens in a new tab.`}>
+            {body}
+          </a>
+        );
+      })}
     </div>
   );
 }
