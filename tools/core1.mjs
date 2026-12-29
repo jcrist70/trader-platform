@@ -7,6 +7,8 @@
  *   pnpm core1 community reset --mode prod --print     a one-time code to set a new owner passcode
  *   pnpm core1 user --mode prod                         everyone's cells on CORE1
  *   pnpm core1 secrets list --mode prod                 names only, never values
+ *   pnpm core1 status | start | stop                    is CORE1 on; turn it on or off now (it also runs 06:00–18:00 ET by itself)
+ *   pnpm core1 restart                                  restart the platform's services (a replaced key counts at once)
  *   pnpm core1 logs [name] [service] [lines]            the last log lines, everyone's or one person's
  *                                                       (e.g. pnpm core1 logs Anna master 80); values are never logged
  *   pnpm core1 --env dev …                              CORE1 of the dev workspace
@@ -25,10 +27,25 @@ if (!['dev', 'prod'].includes(env) || !argv.length) {
 }
 const aws = (...args) => execFileSync('aws', [...args, '--output', 'json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
 
+// status, start, stop: the machine itself (0.22.4). Stopping pushes the day's data to S3 first (tp-data.service).
+if (['status', 'start', 'stop'].includes(argv[0])) {
+  const all = JSON.parse(aws('ec2', 'describe-instances', '--filters', `Name=tag:Name,Values=CORE1-trader-${env}`, 'Name=instance-state-name,Values=pending,running,stopping,stopped'));
+  const one = all.Reservations.flatMap((r) => r.Instances)[0];
+  if (!one) {
+    console.error(`No CORE1-trader-${env}: run terraform apply in infra/aws (workspace ${env}) first.`);
+    process.exit(1);
+  }
+  if (argv[0] === 'start' && one.State.Name === 'stopped') aws('ec2', 'start-instances', '--instance-ids', one.InstanceId);
+  if (argv[0] === 'stop' && ['running', 'pending'].includes(one.State.Name)) aws('ec2', 'stop-instances', '--instance-ids', one.InstanceId);
+  const now = JSON.parse(aws('ec2', 'describe-instances', '--instance-ids', one.InstanceId)).Reservations[0].Instances[0].State.Name;
+  console.log(`CORE1-trader-${env} (${one.InstanceId}): ${now}${argv[0] === 'start' && now !== 'running' ? ' (the platform answers about a minute after it is running)' : ''}${argv[0] === 'stop' ? ' (the site shows "asleep" until it starts again)' : ''}`);
+  process.exit(0);
+}
+
 const found = JSON.parse(aws('ec2', 'describe-instances', '--filters', `Name=tag:Name,Values=CORE1-trader-${env}`, 'Name=instance-state-name,Values=running'));
 const inst = found.Reservations.flatMap((r) => r.Instances)[0];
 if (!inst) {
-  console.error(`CORE1-trader-${env} is not running (it runs 06:00–18:00 ET; pnpm ship --env ${env} starts it).`);
+  console.error(`CORE1-trader-${env} is not running (it runs 06:00–18:00 ET; pnpm core1 start turns it on now).`);
   process.exit(1);
 }
 
@@ -53,11 +70,14 @@ for (const [name, dir] of places) {
   }
 }`;
 const logs = argv[0] === 'logs';
+const restart = argv[0] === 'restart';
 const script = [
   'set -euo pipefail',
   'set -a; . /etc/trader-platform.env; set +a',
   'cd /home/trader/app',
-  logs
+  restart
+    ? 'systemctl restart tp-platform && echo "The platform restarted; it answers again in about half a minute."'
+    : logs
     ? `exec sudo -u trader --preserve-env env HOME=/home/trader PATH=/usr/local/bin:/usr/bin:/bin node -e ${q(LOGS)} ${argv.slice(1).map(q).join(' ')}`
     : `exec sudo -u trader --preserve-env env HOME=/home/trader PATH=/usr/local/bin:/usr/bin:/bin COREPACK_ENABLE_DOWNLOAD_PROMPT=0 pnpm --silent ${argv.map(q).join(' ')}`,
 ].join('\n');

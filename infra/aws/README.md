@@ -103,8 +103,39 @@ sudo nginx -t && sudo systemctl reload nginx
 - Merge to `main`: tests, then CORE1 installs the commit. If the new release does not answer within 90 seconds, CORE1 goes back to the previous one.
 - DEV on AWS (optional): `terraform workspace new dev`, `terraform apply`, `sudo bash ~/web1-forward.sh 100.64.41.0/24` on WEB1, then `pnpm ship`.
 
+## Everyday commands
+
+From the repository folder on your Mac. First, in each new terminal:
+
+```
+export AWS_PROFILE=tf
+aws login
+```
+
+`aws login` only when the commands say your sign-in has expired; Terraform and `pnpm ship` need `AWS_PROFILE=tf`.
+
+| What | Command |
+| --- | --- |
+| Is CORE1 on? | `pnpm core1 status` |
+| Turn it on now | `pnpm core1 start` (the site answers about a minute later) |
+| Turn it off now | `pnpm core1 stop` (pushes the day's data to S3 first; the site shows "asleep") |
+| Ship the last commit | `pnpm ship --env prod` (turns CORE1 on if it is off; after 18:00 ET, `pnpm core1 stop` when done) |
+| Logs, everyone's | `pnpm core1 logs` |
+| Logs, one person, one service | `pnpm core1 logs JC-TestMac-1 master 80` (name as in Family; `owner` for yours; services: master, order-engine, stats, community, gateway) |
+| Your own passcode, forgotten | `pnpm core1 community reset --mode prod --print`, then open `https://trader.coindrivendev.com/setup?code=<code>` |
+| A member's passcode | Family → Members → New passcode (a one-time link) |
+| Everyone's services on CORE1 | `pnpm core1 user --mode prod` |
+| Restart the platform's services | `pnpm core1 restart` (about half a minute of "asleep") |
+| Keys in SSM (names only) | `TP_SECRET_STORE=aws pnpm secrets list --mode prod` |
+| Add a key to SSM | `TP_SECRET_STORE=aws pnpm secrets set ai.anthropic --mode prod` (or `broker.<id>`, `data.alpaca`). A new key counts at once; a replaced or removed one within 5 minutes, or at once after `pnpm core1 restart` |
+| Terraform's outputs (ids, bucket, nginx file) | `terraform -chdir=infra/aws output` |
+| A shell on CORE1 | `aws ssm start-session --target i-0a7f1c991c1ffeba0` (needs `brew install --cask session-manager-plugin`) |
+
+CORE1 runs 06:00–18:00 ET every day by itself (EventBridge Scheduler). Outside those hours the site shows "The platform is asleep" and checks every minute.
+
+On WEB1, if nginx's file for the site changes (`terraform -chdir=infra/aws output -raw nginx_trader_conf`): `sudo tee /etc/nginx/conf.d/trader.conf > /dev/null`, paste, Ctrl-D, then `sudo nginx -t && sudo systemctl reload nginx`.
+
 ## Size and hours
 
 - `terraform apply -var instance_type=t4g.medium`: CORE1 restarts on the new size (about a minute).
 - Hours: `start_cron`, `stop_cron` (in `timezone`), or `schedule_enabled = false` to leave it on.
-- A shell on CORE1 without SSH: `aws ssm start-session --target "$(terraform output -raw core1_instance_id)"` (needs the Session Manager plugin: `brew install --cask session-manager-plugin`).

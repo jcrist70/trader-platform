@@ -2,6 +2,28 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.22.5] — 2026-12-28 — Keys read from SSM are kept 5 minutes
+
+### Changed
+
+- **The `aws` credential store keeps what it read for 5 minutes**, not 5 seconds. Each read decrypts every key under the path with KMS, which charges per request beyond its free tier, and each read also costs a child process. At 5 seconds an active day ran to millions of decrypts a month (an estimated $10); at 5 minutes it stays well inside the free tier and leaves CPU for the platform.
+  - **A name not found is asked for again** (at most every 30 seconds), so a key added anywhere (a service's own token, the gateway, `pnpm secrets`) counts at once.
+  - **A replaced or removed key** reaches other services within 5 minutes.
+  - **A person adding or removing a paper key** restarts their services when they run, so it counts at once (before, only a change of their market-data key did).
+- **`pnpm core1 restart`:** restarts the platform's services on CORE1, for a key replaced with `pnpm secrets`.
+
+### How to see it
+
+- `pnpm test` → `aws`: a changed key is the kept one until the time is up; a new key shows at once; misses are asked again at most every 30 seconds.
+
+## [0.22.4] — 2026-12-28 — CORE1 on and off from the Mac; the everyday commands in one place
+
+### Added
+
+- **`pnpm core1 status | start | stop`:** CORE1 on or off now (it also runs 06:00–18:00 ET by itself). Stopping pushes the day's data to S3 first.
+- **`pnpm ship` after 18:00 ET** says it turned CORE1 on, and how to turn it off.
+- **`infra/aws/README.md` → Everyday commands:** on, off, ship, logs, passcodes, keys, Terraform's outputs, a shell, and nginx on WEB1. The main README points there.
+
 ## [0.22.3] — 2026-12-28 — Tutor keeps up on a slower computer
 
 ### Fixed

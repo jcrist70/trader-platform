@@ -166,7 +166,8 @@ export function accountApi(cells: Cells, front: () => Front, names: (req: Incomi
         if (dataGone) store.delete('data.alpaca');
         saveMarks(user, list.filter((a) => !gone.some((g) => g.id === a.id)), dataGone ? undefined : mark.dataFrom);
         log('keys_removed', { user, accounts: gone.map((a) => a.id) });
-        if (user && dataGone && cells.running(user)) await cells.restart(user);
+        // Their services read keys afresh on start (keys are kept 5 minutes otherwise, 0.22.5): the change counts at once.
+        if (user && cells.running(user)) await cells.restart(user);
         sendJson(res, 200, { accounts: accounts(user).map(publicAccount), keys: { paper: legacy(user) } });
         return true;
       }
@@ -210,7 +211,7 @@ export function accountApi(cells: Cells, front: () => Front, names: (req: Incomi
       const entry: Acct = { id, label: label || (acctNo ? `Paper ${acctNo.slice(-4)}` : id === 'paper' ? 'Paper' : `Paper ${id.split('-')[1] ?? ''}`.trim()), keyEnd: keyId.slice(-4), keyId4: keyId.slice(0, 4), setAt: new Date().toISOString(), ...(acctNo ? { accountEnd: acctNo.slice(-4) } : {}) };
       saveMarks(user, [...list.filter((a) => a.id !== id && !a.fromMac), entry], dataFrom);
       log('keys_set', { user, account: id });
-      if (user && dataFrom === id) await cells.restart(user);
+      if (user && cells.running(user)) await cells.restart(user);
       sendJson(res, 200, { account: publicAccount(entry), accounts: accounts(user).map(publicAccount), keys: { paper: legacy(user) } });
       return true;
     }

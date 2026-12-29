@@ -355,8 +355,13 @@ export class OsSecretStore implements SecretStore {
 /**
  * AWS SSM Parameter Store (0.21.0, ADR-0028): each item a SecureString `/trader-platform/<mode>/<…>/<name>`,
  * encrypted with AWS's own SSM key; only the instance's role may read or write that path. Calls go through a
- * child process (aws-ssm.mjs) so the store stays synchronous like the OS one. Reads are cached for a few seconds,
- * so a key one service writes is seen by another shortly after.
+ * child process (aws-ssm.mjs) so the store stays synchronous like the OS one.
+ *
+ * Reads are kept for 5 minutes (0.22.5; 5 seconds before). Each read decrypts every key under the path with KMS,
+ * which is charged per request, and costs a child process. A name not found is asked for again, at most every
+ * 30 seconds, so a key added elsewhere (another service, the gateway, pnpm secrets) is seen at once. A changed
+ * or removed key reaches other services within 5 minutes; the gateway restarts a person's services when they
+ * change theirs.
  */
 export class AwsSecretStore implements SecretStore {
   readonly backend = 'aws' as const;
@@ -367,7 +372,8 @@ export class AwsSecretStore implements SecretStore {
   constructor(
     readonly namespace: string,
     private readonly env: NodeJS.ProcessEnv = process.env,
-    private readonly ttlMs = Number(env.TP_SSM_CACHE_MS ?? 5000),
+    private readonly ttlMs = Number(env.TP_SSM_CACHE_MS ?? 300_000),
+    private readonly missMs = Number(env.TP_SSM_MISS_MS ?? 30_000),
   ) {
     this.path = '/' + namespace.split('.').join('/');
   }
@@ -384,6 +390,9 @@ export class AwsSecretStore implements SecretStore {
     return this.cache.items;
   }
   get(name: string): string | undefined {
+    const v = this.items()[name];
+    if (v !== undefined || !this.cache || Date.now() - this.cache.at < this.missMs) return v;
+    this.cache = undefined;
     return this.items()[name];
   }
   set(name: string, value: string): void {

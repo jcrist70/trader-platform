@@ -105,5 +105,8 @@ for (;;) {
     process.exit(1);
   }
   console.log(`Shipped ${commit} to ${env}.`);
+  // After hours, a ship turned CORE1 on: say so, since the schedule only turns it off at 18:00 ET (0.22.4).
+  const etHour = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }).format(new Date()));
+  if (inst.State.Name !== 'running' && (etHour >= 18 || etHour < 6)) console.log(`CORE1 was off and this ship turned it on; it stays on until you run: pnpm core1${env === 'prod' ? '' : ' --env ' + env} stop`);
   break;
 }

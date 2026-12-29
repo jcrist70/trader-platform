@@ -46,6 +46,18 @@ test('aws credential store (0.21.0): SSM SecureStrings under the namespace, sign
     const bad = new AwsSecretStore('trader-platform.prod', { ...env, AWS_SECRET_ACCESS_KEY: 'nope' });
     assert.throws(() => bad.get('x'), /SignatureDoesNotMatch/);
     assert.equal(openSecretStore('prod', join(tempHome(), 'prod'), { ...env, TP_SECRET_STORE: 'aws' }).backend, 'aws');
+    // Kept 5 minutes (0.22.5: KMS charges each read); a name not found is asked for again, so a new key shows at once.
+    const kept = new AwsSecretStore('trader-platform.prod', { ...env, TP_SSM_CACHE_MS: '300000', TP_SSM_MISS_MS: '0' });
+    assert.equal(kept.get('ai.k3'), '3');
+    store.set('ai.k3', 'changed');
+    store.set('ai.brand-new', 'x');
+    assert.equal(kept.get('ai.k3'), '3', 'a changed key: the kept one, until the 5 minutes are up');
+    assert.equal(kept.get('ai.brand-new'), 'x', 'a new key: at once');
+    assert.equal(kept.get('ai.k3'), 'changed', 'and the miss read everything afresh');
+    const slow = new AwsSecretStore('trader-platform.prod', { ...env, TP_SSM_CACHE_MS: '300000' });
+    slow.get('ai.k3');
+    store.set('ai.later', 'y');
+    assert.equal(slow.get('ai.later'), undefined, 'misses are asked again at most every 30 seconds');
     // On a workstation with no keys on disk (aws login, SSO), the AWS CLI hands over short-lived credentials.
     const cli = join(tempHome(), 'aws');
     writeFileSync(cli, `#!/bin/sh\necho '{"Version":1,"AccessKeyId":"${CREDS.AWS_ACCESS_KEY_ID}","SecretAccessKey":"${CREDS.AWS_SECRET_ACCESS_KEY}"}'\n`, { mode: 0o755 });

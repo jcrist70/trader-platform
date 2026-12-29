@@ -215,6 +215,10 @@ master.subscribe('health', {
 
 Each service's token is the `token.<service>` item in its instance's credential store.
 
+## On AWS
+
+The family's platform runs on AWS at https://trader.coindrivendev.com (ADR-0028). Setting it up, and the everyday commands (on, off, ship, logs, passcodes, keys), are in [infra/aws/README.md](infra/aws/README.md).
+
 ## Scripts
 
 | Script | Does |
