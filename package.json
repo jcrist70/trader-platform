@@ -1,6 +1,6 @@
 {
   "name": "trader-platform",
-  "version": "0.24.1",
+  "version": "0.24.2",
   "private": true,
   "description": "Trader platform rev2: order engine and master services, shared contracts, PROD/DEV/TEST instances.",
   "type": "module",
@@ -42,8 +42,10 @@
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
+    "esbuild": "^0.28.2",
     "tsx": "^4.20.0",
-    "typescript": "^5.8.3"
+    "typescript": "^5.8.3",
+    "ws": "^8.18.0"
   },
   "dependencies": {
     "@tp/client": "workspace:*",
