@@ -104,7 +104,7 @@ function trendstatFindings(): string {
     }
   }
   return parts.length
-    ? `## trendstat's findings (the platform's statistics research on past data)\nUse these to explain what the research found and how sure it is. Each claim says whether it held up (for example "NOT AN EDGE"). Never turn them into a call or a prediction for a real security.\n\n${parts.join('\n\n')}`
+    ? `## Trend Stats findings (trendstat, the platform's statistics research on past data)\nUse these to explain what the research found and how sure it is. Each claim says whether it held up (for example "NOT AN EDGE"). Never turn them into a call or a prediction for a real security.\n\n${parts.join('\n\n')}`
     : '';
 }
 

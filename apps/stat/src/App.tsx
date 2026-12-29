@@ -38,7 +38,7 @@ export function App({ api }: { api: Api }) {
     <div className="app">
       <header className="top">
         <div className="brand">
-          tradeStat <span className="ver">{__TP_VERSION__}</span>
+          Trade Stats <span className="ver">{__TP_VERSION__}</span>
         </div>
         <nav>
           {PAGES.map((p) => (

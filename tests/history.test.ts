@@ -152,7 +152,8 @@ test('a key without SIP: old SIP history fills; the last 15 minutes are left for
       writeFileSync(join(dir, 'RGTI', 'trades.jsonl'), '');
       const recent = await h.fill({ feed: 'sip', day: today });
       assert.equal(recent.state, 'done', recent.error ?? '');
-      if (Date.now() < s.to + 15 * 60_000) assert.match(String(recent.note), /younger than 15 minutes/);
+      // Only while the gap is real: from 16:00 to 16:05 ET the recording reaches the close and nothing is missing (0.24.8).
+      if (stop < s.to && Date.now() < s.to + 15 * 60_000) assert.match(String(recent.note), /younger than 15 minutes/);
     }
   } finally {
     await h.stop();

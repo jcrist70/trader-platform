@@ -249,6 +249,14 @@ export class Front {
       res.writeHead(302, { location: `/?next=${encodeURIComponent(path + url.search)}`, 'cache-control': 'no-store' });
       return void res.end();
     }
+    // The desk is the owner's quick-dev page (ADR-0012, 0.24.8): a member's tools are the others.
+    if (path === '/desk' && id.who.role !== 'owner') {
+      if ((req.headers.accept ?? '').includes('text/html')) {
+        res.writeHead(302, { location: '/tools', 'cache-control': 'no-store' });
+        return void res.end();
+      }
+      return sendJson(res, 403, { error: 'owner_only', detail: 'The desk is the owner’s page.' });
+    }
     const { cell, support } = this.cellOf(id.who, id.session);
 
     if (!toCell) {

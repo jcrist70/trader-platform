@@ -31,7 +31,7 @@ export function FindingsPage({ api, say }: { api: Api; say: (m: string | null) =
   return (
     <div className="page split">
       <aside className="side">
-        <h3>trendstat's documents</h3>
+        <h3>Trend Stats documents</h3>
         <ul className="list">
           {docs.map((d) => (
             <li key={d.name} className={view?.title === d.title ? 'sel' : ''} onClick={() => void openDoc(d.name, d.title)}>

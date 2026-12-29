@@ -9,7 +9,7 @@ import { MfaCard } from './Mfa';
 const ITEMS: { key: keyof AiAccess; label: string; hint: string }[] = [
   { key: 'own', label: 'My own record', hint: 'Your practice sessions: trades, entries and exits, the candles you saw, your results; and your Tutor screen when you ask from the Tutor.' },
   { key: 'community', label: 'What people shared', hint: 'Other people’s trades and results on a day, once you have finished it yourself.' },
-  { key: 'trendstat', label: 'trendstat’s findings', hint: 'The platform’s statistics research: its findings and claims, with what held up and what did not.' },
+  { key: 'trendstat', label: 'Trend Stats findings', hint: 'The platform’s statistics research (trendstat): its findings and claims, with what held up and what did not.' },
   { key: 'news', label: 'Market news and events', hint: 'Headlines (Alpaca News) for the symbol and day you are practising, only up to where your clock stands.' },
 ];
 

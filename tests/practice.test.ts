@@ -190,8 +190,12 @@ test('practice: on your own time, everyone at once, recorded days', async () => 
     assert.equal(steps.find((s) => s.id === 'practice')!.done, true, 'a finished run counts');
 
     // ---- tools: everyone's own (0.20.0), by the gateway's paths on this address; no tokens, no ports
-    const tools = (await anna.call<{ running: boolean; tools: { id: string; url: string | null }[] }>('GET', '/api/tools')).body;
-    assert.deepEqual(tools.tools.map((t) => [t.id, t.url]), [['trader', '/trader'], ['tutor', '/tutor'], ['stat', '/stat#page=data'], ['trendstat', '/stat#page=studies'], ['desk', '/desk']]);
+    const tools = (await anna.call<{ running: boolean; tools: { id: string; label: string; available: boolean; soon?: boolean; url: string | null }[] }>('GET', '/api/tools')).body;
+    assert.deepEqual(tools.tools.map((t) => [t.id, t.url]), [['trader', '/trader'], ['tutor', '/tutor'], ['stat', '/stat#page=data'], ['trendstat', '/stat#page=studies'], ['agent', null]], 'a member: no desk (0.24.8)');
+    const agent = tools.tools.find((t) => t.id === 'agent')!;
+    assert.deepEqual([agent.label, agent.available, agent.soon], ['Trade Agent', false, true], 'Trade Agent shows, greyed, until it is built');
+    const ownerTools = (await owner.call<{ tools: { id: string; label: string; url: string | null }[] }>('GET', '/api/tools')).body.tools;
+    assert.deepEqual(ownerTools.map((t) => t.label), ['Live Trader', 'Tutor', 'Trade Stats', 'Trend Stats', 'Trade Agent', 'Desk'], 'the owner has the desk too');
 
     // ---- recorded days: the owner copies one in; members only choose it
     assert.equal((await anna.call('GET', '/api/days/store')).status, 403, 'only the owner browses the store');

@@ -20,5 +20,5 @@ const root = document.getElementById('root')!;
 // Behind the gateway (0.20.0, ADR-0027): the person's own cell, signed in by the gateway; no token in the page.
 const viaGateway = !token && (await fetch('/c/me').then((r) => r.ok, () => false));
 if (viaGateway) createRoot(root).render(<App api={client({ master: { base: location.origin, token: 'gateway' }, stats: { base: `${location.origin}/c/stats`, token: 'gateway' } })} />);
-else if (!token) root.innerHTML = '<p style="font:14px system-ui;color:#cbd5e1;padding:24px">Not signed in. Open tradeStat from the community’s Tools, or on the Mac with <code>pnpm stat</code>.</p>';
+else if (!token) root.innerHTML = '<p style="font:14px system-ui;color:#cbd5e1;padding:24px">Not signed in. Open Trade Stats from the community’s Tools, or on the Mac with <code>pnpm stat</code>.</p>';
 else createRoot(root).render(<App api={client({ master: { base: location.origin, token }, ...(sp && st ? { stats: { base: `http://127.0.0.1:${sp}`, token: st } } : {}) })} />);

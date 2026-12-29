@@ -2,6 +2,25 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.24.8] — 2026-12-29 — Trade Stats, Trend Stats, Trade Agent; the desk is the owner's
+
+### Changed
+
+- **One naming on every screen.**
+  - **Trade Stats** (was tradeStat) is the app for your stored days and your trades.
+  - **Trend Stats** (was "trendstat studies") is the platform's statistics research: Trade Stats' Studies and Findings pages, run by trendstat through the stats service.
+  - The new names are used in the tiles, tab titles, page headers, Settings, Family, the coach's findings heading and a milestone. Code names, paths and the trendstat repository keep their names.
+- **The desk is the owner's.** Members no longer see its tile. The gateway refuses `/desk` to a member and sends a member who opens it to Tools. The owner keeps it, including when supporting a member.
+
+### Added
+
+- **Trade Agent's tile,** greyed with a dashed border and "Coming soon" until it is built (R3). It has its own icon (sky blue, a robot's head) and is never a link.
+
+### How to see it
+
+- Home and Tools: Live Trader, Tutor, Trade Stats, Trend Stats, Trade Agent (greyed), and Desk for the owner only.
+- `pnpm test`: a member's tools have no desk and Trade Agent greyed; a member opening `/desk` is refused.
+
 ## [0.24.7] — 2026-12-29 — the tool tiles
 
 ### Changed

@@ -72,7 +72,7 @@ export const SUGGESTIONS: Suggestion[] = [
   { id: 'hello', group: 'Getting started', title: 'Say hello in chat', why: 'The first step into the community.', metric: 'messages-sent', target: 1 },
   { id: 'first-session', group: 'Getting started', title: 'Finish your first practice session', why: 'Get a feel for the screen with nothing at stake.', metric: 'sessions-finished', target: 1 },
   { id: 'first-postmortem', group: 'Getting started', title: 'Share your first post-mortem', why: 'What you saw, what you did, what you would change.', metric: 'post-mortems', target: 1 },
-  { id: 'no-revenge-10', group: 'Discipline', title: '10 trades with no new trade within 15 minutes of a loss', why: 'trendstat found fast re-entries after a loss are where money goes.', metric: 'trades-no-fast-reentry', target: 10 },
+  { id: 'no-revenge-10', group: 'Discipline', title: '10 trades with no new trade within 15 minutes of a loss', why: 'Trend Stats found fast re-entries after a loss are where money goes.', metric: 'trades-no-fast-reentry', target: 10 },
   { id: 'rules-5', group: 'Discipline', title: '5 sessions with every rule kept', why: 'Process first; results follow over many sessions.', metric: 'sessions-rules-kept', target: 5 },
   { id: 'two-max-5', group: 'Discipline', title: '5 sessions with two trades or fewer', why: 'Fewer, better trades. Sitting out is a decision too.', metric: 'two-trade-sessions', target: 5 },
   { id: 'sessions-10', group: 'Practice', title: 'Finish 10 practice sessions', why: 'Reps build the eye.', metric: 'sessions-finished', target: 10 },

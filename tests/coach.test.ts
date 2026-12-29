@@ -171,7 +171,7 @@ test('coach: conversations, what it reads, providers', async () => {
     assert.equal(ai.seen.at(-2)!.body.max_tokens, 128000, 'first asks for the most');
     assert.equal(req1.body.stream, true, 'streamed, as the API advises for long answers');
     assert.equal(req1.headers['x-api-key'], 'sk-test-key');
-    assert.match(String(req1.body.system), /trendstat's findings/, 'trendstat’s findings, allowed by default (0.20.3)');
+    assert.match(String(req1.body.system), /Trend Stats findings \(trendstat/, 'trendstat’s findings, allowed by default (0.20.3)');
     assert.match(String(req1.body.system), /trendstat-CLAIMS\.md/);
     assert.equal(req1.body.model, 'claude-sonnet-5-5');
     assert.equal(req1.body.max_tokens, 64000, 'then exactly the model’s own maximum, as the API names it: no limit of ours');

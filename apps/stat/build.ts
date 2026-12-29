@@ -61,7 +61,7 @@ export const statHtml = (): string => `<!doctype html>
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>tradeStat ${platformVersion()}</title>
+    <title>Trade Stats ${platformVersion()}</title>
     ${iconLink('stat')}
     <link rel="stylesheet" href="/stat/app.css" />
   </head>

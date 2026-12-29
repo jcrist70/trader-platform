@@ -185,6 +185,8 @@ test('gateway (0.20.0): everyone their own tools, nobody else’s', { timeout: 2
 
     // Support: the owner looks into Anna's account; changes only after a second confirmation; she sees it all.
     assert.equal((await anna.call('POST', '/c/support', { user: annaId })).status, 404, 'members cannot open another cell');
+    assert.equal((await anna.call('GET', '/desk')).status, 403, 'the desk is the owner’s page (0.24.8)');
+    assert.equal((await anna.call('GET', '/desk', undefined, { accept: 'text/html' })).status, 302, 'a member opening it is taken to the tools');
     assert.equal((await owner.call('POST', '/c/support', { user: annaId })).status, 200);
     assert.equal((await owner.call<{ root: string }>('GET', '/v1/instance')).body.root, annaRoot);
     const banner = await owner.call<{ text: string }>('GET', '/desk', undefined, { accept: 'text/html' });

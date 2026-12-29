@@ -99,7 +99,7 @@ export function StudiesPage({ api, say }: { api: Api; say: (m: string | null) =>
       <section className="bar">
         <h2>Studies</h2>
         <span className="small muted">
-          trendstat {status?.source.commit ?? '…'} · Python {status?.python.ok ? status.python.version ?? 'ok' : <span className="bad">{status?.python.message ?? 'not found'}</span>} · {status ? `${status.jobs.total} runs` : ''}
+          Trend Stats · trendstat {status?.source.commit ?? '…'} · Python {status?.python.ok ? status.python.version ?? 'ok' : <span className="bad">{status?.python.message ?? 'not found'}</span>} · {status ? `${status.jobs.total} runs` : ''}
         </span>
       </section>
 
@@ -118,7 +118,7 @@ export function StudiesPage({ api, say }: { api: Api; say: (m: string | null) =>
               <option value="iex">Every IEX day stored</option>
             </select>
           </label>
-          <button onClick={() => void run({ kind: 'tapes', ...dataOf(data) })}>Build trendstat bars</button>
+          <button onClick={() => void run({ kind: 'tapes', ...dataOf(data) })}>Build Trend Stats bars</button>
           <button className="ghost" onClick={() => void run({ kind: 'tapes', ...dataOf(data), partial: true })} title="Also days the recording does not cover from 09:30 to 16:00">
             … including partial days
           </button>
@@ -149,9 +149,9 @@ export function StudiesPage({ api, say }: { api: Api; say: (m: string | null) =>
             </tbody>
           </table>
         ) : (
-          <p className="muted small">No trendstat bars built for this data yet: Build trendstat bars first (one run; it reads the store, nothing is fetched).</p>
+          <p className="muted small">No Trend Stats bars built for this data yet: Build Trend Stats bars first (one run; it reads the store, nothing is fetched).</p>
         )}
-        {symbols.length && symbols.every((s) => builtHere[s]!.length < 20) ? <p className="small warn">trendstat's own check wants many days: with {Math.max(...symbols.map((s) => builtHere[s]!.length))} day(s), validate says "thin for the sample size you need" and walk-forward has no folds. Descriptive studies (walks) still run.</p> : null}
+        {symbols.length && symbols.every((s) => builtHere[s]!.length < 20) ? <p className="small warn">Trend Stats' own check wants many days: with {Math.max(...symbols.map((s) => builtHere[s]!.length))} day(s), validate says "thin for the sample size you need" and walk-forward has no folds. Descriptive studies (walks) still run.</p> : null}
       </section>
 
       <WalksPanel api={api} data={data} symbols={symbols} builtHere={builtHere} jobs={forData} run={run} />
@@ -184,9 +184,9 @@ function WalksPanel({ api, data, symbols, builtHere, jobs, run }: { api: Api; da
   const go = () => void run({ kind: 'module', module: 'tpstats.marks', ...dataOf(data), args: ['--symbol', symbol, ...(day ? ['--day', day] : []), '--min-len', String(minLen), '--min-atr', String(minAtr)] });
   return (
     <section className="panel">
-      <h3>2 · A day as trendstat sees it: walks and bounces</h3>
+      <h3>2 · A day as Trend Stats sees it: walks and bounces</h3>
       <p className="small muted">
-        trendstat's own indicators and its walk finder (qflow.walks), unchanged: a walk is at least {minLen} bars holding one side of EMA9 with EMA9 moving that way, covering at least {minAtr} ATR; a bounce is ≥3 EMA9 crossings with under 0.5 ATR of progress. Found after the fact: a description, not a signal.
+        Trend Stats' own indicators and its walk finder (qflow.walks), unchanged: a walk is at least {minLen} bars holding one side of EMA9 with EMA9 moving that way, covering at least {minAtr} ATR; a bounce is ≥3 EMA9 crossings with under 0.5 ATR of progress. Found after the fact: a description, not a signal.
       </p>
       <div className="row">
         <select value={symbol} onChange={(e) => setSymbol(e.target.value)} disabled={!symbols.length}>
@@ -249,7 +249,7 @@ function WalksPanel({ api, data, symbols, builtHere, jobs, run }: { api: Api; da
           </table>
         </>
       ) : (
-        <p className="muted small">{symbols.length ? 'Run it to draw the day.' : 'Build trendstat bars first (1 · Data).'}</p>
+        <p className="muted small">{symbols.length ? 'Run it to draw the day.' : 'Build Trend Stats bars first (1 · Data).'}</p>
       )}
     </section>
   );
@@ -284,7 +284,7 @@ function ProofPanel({ data, jobs, run }: { data: DataKey; jobs: Job[]; run: (r: 
   return (
     <section className="panel">
       <h3>3 · Signal against its shuffled null</h3>
-      <p className="small muted">trendstat's test of its own model: build the events, train walk-forward (training never after the test block), then train again on shuffled labels. Something is only worth a look when the signal survives walk-forward and the null says NOT AN EDGE. The synthetic proof checks the harness itself: it must find a planted signal and reject the shuffle.</p>
+      <p className="small muted">Trend Stats' test of its own model: build the events, train walk-forward (training never after the test block), then train again on shuffled labels. Something is only worth a look when the signal survives walk-forward and the null says NOT AN EDGE. The synthetic proof checks the harness itself: it must find a planted signal and reject the shuffle.</p>
       <div className="row">
         <button
           disabled={going}
@@ -336,7 +336,7 @@ function ModulesPanel({ mods, data, run }: { mods: StudyModule[] | null; data: D
   const args = sel ? argsFor(sel.options, vals) : [];
   return (
     <section className="panel">
-      <h3>4 · Every trendstat module</h3>
+      <h3>4 · Every Trend Stats module</h3>
       <div className="row">
         <input placeholder="Search modules" value={q} onChange={(e) => setQ(e.target.value)} />
         <select value={reads} onChange={(e) => setReads(e.target.value)}>
@@ -362,8 +362,8 @@ function ModulesPanel({ mods, data, run }: { mods: StudyModule[] | null; data: D
           <div className="moduleView">
             <h4>{sel.module}</h4>
             <div className="small">
-              reads: {sel.reads.join(', ') || 'nothing from the data folder'} {sel.reads.includes('ledgers') ? <span className="warn">— your trade ledgers are not exported to trendstat yet; this one may stop for lack of them</span> : null}
-              {sel.reads.includes('raw prints') ? <span className="warn"> — raw prints are not exported to trendstat yet</span> : null}
+              reads: {sel.reads.join(', ') || 'nothing from the data folder'} {sel.reads.includes('ledgers') ? <span className="warn">— your trade ledgers are not exported to Trend Stats yet; this one may stop for lack of them</span> : null}
+              {sel.reads.includes('raw prints') ? <span className="warn"> — raw prints are not exported to Trend Stats yet</span> : null}
             </div>
             {sel.options.length ? (
               <div className="form">

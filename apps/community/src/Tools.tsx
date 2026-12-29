@@ -14,7 +14,8 @@ const LOOK: Record<string, { icon: IconName; short: string }> = {
   tutor: { icon: 'tutor', short: 'Practise a past day' },
   stat: { icon: 'stat', short: 'Your days and trades' },
   trendstat: { icon: 'studies', short: 'Studies and findings' },
-  desk: { icon: 'desk', short: 'Accounts and services' },
+  agent: { icon: 'agent', short: 'Coming soon' },
+  desk: { icon: 'desk', short: 'Services and data' },
 };
 
 export interface Tool {
@@ -22,6 +23,8 @@ export interface Tool {
   label: string;
   hint: string;
   available: boolean;
+  /** Not built yet: shown greyed, never a link (0.24.8). */
+  soon?: boolean;
   url: string | null;
 }
 
@@ -46,7 +49,7 @@ export function ToolTiles({ ctx, compact = false }: { ctx: Ctx; compact?: boolea
             {look ? <img className="tool-icon" src={iconUrl(look.icon)} alt="" /> : <span className="tool-icon" />}
             <span className="tool-text">
               <span className="tool-name">{x.label}</span>
-              <span className="tool-hint">{off ? (x.id === 'tutor' ? 'Runs in DEV only.' : 'Not available') : compact ? (look?.short ?? x.hint) : x.hint}</span>
+              <span className="tool-hint">{x.soon ? (compact ? 'Coming soon' : x.hint) : off ? (x.id === 'tutor' ? 'Runs in DEV only.' : 'Not available') : compact ? (look?.short ?? x.hint) : x.hint}</span>
             </span>
             {!off && (
               <span className="tool-go" aria-hidden="true">
@@ -56,7 +59,7 @@ export function ToolTiles({ ctx, compact = false }: { ctx: Ctx; compact?: boolea
           </>
         );
         return off ? (
-          <span key={x.id} className="tool off" title={x.id === 'tutor' ? 'The tutor runs in DEV only.' : 'Not available'}>
+          <span key={x.id} className={x.soon ? 'tool off soon' : 'tool off'} title={x.soon ? x.hint : x.id === 'tutor' ? 'The tutor runs in DEV only.' : 'Not available'}>
             {body}
           </span>
         ) : (
@@ -86,7 +89,7 @@ export function Tools({ ctx }: { ctx: Ctx }) {
             </>
           ) : (
             <>
-              <b>No market data yet.</b> Add your own Alpaca paper key (free at alpaca.markets), or ask the owner to share theirs (Family page). Until then the Tutor and tradeStat can't fetch days.{' '}
+              <b>No market data yet.</b> Add your own Alpaca paper key (free at alpaca.markets), or ask the owner to share theirs (Family page). Until then the Tutor and Trade Stats can't fetch days.{' '}
             </>
           )}
           <button className="link" onClick={() => ctx.go('settings')}>

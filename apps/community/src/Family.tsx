@@ -175,7 +175,7 @@ export function Cells({ ctx }: { ctx: Ctx }) {
       (e) => ctx.say((e as Error).message),
     );
   const shareBtn = (user: string, on: boolean) => (
-    <button className="link small" onClick={() => void share(user, !on)} title={on ? 'They go back to their own key, or no market data' : 'Their Tutor, charts and tradeStat get market data through your Alpaca subscription'}>
+    <button className="link small" onClick={() => void share(user, !on)} title={on ? 'They go back to their own key, or no market data' : 'Their Tutor, charts and Trade Stats get market data through your Alpaca subscription'}>
       {on ? 'Stop sharing data' : 'Share my market data'}
     </button>
   );
@@ -187,7 +187,7 @@ export function Cells({ ctx }: { ctx: Ctx }) {
   return (
     <section className="card">
       <h3>Everyone's own services</h3>
-      <p className="muted small">Each person has their own Live Trader, Tutor, tradeStat and data. Their services start when they open a tool and stop after 30 minutes unused.</p>
+      <p className="muted small">Each person has their own Live Trader, Tutor, Trade Stats and data. Their services start when they open a tool and stop after 30 minutes unused.</p>
       <p className="muted small">
         <b>Market data:</b> someone without their own Alpaca key (or whose plan has no SIP) can use yours: <i>Share my market data</i>. Your key never leaves your services; theirs reach Alpaca through yours. Alpaca sells your plan to you as an individual, so sharing it may not be covered by your terms: your call.
       </p>

@@ -230,7 +230,9 @@ a.tool:hover .tool-go { color: #e6c66a; transform: translate(1px, -1px); }
   .tools.compact { grid-template-columns: 1fr 1fr; }
 }
 a.tool:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
-.tool.off { opacity: 0.5; }
+.tool.off { opacity: 0.5; cursor: default; }
+.tool.soon { opacity: 0.45; border-style: dashed; }
+.tool.soon .tool-icon { filter: grayscale(1); }
 .home-tools { margin: 0 0 16px; }
 .home-tools .eyebrow { margin-bottom: 8px; }
 
