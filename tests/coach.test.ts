@@ -1,0 +1,295 @@
+/**
+ * The coach (0.19.0): conversations per person (one per session, and general ones), what the coach may read
+ * (the person's switches, nothing past their clock, others only once revealed), the providers' formats, the
+ * owner's choice of AI, errors in plain words, and the Tutor's embedded page.
+ */
+import assert from 'node:assert/strict';
+import { createServer, type IncomingMessage, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { test } from 'node:test';
+import { WebSocket } from 'ws';
+import { openSecretStore } from '@tp/instance';
+import { onThisMac } from '../services/community/src/coach.ts';
+import { spawnService, tempHome, tokenFor } from './helpers.ts';
+
+class Browser {
+  cookie = '';
+  constructor(readonly base: string) {}
+  async call<T = Record<string, unknown>>(method: string, path: string, body?: unknown): Promise<{ status: number; body: T; headers: Headers }> {
+    const r = await fetch(this.base + path, {
+      method,
+      headers: { ...(method !== 'GET' ? { 'x-tpc': '1' } : {}), ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...(this.cookie ? { cookie: this.cookie } : {}) },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+    const set = r.headers.get('set-cookie');
+    if (set) this.cookie = set.split(';')[0]!;
+    const text = await r.text();
+    let parsed: unknown = {};
+    try {
+      parsed = text ? JSON.parse(text) : {};
+    } catch {
+      parsed = { html: text };
+    }
+    return { status: r.status, body: parsed as T, headers: r.headers };
+  }
+}
+
+/** A stand-in for the providers: records each request and answers in that provider's format. */
+async function mockAi(): Promise<{ url: string; seen: { path: string; headers: IncomingMessage['headers']; body: Record<string, unknown> }[]; status: { code: number }; close(): Promise<void> }> {
+  const seen: { path: string; headers: IncomingMessage['headers']; body: Record<string, unknown> }[] = [];
+  const status = { code: 200 };
+  const srv: Server = createServer((req, res) => {
+    let raw = '';
+    req.on('data', (d) => (raw += d));
+    req.on('end', () => {
+      const body = JSON.parse(raw || '{}') as Record<string, unknown>;
+      seen.push({ path: req.url ?? '', headers: req.headers, body });
+      res.statusCode = status.code;
+      res.setHeader('content-type', req.url === '/v1/messages' && status.code === 200 ? 'text/event-stream' : 'application/json');
+      if (status.code !== 200) return res.end(JSON.stringify({ error: { message: 'nope' } }));
+      if (req.method === 'GET' && req.url?.startsWith('/v1/models')) {
+        const anthropic = 'x-api-key' in req.headers;
+        return res.end(JSON.stringify({ data: anthropic ? [{ id: 'claude-sonnet-5-5', display_name: 'Claude Sonnet 5.5' }, { id: 'claude-opus-5-5', display_name: 'Claude Opus 5.5' }] : [{ id: 'gpt-4.1' }, { id: 'gpt-4o-audio-preview' }, { id: 'text-embedding-3-small' }, { id: 'o3' }] }));
+      }
+      if (req.method === 'GET' && req.url === '/api/tags') return res.end(JSON.stringify({ models: [{ name: 'llama3.1:8b' }, { name: 'qwen2.5:7b' }] }));
+      const answer = `Answer ${seen.length}: **wait** after a loss.\n\n- one\n- two`;
+      if (req.url === '/v1/messages') {
+        // Like the real API: a model's own output limit, then a streamed answer (thinking first, then text).
+        if (Number(body.max_tokens) > 64000) {
+          res.writeHead(400, { 'content-type': 'application/json' });
+          return res.end(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: `max_tokens: ${body.max_tokens} > 64000, which is the maximum allowed number of output tokens for ${body.model}` } }));
+        }
+        const sse = (o: unknown) => res.write(`event: x\ndata: ${JSON.stringify(o)}\n\n`);
+        sse({ type: 'message_start', message: {} });
+        sse({ type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } });
+        sse({ type: 'content_block_stop', index: 0 });
+        const quiet = String((body.messages as { content: string }[]).at(-1)?.content) === 'think too long';
+        if (!quiet) {
+          sse({ type: 'content_block_start', index: 1, content_block: { type: 'text', text: '' } });
+          for (const part of answer.match(/.{1,7}/gs) ?? []) sse({ type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: part } });
+          sse({ type: 'content_block_stop', index: 1 });
+        }
+        sse({ type: 'message_delta', delta: { stop_reason: quiet ? 'max_tokens' : 'end_turn' }, usage: { output_tokens: 42 } });
+        sse({ type: 'message_stop' });
+        return res.end();
+      }
+      else if (req.url === '/v1/chat/completions') res.end(JSON.stringify({ choices: [{ message: { content: answer } }] }));
+      else res.end(JSON.stringify({ message: { content: answer } }));
+    });
+  });
+  await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));
+  return { url: `http://127.0.0.1:${(srv.address() as AddressInfo).port}`, seen, status, close: () => new Promise((r) => srv.close(() => r())) };
+}
+
+test('coach: conversations, what it reads, providers', async () => {
+  const ai = await mockAi();
+  const svc = await spawnService('community', 'test', tempHome(), { TP_PRACTICE_CLOCK: 'manual', TP_AI_BASE_URL: ai.url });
+  try {
+    const token = tokenFor(svc.root, 'test', 'community');
+    const admin = (path: string, body?: unknown) =>
+      fetch(svc.base + path, { method: body ? 'POST' : 'GET', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) }).then(async (r) => (await r.json()) as Record<string, unknown>);
+    const base = ((await admin('/v1/community')) as { lan: { local: string } }).lan.local;
+    const owner = new Browser(base);
+    const { code } = (await admin('/v1/community/setup', {})) as { code: string };
+    await owner.call('POST', '/api/setup', { code, name: 'jcrist', passcode: 'secret-123' });
+    const inv = (await owner.call<{ invite: { code: string } }>('POST', '/api/invites', {})).body.invite.code;
+    const anna = new Browser(base);
+    await anna.call('POST', '/api/join', { code: inv, name: 'Anna', passcode: 'anna-pass' });
+
+    type Ov = { ready: { ok: boolean; why?: string }; config: { provider: string; model: string }; threads: { id: string; title: string; sessionId: string | null }[]; sessions: { id: string }[] };
+    type Th = { thread: { id: string; title: string; sessionId?: string; messages: { role: string; text: string; from?: string }[] }; reply?: { text: string } };
+    let ov = (await anna.call<Ov>('GET', '/api/coach')).body;
+    assert.equal(ov.ready.ok, false);
+    assert.match(ov.ready.why!, /Add your own in My account, or ask the owner/, 'says how to set it up (0.22.1)');
+    assert.deepEqual(ov.config, { provider: 'anthropic', model: 'claude-sonnet-5-5' });
+    const general = (await anna.call<Th>('POST', '/api/coach/threads', {})).body.thread;
+    assert.equal((await anna.call('POST', `/api/coach/threads/${general.id}/messages`, { text: 'hi' })).status, 409, 'no key: not set up');
+
+    // The owner adds the key in Settings, on this Mac: stored, checked, never sent back.
+    type Models = { models: { id: string; label: string }[]; live: boolean; note?: string; keys: { anthropic: boolean; openai: boolean } };
+    const known = (await owner.call<Models>('GET', '/api/coach/models?provider=anthropic')).body;
+    assert.deepEqual([known.live, known.keys.anthropic, known.models[0]!.id], [false, false, 'claude-sonnet-5-5'], 'the usual models until there is a key');
+    assert.match(known.note!, /Add an Anthropic key/);
+    assert.equal((await anna.call('PUT', '/api/coach/keys/anthropic', { key: 'sk-test-key' })).status, 403, 'the owner only');
+    assert.equal((await owner.call('PUT', '/api/coach/keys/anthropic', { key: 'short' })).status, 400);
+    const added = await owner.call<{ stored: boolean; accepted: boolean; ready: { ok: boolean } }>('PUT', '/api/coach/keys/anthropic', { key: 'sk-test-key' });
+    assert.deepEqual([added.status, added.body.stored, added.body.accepted, added.body.ready.ok], [200, true, true, true]);
+    assert.ok(!JSON.stringify(added.body).includes('sk-test-key'), 'never sent back');
+    assert.equal(openSecretStore('test', svc.root, { TP_SECRET_STORE: 'file' }).get('ai.anthropic'), 'sk-test-key', 'in the credential store');
+    const live = (await owner.call<Models>('GET', '/api/coach/models?provider=anthropic')).body;
+    assert.deepEqual([live.live, live.models.map((m) => m.label)], [true, ['Claude Sonnet 5.5 (claude-sonnet-5-5)', 'Claude Opus 5.5 (claude-opus-5-5)']], 'Anthropic’s own list');
+    assert.equal((await anna.call('GET', '/api/coach/models')).status, 403);
+    // The owner's key answers a member only when the owner lets them use it (0.22.1).
+    assert.equal((await anna.call<Ov>('GET', '/api/coach')).body.ready.ok, false, "the owner's key is not everyone's");
+    const annaId = (await owner.call<{ members: { id: string; name: string }[] }>('GET', '/api/members')).body.members.find((m) => m.name === 'Anna')!.id;
+    assert.equal((await anna.call('PUT', `/api/members/${annaId}/ai`, { use: { anthropic: true } })).status, 403, 'the owner decides');
+    assert.equal((await owner.call('PUT', `/api/members/${annaId}/ai`, { use: { anthropic: true, openai: true } })).status, 200);
+    assert.deepEqual((await anna.call<{ ready: { ok: boolean; source: string } }>('GET', '/api/coach')).body.ready, { ok: true, source: 'owner' });
+    // Keys are added only from the platform's own Mac, never over the Wi-Fi.
+    assert.equal(onThisMac({ socket: { remoteAddress: '127.0.0.1' } }), true);
+    assert.equal(onThisMac({ socket: { remoteAddress: '::ffff:127.0.0.1' } }), true);
+    assert.equal(onThisMac({ socket: { remoteAddress: '::1' } }), true);
+    assert.equal(onThisMac({ socket: { remoteAddress: '192.168.1.20' } }), false);
+    assert.equal(onThisMac({ socket: { remoteAddress: '::ffff:192.168.1.20' } }), false);
+
+    // A session played part-way: the coach sees her trades and the candles up to her clock, never past it.
+    const sid = (await owner.call<{ session: { id: string } }>('POST', '/api/practice', { minutes: 30 })).body.session.id;
+    await anna.call('POST', `/api/practice/${sid}/join`);
+    await anna.call('POST', `/api/practice/${sid}/play`, { to: 300 });
+    await anna.call('POST', `/api/practice/${sid}/order`, { action: 'long' });
+    await anna.call('POST', `/api/practice/${sid}/play`, { to: 600 });
+    await anna.call('POST', `/api/practice/${sid}/order`, { action: 'flatten' });
+    ov = (await anna.call<Ov>('GET', '/api/coach')).body;
+    assert.deepEqual(ov.sessions.map((s) => s.id), [sid], 'the sessions she took part in');
+    const t1 = (await anna.call<Th>('POST', '/api/coach/threads', { sessionId: sid })).body.thread;
+    assert.equal((await anna.call<Th>('POST', '/api/coach/threads', { sessionId: sid })).body.thread.id, t1.id, 'one conversation per session');
+    assert.equal((await owner.call('POST', '/api/coach/threads', { sessionId: 'nope' })).status, 404);
+    // The answer as it is written (0.20.3), to Anna's own screens only.
+    const deltas: { thread: string; text: string }[] = [];
+    const ws = new WebSocket(`${base.replace('http', 'ws')}/api/ws`, { headers: { cookie: anna.cookie, origin: base } });
+    const others: unknown[] = [];
+    const wsOwner = new WebSocket(`${base.replace('http', 'ws')}/api/ws`, { headers: { cookie: owner.cookie, origin: base } });
+    ws.on('message', (d) => {
+      const m = JSON.parse(String(d)) as { type: string; thread: string; text: string };
+      if (m.type === 'coach-delta') deltas.push(m);
+    });
+    wsOwner.on('message', (d) => {
+      const m = JSON.parse(String(d)) as { type: string };
+      if (m.type === 'coach-delta') others.push(m);
+    });
+    await Promise.all([new Promise((r) => ws.on('open', r)), new Promise((r) => wsOwner.on('open', r))]);
+    const a1 = await anna.call<Th>('POST', `/api/coach/threads/${t1.id}/messages`, { text: 'How did I do?' });
+    assert.equal(a1.status, 200);
+    assert.match(a1.body.reply!.text, /^Answer \d+: \*\*wait\*\*/);
+    await new Promise((r) => setTimeout(r, 300));
+    ws.close();
+    wsOwner.close();
+    assert.ok(deltas.length >= 1 && deltas.every((d) => d.thread === t1.id && a1.body.reply!.text.startsWith(d.text)), 'the answer arrives as it is written');
+    assert.equal(others.length, 0, "nobody else sees someone's coach answer");
+    const req1 = ai.seen.at(-1)!;
+    assert.equal(req1.path, '/v1/messages');
+    assert.equal(ai.seen.at(-2)!.body.max_tokens, 128000, 'first asks for the most');
+    assert.equal(req1.body.stream, true, 'streamed, as the API advises for long answers');
+    assert.equal(req1.headers['x-api-key'], 'sk-test-key');
+    assert.match(String(req1.body.system), /trendstat's findings/, 'trendstat’s findings, allowed by default (0.20.3)');
+    assert.match(String(req1.body.system), /trendstat-CLAIMS\.md/);
+    assert.equal(req1.body.model, 'claude-sonnet-5-5');
+    assert.equal(req1.body.max_tokens, 64000, 'then exactly the model’s own maximum, as the API names it: no limit of ours');
+    assert.equal(req1.body.output_config, undefined, 'the model’s own effort unless the owner chooses one');
+    const system = String(req1.body.system);
+    assert.match(system, /Never give buy or sell calls/);
+    assert.match(system, /Their trades:\n1\. long 1,000 sh: in 9:35 @ [\d.]+, out 9:40 @ [\d.]+/);
+    assert.match(system, /up to their clock \(they have not seen past it/);
+    assert.doesNotMatch(system, /\n9:4[1-9] |\n9:5\d /, 'no candle past 9:40, where her clock stands');
+    assert.deepEqual(req1.body.messages, [{ role: 'user', content: 'How did I do?' }]);
+
+    // Thinking used everything up: said in plain words, and nothing kept.
+    const long = await anna.call<{ error: string }>('POST', `/api/coach/threads/${t1.id}/messages`, { text: 'think too long' });
+    assert.equal(long.status, 502);
+    assert.match(long.body.error, /no text \(it stopped with "max_tokens"\)/);
+    assert.equal(ai.seen.at(-1)!.body.max_tokens, 64000, 'the model’s maximum is remembered');
+
+    // The owner may choose the effort.
+    await owner.call('PUT', '/api/coach/config', { provider: 'anthropic', model: 'claude-sonnet-5-5', effort: 'max' });
+    await anna.call('POST', `/api/coach/threads/${t1.id}/messages`, { text: 'Deeper?' });
+    assert.deepEqual(ai.seen.at(-1)!.body.output_config, { effort: 'max' });
+    await owner.call('PUT', '/api/coach/config', { provider: 'anthropic', model: 'claude-sonnet-5-5', effort: 'default' });
+
+    // The conversation goes on; the history is sent along.
+    await anna.call('POST', `/api/coach/threads/${t1.id}/messages`, { text: 'And the exit?' });
+    assert.deepEqual((ai.seen.at(-1)!.body.messages as { role: string }[]).map((m) => m.role), ['user', 'assistant', 'user', 'assistant', 'user'], 'the whole conversation');
+
+    // Private: nobody else sees or writes in her conversations.
+    assert.equal((await owner.call('GET', `/api/coach/threads/${t1.id}`)).status, 404);
+    assert.equal((await owner.call('POST', `/api/coach/threads/${t1.id}/messages`, { text: 'x' })).status, 404);
+    assert.deepEqual((await owner.call<Ov>('GET', '/api/coach')).body.threads, []);
+
+    // Her switches: her record off, nothing of it is sent.
+    await anna.call('PUT', '/api/me/ai', { own: false });
+    await anna.call('POST', `/api/coach/threads/${t1.id}/messages`, { text: 'Again?' });
+    assert.doesNotMatch(String(ai.seen.at(-1)!.body.system), /Their trades/);
+    assert.match(String(ai.seen.at(-1)!.body.system), /switched off access to their own record/);
+    await anna.call('PUT', '/api/me/ai', { own: true });
+    await anna.call('PUT', '/api/me/ai', { trendstat: false });
+    await anna.call('POST', `/api/coach/threads/${t1.id}/messages`, { text: 'And the research?' });
+    assert.doesNotMatch(String(ai.seen.at(-1)!.body.system), /trendstat's findings/, 'off: not sent');
+    await anna.call('PUT', '/api/me/ai', { trendstat: true });
+    // Headlines (0.20.4): only when she allows news.
+    await anna.call('POST', `/api/coach/threads/${t1.id}/messages`, { text: 'Any news?', news: '- Dec 9, 09:41 ET · RGTI wins a contract (benzinga)' });
+    assert.doesNotMatch(String(ai.seen.at(-1)!.body.system), /RGTI wins a contract/, 'news is off by default');
+    await anna.call('PUT', '/api/me/ai', { news: true });
+    await anna.call('POST', `/api/coach/threads/${t1.id}/messages`, { text: 'Any news?', news: '- Dec 9, 09:41 ET · RGTI wins a contract (benzinga)' });
+    assert.match(String(ai.seen.at(-1)!.body.system), /Headlines for the day they are practising[\s\S]*RGTI wins a contract/);
+    await anna.call('PUT', '/api/me/ai', { news: false });
+
+    // From the Tutor: what is on its screen goes along, marked as such.
+    const tut = (await anna.call<Th>('POST', '/api/coach/threads', { title: 'Tutor' })).body.thread;
+    const a2 = await anna.call<Th>('POST', `/api/coach/threads/${tut.id}/messages`, { text: 'What do you see?', from: 'tutor', screen: 'Tutor: RGTI on 2026-12-09, replay time 09:45 ET.' });
+    assert.equal(a2.body.thread.messages[0]!.from, 'tutor');
+    assert.match(String(ai.seen.at(-1)!.body.system), /What is on their Tutor screen now[^]*RGTI on 2026-12-09/);
+
+    // The owner chooses the AI; the format follows.
+    assert.equal((await anna.call('PUT', '/api/coach/config', { provider: 'openai' })).status, 403);
+    assert.equal((await owner.call<{ ready: { ok: boolean } }>('PUT', '/api/coach/config', { provider: 'openai', model: 'gpt-test' })).body.ready.ok, false, 'no OpenAI key yet');
+    assert.equal((await owner.call('PUT', '/api/coach/keys/openai', { key: 'sk-oa-0123456789' })).status, 200);
+    const oa = (await owner.call<Models>('GET', '/api/coach/models?provider=openai')).body;
+    assert.deepEqual(oa.models.map((m) => m.id), ['gpt-4.1', 'o3'], 'chat models only');
+    const ol = (await owner.call<Models>('GET', '/api/coach/models?provider=ollama')).body;
+    assert.deepEqual(ol.models.map((m) => m.id), ['llama3.1:8b', 'qwen2.5:7b'], 'what Ollama has installed');
+    await anna.call('POST', `/api/coach/threads/${general.id}/messages`, { text: 'hi' });
+    assert.equal(ai.seen.at(-1)!.path, '/v1/chat/completions');
+    assert.equal(ai.seen.at(-1)!.headers.authorization, 'Bearer sk-oa-0123456789');
+    assert.equal((ai.seen.at(-1)!.body.messages as { role: string }[])[0]!.role, 'system');
+    await owner.call('PUT', '/api/coach/config', { provider: 'ollama', model: 'llama-test' });
+    await anna.call('POST', `/api/coach/threads/${general.id}/messages`, { text: 'hi again' });
+    assert.deepEqual([ai.seen.at(-1)!.path, ai.seen.at(-1)!.body.model, ai.seen.at(-1)!.body.stream], ['/api/chat', 'llama-test', false]);
+
+    // Errors in plain words; nothing is kept from a failed ask.
+    await owner.call('PUT', '/api/coach/config', { provider: 'anthropic' });
+    ai.status.code = 401;
+    const before = (await anna.call<Th>('GET', `/api/coach/threads/${general.id}`)).body.thread.messages.length;
+    const bad = await anna.call<{ error: string }>('POST', `/api/coach/threads/${general.id}/messages`, { text: 'hm' });
+    assert.equal(bad.status, 502);
+    assert.match(bad.body.error, /did not accept the key/);
+    assert.equal((await anna.call<Th>('GET', `/api/coach/threads/${general.id}`)).body.thread.messages.length, before);
+    ai.status.code = 200;
+
+    // Her own key comes first (0.22.1); the owner cannot remove it; without it, the owner's again (allowed).
+    const askKey = async () => {
+      assert.equal((await anna.call('POST', `/api/coach/threads/${general.id}/messages`, { text: 'whose key?' })).status, 200);
+      return ai.seen.at(-1)!.headers['x-api-key'];
+    };
+    assert.equal((await anna.call('PUT', '/api/me/ai-keys/anthropic', { key: 'sk-anna-own-key' })).status, 200);
+    assert.equal(openSecretStore('test', svc.root, { TP_SECRET_STORE: 'file' }).get(`ai.anthropic-${annaId}`), 'sk-anna-own-key', 'under her own name');
+    const mineNow = (await anna.call<{ mine: { keys: { anthropic: { by: string; end: string } } } }>('GET', '/api/coach')).body.mine;
+    assert.deepEqual([mineNow.keys.anthropic.by, mineNow.keys.anthropic.end], ['self', '-key']);
+    assert.ok(!JSON.stringify(mineNow).includes('sk-anna'), 'never sent back');
+    assert.equal(await askKey(), 'sk-anna-own-key');
+    assert.equal((await owner.call('DELETE', `/api/members/${annaId}/ai-keys/anthropic`)).status, 400, 'her own key is hers');
+    assert.equal((await anna.call('DELETE', '/api/me/ai-keys/anthropic')).status, 200);
+    assert.equal(await askKey(), 'sk-test-key', "the owner's, which she may use");
+    // A key the owner gives her: hers to use, the owner's to take back.
+    assert.equal((await owner.call('PUT', `/api/members/${annaId}/ai-keys/anthropic`, { key: 'sk-given-to-anna' })).status, 200);
+    assert.equal(await askKey(), 'sk-given-to-anna');
+    const listed = (await owner.call<{ members: { id: string; use: { anthropic?: boolean }; keys: { anthropic?: { by: string } } }[] }>('GET', '/api/members/ai')).body.members.find((m) => m.id === annaId)!;
+    assert.deepEqual([listed.use.anthropic, listed.keys.anthropic?.by], [true, 'owner']);
+    assert.equal((await owner.call('DELETE', `/api/members/${annaId}/ai-keys/anthropic`)).status, 200);
+    await owner.call('PUT', `/api/members/${annaId}/ai`, { use: { anthropic: false } });
+    assert.equal((await anna.call('POST', `/api/coach/threads/${general.id}/messages`, { text: 'still?' })).status, 409, 'no key of her own, and not the owner’s');
+    await owner.call('PUT', `/api/members/${annaId}/ai`, { use: { anthropic: true } });
+
+    // Asking counts for Start here; a conversation can be deleted.
+    assert.equal((await anna.call<{ startHere: { id: string; done: boolean }[] }>('GET', '/api/me')).body.startHere.find((s) => s.id === 'coach')!.done, true);
+    assert.equal((await anna.call('DELETE', `/api/coach/threads/${tut.id}`)).status, 200);
+    assert.equal((await anna.call('GET', `/api/coach/threads/${tut.id}`)).status, 404);
+
+    // The Tutor frames /embed/coach only: from the master's own address, nothing else.
+    const page = await anna.call('GET', '/embed/coach');
+    assert.equal(page.headers.get('x-frame-options'), null);
+    assert.match(page.headers.get('content-security-policy') ?? '', /frame-ancestors 'self';/, 'no master running here: only pages of this same address (the gateway, 0.20.0) may frame it');
+    assert.equal((await anna.call('GET', '/coach')).headers.get('x-frame-options'), 'DENY', 'every other page stays unframable');
+  } finally {
+    await svc.stop();
+    await ai.close();
+  }
+});

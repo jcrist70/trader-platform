@@ -1,16 +1,24 @@
 {
   "id": "cap.tls",
   "kind": "capability",
-  "title": "TLS on loopback",
-  "status": "will",
-  "milestone": "R2",
-  "home": "packages/service-kit",
-  "summary": "Local CA per instance; the apps pin it. Moved from A0 to R2 with the apps (ADR-0004): a browser would need the system trust store changed.",
+  "title": "TLS on the home network",
+  "status": "is",
+  "milestone": "R1",
+  "rev": "0.20.1",
+  "home": "services/gateway/src/tls.ts",
+  "summary": "The gateway serves TLS on the family's address (ADR-0027), on the same port as before: a TLS handshake gets https, anything else only the page that installs the home CA once per device and then moves to https by itself (an invitation keeps its code). The home CA is made once per instance with Node's crypto (ECDSA P-256), its key only in the OS credential store, and is name-constrained to .local names, localhost and private addresses, so trusting it trusts nothing on the internet. The gateway's certificate names the Mac's Bonjour name, localhost and its home addresses, 397 days, made again by itself when the addresses change. Session cookies are Secure over TLS. TP_TLS_CERT/TP_TLS_KEY use a certificate from a public CA instead (nothing to install). Services among themselves stay on loopback (ADR-0004).",
   "dependsOn": [
-    "pkg.service-kit"
+    "svc.gateway",
+    "cap.keychain"
   ],
   "adr": [
-    "0004"
+    "0004",
+    "0027"
   ],
-  "evidence": []
+  "evidence": [
+    "services/gateway/src/tls.ts",
+    "services/gateway/src/front.ts",
+    "tools/tls.ts",
+    "tests/gateway.test.ts"
+  ]
 }

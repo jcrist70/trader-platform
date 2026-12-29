@@ -1,0 +1,59 @@
+map $http_upgrade $up_${upstream_key} { default upgrade; '' close; }
+limit_req_zone $binary_remote_addr zone=${upstream_key}_signin:10m rate=10r/m;
+
+upstream ${upstream_key} {
+    server ${upstream};
+    keepalive 16;
+}
+
+server {
+    listen 80;
+    server_name ${host};
+    location /.well-known/acme-challenge/ { root /var/www/letsencrypt; }
+    location / { return 301 https://$host$request_uri; }
+}
+
+server {
+    listen 443 ssl;
+    server_name ${host};
+
+    ssl_certificate     /etc/letsencrypt/live/${host}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${host}/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    client_max_body_size 10m;
+
+    # CORE1 asleep (outside its hours) or restarting: a page, not an error.
+    error_page 502 503 504 = @asleep;
+    location @asleep {
+        default_type text/html;
+        add_header Retry-After 60 always;
+        return 503 '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="60"><title>Trader</title><body style="font:16px system-ui;background:#0b0f17;color:#e2e8f0;display:grid;place-items:center;height:100vh;margin:0"><div style="text-align:center"><div style="font-size:20px">The platform is asleep</div><div style="color:#94a3b8;margin-top:8px">It runs 06:00–18:00 ET. This page checks again every minute.</div></div></body>';
+    }
+
+    location ~ ^/api/(signin|join|setup)$ {
+        limit_req zone=${upstream_key}_signin burst=5 nodelay;
+        proxy_pass http://${upstream_key};
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_connect_timeout 3s;
+    }
+
+    location / {
+        proxy_pass http://${upstream_key};
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $up_${upstream_key};
+        proxy_buffering off;
+        proxy_connect_timeout 3s;
+        proxy_read_timeout 1h;
+        proxy_send_timeout 1h;
+    }
+}

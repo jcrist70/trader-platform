@@ -68,7 +68,21 @@ test('the order engine holds the trading keys, the master the market-data keys, 
   assert.ok(inScope('master', 'data.alpaca'));
   assert.ok(inScope('master', 'token.master'));
   assert.ok(!inScope('master', 'broker.paper-1'));
-  assert.ok(!inScope('master', 'token.order-engine'));
+  assert.ok(!inScope('master', 'broker.live-1'));
+  // 0.18.9: the master reads the order engine's and the stats service's tokens (to open the tools signed in),
+  // and may never change them.
+  assert.ok(inScope('master', 'token.order-engine'));
+  assert.ok(!inScope('stats', 'token.order-engine'));
+  assert.ok(!inScope('community', 'token.order-engine'));
+  assert.ok(!inScope('community', 'token.master'));
+  {
+    const s = new OsSecretStore('trader-platform.test.scope-ro', new MemoryKeyring());
+    s.set('token.order-engine', 'e');
+    const m = scopedStore(s, 'master');
+    assert.equal(m.get('token.order-engine'), 'e');
+    assert.throws(() => m.set('token.order-engine', 'x'), SecretScopeError);
+    assert.throws(() => m.delete('token.order-engine'), SecretScopeError);
+  }
 
   const store = new OsSecretStore('trader-platform.test.scope', new MemoryKeyring());
   store.set('broker.paper-1', 'k');

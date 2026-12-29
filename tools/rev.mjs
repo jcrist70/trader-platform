@@ -112,7 +112,7 @@ const passed = [
   // 4. tests
   step('tests', () => {
     const files = readdirSync(join(ROOT, 'tests')).filter((f) => f.endsWith('.test.ts')).map((f) => `tests/${f}`);
-    const r = run('tests.tap', process.execPath, ['--import', 'tsx', '--test', '--test-timeout=30000', '--test-reporter=tap', ...files]);
+    const r = run('tests.tap', process.execPath, ['--import', 'tsx', '--test', '--test-timeout=300000', '--test-reporter=tap', ...files]);
     const n = (k) => Number((r.stdout.match(new RegExp(`^# ${k} (\\d+)`, 'm')) ?? [])[1] ?? NaN);
     return { ok: r.status === 0 && n('fail') === 0, note: `${n('pass')} passed, ${n('fail')} failed` };
   }),

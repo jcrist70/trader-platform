@@ -24,6 +24,7 @@ import {
 } from '@tp/contracts';
 import {
   acquireLock,
+  cellUser,
   clearServiceRecord,
   ensureLayout,
   ensureServiceToken,
@@ -65,6 +66,8 @@ export interface Reply {
   status: number;
   body: unknown;
   contentType?: string;
+  /** Extra response headers (0.18.5: the master's sign-in cookie). */
+  headers?: Record<string, string>;
 }
 
 export interface Route {
@@ -149,9 +152,10 @@ interface ChannelState {
   clients: Set<WebSocket>;
 }
 
-function json(res: ServerResponse, status: number, body: unknown, contentType = 'application/json'): void {
-  const payload = contentType === 'application/json' ? JSON.stringify(body) : String(body);
-  res.writeHead(status, { 'content-type': contentType, 'cache-control': 'no-store' });
+function json(res: ServerResponse, status: number, body: unknown, contentType = 'application/json', headers: Record<string, string> = {}): void {
+  // A Buffer goes out as bytes (0.17.0: report images); anything else as JSON or text.
+  const payload = Buffer.isBuffer(body) ? body : contentType === 'application/json' ? JSON.stringify(body) : String(body);
+  res.writeHead(status, { 'content-type': contentType, 'cache-control': 'no-store', ...headers });
   res.end(payload);
 }
 
@@ -186,7 +190,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
   const started = Date.now();
   const logFile = join(root, 'logs', `${opts.service}.log`);
   const log = (event: string, fields: Record<string, unknown> = {}) => {
-    appendFileSync(logFile, JSON.stringify({ ts: new Date().toISOString(), service: opts.service, mode, bootId, event, ...fields }) + '\n');
+    appendFileSync(logFile, JSON.stringify({ ts: new Date().toISOString(), service: opts.service, mode, ...(cellUser() ? { user: cellUser() } : {}), bootId, event, ...fields }) + '\n');
   };
   const ctx: ServiceContext = {
     service: opts.service,
@@ -232,6 +236,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
       startedAt,
       uptimeMs: Date.now() - started,
       pid: process.pid,
+      ...(cellUser() ? { user: cellUser() } : {}),
     });
 
   let port = 0;
@@ -263,7 +268,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     if (req.method === 'OPTIONS') {
       if (!origin || !originAllowed(origin)) return json(res, 403, { error: 'origin_not_allowed' });
       res.writeHead(204, {
-        'access-control-allow-headers': 'authorization, content-type',
+        'access-control-allow-headers': 'authorization, content-type, x-tp-screen',
         'access-control-allow-methods': 'GET, POST, DELETE',
         'access-control-max-age': '600',
       });
@@ -287,7 +292,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     }
     try {
       const reply = await route.handler(req, ctx);
-      json(res, reply.status, reply.body, reply.contentType);
+      json(res, reply.status, reply.body, reply.contentType, reply.headers);
     } catch (err) {
       if (err instanceof HttpError) return json(res, err.status, { error: 'request', detail: err.message });
       log('route_error', { path: url.pathname, message: (err as Error).message });

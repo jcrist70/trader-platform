@@ -1,6 +1,5 @@
 import {
   FILL_DELAY_MAX_OPTIONS,
-  INTRA_TICK_OPTIONS,
   TIMEFRAME_MS,
   formatLedgerCsv,
   type ChartBar,
@@ -25,6 +24,7 @@ import {
   type IndicatorConfig,
 } from "./indicatorConfig";
 import { IndicatorPanel } from "./IndicatorPanel";
+import { CoachPanel } from "./CoachPanel";
 import { rthOpenSecForUnixSec } from "./indicators";
 import { SessionAssistHud } from "./SessionAssistHud";
 import { Ema9CloseStateHud } from "./Ema9CloseStateHud";
@@ -134,7 +134,6 @@ const LEDGER_TABLE_COLUMNS = [
   "P/L ($)",
   "sessionDate",
   "speed",
-  "intraTicks",
   "mode",
   "entryBarTimeMs",
   "exitBarTimeMs",
@@ -166,7 +165,6 @@ export function App() {
   const [status, setStatus] = useState("Load a session, then Play.");
   const [notice, setNotice] = useState<string | null>(null);
   const [qty, setQty] = useState(1000);
-  const [intraTicks, setIntraTicks] = useState(60);
   const [tol, setTol] = useState(0.01);
   const [allowPartial, setAllowPartial] = useState(true);
   const { stopLoss, setStopLoss, takeProfit, setTakeProfit, protectiveActive } =
@@ -180,6 +178,7 @@ export function App() {
   const [barRecvCount, setBarRecvCount] = useState(0);
   const [chartPaint, setChartPaint] = useState("none");
   const [indPanelOpen, setIndPanelOpen] = useState(false);
+  const [coachOpen, setCoachOpen] = useState(false);
   const [indicatorConfig, setIndicatorConfig] = useState<IndicatorConfig>(() => loadIndicatorConfig());
   /** SIP tick-rule buy/sell by bar time — never invent when absent */
   const [footprints, setFootprints] = useState(() => new Map<number, FootprintBar>());
@@ -341,7 +340,6 @@ export function App() {
     const offReplay = window.tt.onReplayState((s) => {
       setReplay(s);
       setCountdownSec(s.countdownSec);
-      if (s.intraBarTicks) setIntraTicks(s.intraBarTicks);
     });
     const offSim = window.tt.onSimNow(({ simNowMs: ms, countdownSec: cd }) => {
       setSimNowMs(ms);
@@ -409,14 +407,13 @@ export function App() {
     setLrMinutes(res.lrMinutes ?? []);
     setLrMeta(res.lrMeta ?? null);
     setSessionReady(true);
-    await window.tt.replay.setIntraBarTicks(intraTicks);
     const lrNote = res.lrMeta?.error
       ? ` · LR unavailable (${res.lrMeta.error})`
       : ` · LR quotes ${res.lrMeta?.quotes ?? 0}${res.lrMeta?.truncated ? " truncated" : ""}`;
     setStatus(
       `Loaded ${res.barCount} bars · warmup ${res.warmupCount ?? 0} · ${res.symbol} · ${res.date} · SIP trades${lrNote} — chart cleared; Play to reveal`,
     );
-  }, [symbol, date, intraTicks]);
+  }, [symbol, date]);
 
   async function onPlay() {
     unlockBarClockChime();
@@ -426,7 +423,8 @@ export function App() {
   }
 
   async function onPause() {
-    await window.tt.replay.pause();
+    const res = await window.tt.replay.pause();
+    if (res && !res.ok) setNotice(res.error ?? "Pause failed");
   }
 
   async function onReset() {
@@ -641,11 +639,6 @@ export function App() {
     });
   }, [ema9CloseState?.signature]);
 
-  async function onIntraChange(n: number) {
-    setIntraTicks(n);
-    await window.tt.replay.setIntraBarTicks(n);
-  }
-
   async function onFillDelayChange(sec: number) {
     setFillDelayMax(sec);
     await window.tt.orders.setFillDelayMaxSec(sec);
@@ -858,19 +851,6 @@ export function App() {
           <span className="muted">Date</span>
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
         </label>
-        <label className="field rowish" title="Max visual frames per bar from real SIP prints (downsample only)">
-          <span className="muted">Intra ticks</span>
-          <select
-            value={intraTicks}
-            onChange={(e) => void onIntraChange(Number(e.target.value))}
-          >
-            {INTRA_TICK_OPTIONS.map((n) => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
-          </select>
-        </label>
 
         <button
           type="button"
@@ -994,15 +974,44 @@ export function App() {
               position: "relative",
             }}
           >
+            {!coachOpen ? (
             <IndicatorPanel
               open={indPanelOpen}
-              onOpenChange={setIndPanelOpen}
+              onOpenChange={(o) => {
+                setIndPanelOpen(o);
+                if (o) setCoachOpen(false);
+              }}
               config={indicatorConfig}
               onConfigChange={(cfg) => {
                 setIndicatorConfig(cfg);
                 saveIndicatorConfig(cfg);
               }}
             />
+            ) : null}
+            {!indPanelOpen ? (
+              <CoachPanel
+                open={coachOpen}
+                onOpenChange={setCoachOpen}
+                news={() => {
+                  // Headlines up to the replay's time only (platform 0.20.4): from that New York day's midnight.
+                  if (simNowMs == null || !symbol) return undefined;
+                  const [h, m] = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(simNowMs)).split(":").map(Number);
+                  const start = simNowMs - ((h ?? 0) * 60 + (m ?? 0)) * 60_000 - (simNowMs % 60_000);
+                  return { symbol: symbol.toUpperCase(), start: new Date(start).toISOString(), end: new Date(simNowMs).toISOString() };
+                }}
+                screen={() => {
+                  // What the coach may see of the Tutor (platform 0.19.0): only the replay up to its current time.
+                  const et = (ms: number) => new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(ms));
+                  const bars = sessionBars.filter((b) => simNowMs == null || b.time * 1000 < simNowMs).slice(-60);
+                  const rows = ledger.slice(-20);
+                  return [
+                    `Tutor: ${symbol} on ${date} (a recorded day replayed), replay time ${simNowMs != null ? `${et(simNowMs)} ET` : "not started"}. Orders: ${qty} shares.`,
+                    rows.length ? `Their ledger (newest last):\n${rows.map((r) => `${r.side} ${r.qty} @ ${r.entryAvg}${r.status === "closed" ? ` → ${r.exitAvg ?? "?"}, P/L ${r.realizedPl ?? "?"}` : " (open)"}`).join("\n")}` : "No trades yet on this replay.",
+                    bars.length ? `Last ${bars.length} one-minute candles they have seen (time open high low close volume):\n${bars.map((b) => `${et(b.time * 1000)} ${b.open} ${b.high} ${b.low} ${b.close} ${b.volume}`).join("\n")}` : "",
+                  ].filter(Boolean).join("\n\n");
+                }}
+              />
+            ) : null}
             <CandleChart
               sessionBars={sessionBars}
               resetBars={resetBars}
@@ -1065,20 +1074,7 @@ export function App() {
           </div>
 
           <div className="fieldPair">
-            <label className="field" htmlFor="fillDelayMax">
-              <span className="muted">Fill delay</span>
-              <select
-                id="fillDelayMax"
-                value={fillDelayMax}
-                onChange={(e) => void onFillDelayChange(Number(e.target.value))}
-              >
-                {FILL_DELAY_MAX_OPTIONS.map((sec) => (
-                  <option key={sec} value={sec}>
-                    {sec === 0 ? "0s" : `${sec}s`}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {/* Platform 0.16.7: fill delay removed (owner); the simulator fills on arrival (ADR-0023). */}
             <div className="field">
               <label htmlFor="tol">Tol ($)</label>
               <input
@@ -1146,57 +1142,7 @@ export function App() {
               Flatten
             </button>
           </div>
-          <div className="armOpenZone">
-            <label className="armOpenZone__price" htmlFor="exit-price">
-              <span>Exit $</span>
-              <input
-                id="exit-price"
-                ref={exitPriceInputRef}
-                type="number"
-                min={0}
-                step={0.01}
-                value={exitPrice}
-                placeholder={quote ? String(quote.bid) : "price"}
-                aria-label="Absolute exit price — flatten when crossed"
-                title="Enabled before FIRE. ⌥/Alt+click stamps a draft. Empty at fill → defaults to fill price. Arm after fill."
-                onChange={(e) => setExitPrice(e.target.value)}
-              />
-            </label>
-            <button
-              type="button"
-              className="armOpen"
-              disabled={
-                summary.openCount === 0 ||
-                !(Number(exitPrice) > 0) ||
-                !Number.isFinite(Number(exitPrice))
-              }
-              title={
-                summary.openCount === 0
-                  ? "FIRE first — then Arm this draft"
-                  : "Arm this price on the open position (does not FIRE)"
-              }
-              onClick={() => void onArmOpen()}
-            >
-              Arm exit
-            </button>
-            <span className="armOpenZone__hint">
-              {summary.openCount === 0
-                ? "Draft before FIRE. Empty at fill → Exit $ = fill. Arm after fill."
-                : (postFillExitHint(
-                    summary.openLegs[0]?.side,
-                    Number(exitPrice),
-                    quote?.bid,
-                    quote?.ask,
-                  ) ??
-                  `Open ${summary.posLabel} · bid ${quote?.bid?.toFixed(2) ?? "—"} / ask ${quote?.ask?.toFixed(2) ?? "—"}`)}
-            </span>
-          </div>
-          <ProtectiveLegsPanel
-            stopLoss={stopLoss}
-            takeProfit={takeProfit}
-            onStopLoss={setStopLoss}
-            onTakeProfit={setTakeProfit}
-          />
+          {/* Platform 0.16.7: Exit $ / Arm exit and Stop loss / Take profit shelved (owner); apps/tutor/REVIEW.md items 4–5. */}
           <div className="status-line">{status}</div>
           {notice ? <div className="notice">{notice}</div> : null}
         </aside>
@@ -1300,7 +1246,6 @@ export function App() {
                     </td>
                     <td>{dash(r.sessionDate)}</td>
                     <td>{dash(r.speed)}</td>
-                    <td>{dash(r.intraTicks)}</td>
                     <td>{dash(r.mode)}</td>
                     <td
                       className="ledgerMs"

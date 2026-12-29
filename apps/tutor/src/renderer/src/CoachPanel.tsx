@@ -1,0 +1,84 @@
+/**
+ * The Coach tab (platform 0.19.0), next to the Ind tab: the community's coach inside the Tutor. The chat itself is
+ * the community's page (/embed/coach), framed here; you are signed in there as yourself. When you send a
+ * question, the coach page asks this page what is on the Tutor's screen (symbol, day, the replay's time, your
+ * ledger, the last candles), and this page answers only that page, at the community's own address.
+ */
+import { useEffect, useRef, useState } from "react";
+
+export type CoachPanelProps = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** What is on the screen now, as plain text, built when the coach asks for it. */
+  screen: () => string;
+  /** The headlines window (platform 0.20.4): the replayed symbol, from that day's start to the replay's time. */
+  news?: () => { symbol: string; start: string; end: string } | undefined;
+};
+
+export function CoachPanel({ open, onOpenChange, screen, news }: CoachPanelProps) {
+  const newsRef = useRef(news);
+  newsRef.current = news;
+  const [community, setCommunity] = useState<string | null | undefined>(undefined);
+  const screenRef = useRef(screen);
+  screenRef.current = screen;
+  const frame = useRef<HTMLIFrameElement>(null);
+
+  useEffect(() => {
+    if (!open || community !== undefined) return;
+    const t = sessionStorage.getItem("tp.tutor.t");
+    // Behind the gateway (platform 0.20.0) the community is this very address.
+    if (!t) {
+      fetch("/c/me").then((r) => setCommunity(r.ok ? `${location.origin}/` : null), () => setCommunity(null));
+      return;
+    }
+    fetch("/v1/links", { headers: { authorization: `Bearer ${t}` } })
+      .then((r) => (r.ok ? r.json() : { community: null }))
+      .then((j: { community: string | null }) => setCommunity(j.community), () => setCommunity(null));
+  }, [open, community]);
+
+  // Answer the coach page's question for the screen, and only that page.
+  useEffect(() => {
+    if (!community) return;
+    const origin = new URL(community).origin;
+    const on = (e: MessageEvent) => {
+      if (e.origin !== origin || e.source !== frame.current?.contentWindow) return;
+      if (e.data && e.data.type === "tp-coach-need-screen") frame.current?.contentWindow?.postMessage({ type: "tp-coach-screen", screen: screenRef.current(), news: newsRef.current?.() }, origin);
+    };
+    window.addEventListener("message", on);
+    return () => window.removeEventListener("message", on);
+  }, [community]);
+
+  return (
+    <div className={`coachPanel ${open ? "isOpen" : "isClosed"}`}>
+      <button
+        type="button"
+        className="indPanel__toggle coachPanel__toggle"
+        onClick={() => onOpenChange(!open)}
+        aria-expanded={open}
+        aria-controls="tt-coach-panel"
+        title={open ? "Close the coach" : "Talk with the coach"}
+      >
+        <span className="indPanel__chevron" aria-hidden>
+          {open ? "‹" : "›"}
+        </span>
+        {!open ? <span className="indPanel__tabLabel">Coach</span> : null}
+      </button>
+      {open ? (
+        <aside id="tt-coach-panel" className="coachPanel__body" aria-label="Coach">
+          {community === undefined ? (
+            <p className="coachPanel__note">Opening the coach…</p>
+          ) : community === null ? (
+            <p className="coachPanel__note">The community is not running, so the coach is not either. Start the platform with pnpm dev.</p>
+          ) : (
+            <iframe
+              ref={frame}
+              title="Coach"
+              className="coachPanel__frame"
+              src={`${community}embed/coach?parent=${encodeURIComponent(location.origin)}`}
+            />
+          )}
+        </aside>
+      ) : null}
+    </div>
+  );
+}

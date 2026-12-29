@@ -11,8 +11,13 @@ const token = sessionStorage.getItem('tp.trader.t');
 const op = sessionStorage.getItem('tp.trader.op');
 const ot = sessionStorage.getItem('tp.trader.ot');
 
-if (!token) {
-  document.getElementById('root')!.innerHTML = '<p style="font:14px system-ui;color:#cbd5e1;padding:24px">Not signed in. Open this page with <code>pnpm trader</code>.</p>';
+// Behind the gateway (0.20.0, ADR-0027): the person's own cell, signed in by the gateway; no token in the page.
+const viaGateway = !token && (await fetch('/c/me').then((r) => r.ok, () => false));
+if (viaGateway) {
+  window.api = platformApi({ master: { base: location.origin, token: 'gateway' }, engine: { base: `${location.origin}/c/order-engine`, token: 'gateway' } });
+  await import('../renderer/main');
+} else if (!token) {
+  document.getElementById('root')!.innerHTML = '<p style="font:14px system-ui;color:#cbd5e1;padding:24px">Not signed in. Open Live Trader from the community’s Tools, or on the Mac with <code>pnpm trader</code>.</p>';
 } else {
   window.api = platformApi({ master: { base: location.origin, token }, ...(op && ot ? { engine: { base: `http://127.0.0.1:${op}`, token: ot } } : {}) });
   await import('../renderer/main');

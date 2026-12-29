@@ -108,7 +108,19 @@ A day counts as whole when the recording covers 09:30–16:00 ET with at most tw
 
 ## The tutor
 
-`pnpm tutor` (DEV) opens **Tutor**, tradeTutor v01's own screens on the platform (ADR-0021): pick a symbol and a day, Load (a day not in the store is offered for fetching from Alpaca history; it is then stored permanently), Play at 1×–30×; FIRE Long or Short and Flatten trade the simulator account, which fills against the replay; the ledger is that account's lots and pairs. Controls the platform does not honour yet are listed in [apps/tutor/REVIEW.md](apps/tutor/REVIEW.md). While a session replays, Live Trader on the same instance shows the replay's prices and refuses entries (exits stay available); stop the replay to trade.
+`pnpm tutor` (DEV) opens **Tutor**, tradeTutor v01's own screens on the platform (ADR-0021): pick a symbol and a day, Load (a day not in the store is offered for fetching from Alpaca history; it is then stored permanently), Play at 1×–30×; FIRE Long or Short and Flatten trade the simulator account, which fills against the replay; the ledger is that account's lots and pairs. Controls the platform does not honour yet are listed in [apps/tutor/REVIEW.md](apps/tutor/REVIEW.md). Select Bar and Reset rewind the practice account with the replay: trades after the chosen bar are undone (the record keeps them, marked). While a session replays, Live Trader on the same instance shows the replay's prices and refuses entries (exits stay available); stop the replay to trade.
+
+**Starting up (0.18.9):** `pnpm dev` (or `pnpm start` for PROD) starts everything and opens one browser tab, signed in, on the **community** (ADR-0026). The first time, that is the page where you choose your owner name and passcode. After that it is your hub: its *Tools* open Live Trader, Tutor, tradeStat, trendstat studies and the desk, signed in, even after restarts. `pnpm open` opens it again any time. Your family opens the home Wi-Fi link that `pnpm dev` prints and signs in with their name and passcode; both stay signed in for 30 days.
+
+The community is for you and your family on your home Wi-Fi.
+
+**Everyone their own tools (0.20.0, ADR-0027):** each family member has their own Live Trader, Tutor, tradeStat, trendstat studies and desk, on services of their own (a *cell*: their own folders under `…/dev/users/<id>`, their own keychain namespace, their own data under `~/trader-platform-data/users/<id>`). The **gateway** is the one address on the Wi-Fi: it sends each signed-in person to their own cell only, and the community sits behind it. A member's services start when they first open a tool and stop after 30 minutes unused. Each member adds their own Alpaca **paper** key in Settings → *Your Alpaca account*, on their own device; live keys are refused (paper first) and live accounts stay off until you allow them per person. On Family you see everyone's services and can **Help**: open their tools with a banner, looking only until you confirm a change; they see every visit. `pnpm user` lists the cells.
+
+**Encrypted (0.20.1):** the gateway serves https on the same address. Each device installs the platform's home certificate once, from the page it sees the first time (the steps for iPhone, Android, Mac and Windows are on it); then it moves to https by itself. On this Mac: `pnpm tls trust`. The home certificate can only vouch for your home network (`.local` names and private addresses). With a domain of your own, `TP_TLS_CERT` and `TP_TLS_KEY` use a public certificate instead, and nothing needs installing.
+
+**The coach (0.19.0)** is a chat with an AI about your practice: one conversation per session, current or past (*Ask the coach about it*), and general questions. It is also in the Tutor, as the *Coach* tab next to *Ind*, where it sees what is on the Tutor's screen. Connect it once in **Settings → The coach's AI**, on the platform's Mac: paste your Anthropic API key (or OpenAI's), pick the model from the provider's own list, or choose a local Ollama. `pnpm secrets set ai.anthropic` does the same from a terminal. In a session, the *Coach* button opens the conversation beside it, so you can talk while you play. It reads only what each person allows in Settings, never past where they are in a session, and gives no buy or sell calls or predictions. Invite each person under Family (or `pnpm community invite Anna`); they open the link on their own device. Home always shows the next step. It has chat, a feed, milestones the platform measures (with suggestions), and, from the next revs, practice sessions together and an AI coach. It holds no trading keys and cannot reach Live Trader or the order engine.
+
+`pnpm stat` opens **tradeStat** (ADR-0024), with four pages. **Data** lists every stored feed, day and symbol: records, how much of the session it holds, gaps and golden tapes; click a row for its candles. **Trades** lists the record's closed trades by day (Live Trader, tutor and desk alike), each with click to fill, slippage against the quote at the click, hold time, P/L per lot and per share, and best and worst while held; click one to see it on its candles. **Studies** runs trendstat through the stats service: build its bars from the store or a golden tape, see a day as trendstat sees it (its indicators, walks and bounces), test its model against the shuffled null, or run any module with its options; every run keeps its output and reports. **Findings** shows trendstat's documents and reports. The stats service must be running (`pnpm dev` starts it) for Studies and Findings.
 
 ## The simulator
 
@@ -203,11 +215,19 @@ master.subscribe('health', {
 
 Each service's token is the `token.<service>` item in its instance's credential store.
 
+## On AWS
+
+The family's platform runs on AWS at https://trader.coindrivendev.com (ADR-0028). Setting it up, and the everyday commands (on, off, ship, logs, passcodes, keys), are in [infra/aws/README.md](infra/aws/README.md).
+
 ## Scripts
 
 | Script | Does |
 |---|---|
-| `pnpm dev` | All three services in DEV with watch and restart |
+| `pnpm dev` | All five services in DEV with watch and restart (master, order engine, stats, community, gateway); opens your browser once, signed in to the community and its Tools |
+| `pnpm start` | The same in PROD, without watching |
+| `pnpm open` | Open the platform in your browser, signed in (the community, or its setup the first time) |
+| `pnpm user` | Everyone's own services (cells): running or not, and where their folders are |
+| `pnpm tls` | The home network's encryption: status; `trust` (this Mac); `export` (the home certificate to a file) |
 | `pnpm start:master`, `pnpm start:order-engine`, `pnpm start:stats` | One service in PROD |
 | `pnpm dev:master`, `pnpm dev:order-engine`, `pnpm dev:stats` | One service in DEV with watch |
 | `pnpm test` | The test suite |

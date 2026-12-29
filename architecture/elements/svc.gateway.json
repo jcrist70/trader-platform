@@ -1,0 +1,28 @@
+{
+  "id": "svc.gateway",
+  "kind": "service",
+  "title": "Gateway",
+  "status": "is",
+  "milestone": "R1",
+  "home": "services/gateway",
+  "summary": "The platform's front door on the home network (ADR-0027), and on AWS its load balancer and authorizer. Asks the community who a request's session belongs to, routes each signed-in person to their own cell only (the cell comes from the session, never from the request), puts the cell's service token on each request and drops the browser's, starts a member's cell on first use and stops it when idle, takes each person's own Alpaca paper key into their own cell (checked against Alpaca's paper API; write only, never read back), and gives the owner a support view of a member's tools (looking only until confirmed, recorded in the member's cell). Everything else goes to the community, which listens on loopback behind it.",
+  "dependsOn": [
+    "pkg.service-kit",
+    "pkg.instance",
+    "cap.cells",
+    "svc.community",
+    "cap.keychain"
+  ],
+  "adr": [
+    "0025",
+    "0027"
+  ],
+  "evidence": [
+    "services/gateway/src/main.ts",
+    "services/gateway/src/front.ts",
+    "services/gateway/src/cells.ts",
+    "services/gateway/src/account.ts",
+    "tests/gateway.test.ts"
+  ],
+  "rev": "0.20.0"
+}

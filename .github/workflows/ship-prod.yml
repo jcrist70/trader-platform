@@ -1,0 +1,48 @@
+# PROD ships on merge to main (ADR-0028): typecheck and tests, then the committed tree to CORE1 through S3 and
+# SSM Run Command. GitHub signs in to AWS with OIDC: no AWS keys are stored here. The role's ARN is the
+# repository variable AWS_DEPLOY_ROLE_ARN (terraform output deploy_role_arn).
+name: ship-prod
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+concurrency:
+  group: ship-prod
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+        env:
+          TP_SECRET_STORE: file
+
+  ship:
+    needs: test
+    runs-on: ubuntu-24.04
+    environment: prod
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node tools/ship.mjs --env prod

@@ -1,0 +1,17 @@
+{
+  "id": "cap.alpaca-oauth",
+  "kind": "capability",
+  "title": "Alpaca by OAuth",
+  "status": "will",
+  "milestone": "H1",
+  "home": "services/order-engine/src/broker",
+  "summary": "Connect Alpaca on Alpaca's own page instead of pasting keys: a revocable token with the trading, data and account scopes, encrypted at rest, decrypted only by the order engine (trading) and the master (data). Live trading for other users only after Alpaca approves the app; until then paper for all, live for the owner (ADR-0025, proposed).",
+  "dependsOn": [
+    "cap.hosted",
+    "svc.order-engine"
+  ],
+  "adr": [
+    "0025"
+  ],
+  "evidence": []
+}

@@ -5,7 +5,7 @@
   "status": "will",
   "milestone": "R1",
   "home": "services/master",
-  "summary": "Fetch once, store once: finished days compacted to Parquet in 0.13.0 (comp.tape); the DuckDB catalog in R1; Data Library UI and per-symbol automation in R2.",
+  "summary": "Fetch once, store once: finished days compacted to Parquet in 0.13.0 (comp.tape); the store's catalog in 0.17.0 (built in, DuckDB-ready, comp.catalog); Data Library UI and per-symbol automation in R2.",
   "dependsOn": [
     "comp.recorder",
     "comp.tape",

@@ -1,0 +1,122 @@
+#!/bin/bash
+# CORE1's first boot (ADR-0028), from Terraform's user data. Installs Node, pnpm, the AWS CLI and Python for the
+# studies; the platform's environment; and its systemd units:
+#   tp-data      pulls the data from S3 at boot, pushes it at shutdown (and every 15 minutes, tp-data-push.timer)
+#   tp-platform  the platform (pnpm start, or DEV without watching), after tp-data
+# The code itself arrives with the first release (pnpm ship, or GitHub Actions); until then tp-platform waits.
+set -euxo pipefail
+export DEBIAN_FRONTEND=noninteractive
+
+# Memory to spare on a small instance.
+if [ ! -f /swapfile ]; then
+  fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+  echo '/swapfile none swap sw 0 0' >> /etc/fstab
+fi
+
+apt-get update -q
+apt-get install -y -q git unzip curl ca-certificates xz-utils python3-venv python3-pip
+
+curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-aarch64.zip" -o /tmp/awscli.zip
+unzip -q -o /tmp/awscli.zip -d /tmp && /tmp/aws/install --update
+
+curl -fsSL "https://nodejs.org/dist/v${node_version}/node-v${node_version}-linux-arm64.tar.xz" | tar -xJ -C /opt
+ln -sf /opt/node-v${node_version}-linux-arm64/bin/node /usr/local/bin/node
+ln -sf /opt/node-v${node_version}-linux-arm64/bin/npm /usr/local/bin/npm
+ln -sf /opt/node-v${node_version}-linux-arm64/bin/corepack /usr/local/bin/corepack
+corepack enable --install-directory /usr/local/bin
+
+id trader >/dev/null 2>&1 || useradd -m -s /bin/bash trader
+sudo -u trader mkdir -p /home/trader/releases /home/trader/trader-platform-data /home/trader/.local/share/trader-platform/${mode}
+sudo -u trader python3 -m venv /home/trader/venv
+sudo -u trader /home/trader/venv/bin/pip install -q numpy pandas scikit-learn pyarrow scipy
+
+cat > /etc/trader-platform.env <<EOF
+TP_MODE=${mode}
+TP_SECRET_STORE=aws
+TP_AWS_REGION=${region}
+AWS_REGION=${region}
+TP_GATEWAY_TLS=off
+TP_GATEWAY_HOST=0.0.0.0
+TP_GATEWAY_PORT=${gateway_port}
+TP_GATEWAY_PROXY_FROM=${web1_ip}
+TP_PYTHON=/home/trader/venv/bin/python3
+TP_NO_OPEN=1
+TP_NO_WATCH=1
+TP_S3=s3://${bucket}
+TP_PRACTICE=1
+TP_MFA=required
+TP_PUBLIC_URL=${public_url}
+EOF
+
+mkdir -p /opt/trader-platform/bin
+cat > /opt/trader-platform/bin/update.sh <<'UPDATE_EOF'
+${update_sh}
+UPDATE_EOF
+
+cat > /opt/trader-platform/bin/data.sh <<'DATA_EOF'
+${data_sh}
+DATA_EOF
+chmod 755 /opt/trader-platform/bin/*.sh
+
+cat > /etc/systemd/system/tp-data.service <<'EOF'
+[Unit]
+Description=trader-platform data: pull from S3 at boot, push at shutdown
+Wants=network-online.target
+After=network-online.target
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/opt/trader-platform/bin/data.sh pull
+ExecStop=/opt/trader-platform/bin/data.sh push
+TimeoutStopSec=300
+[Install]
+WantedBy=multi-user.target
+EOF
+
+cat > /etc/systemd/system/tp-data-push.service <<'EOF'
+[Unit]
+Description=trader-platform data: push to S3
+[Service]
+Type=oneshot
+ExecStart=/opt/trader-platform/bin/data.sh push
+EOF
+
+cat > /etc/systemd/system/tp-data-push.timer <<'EOF'
+[Unit]
+Description=trader-platform data: push to S3 every 15 minutes
+[Timer]
+OnBootSec=15min
+OnUnitActiveSec=15min
+[Install]
+WantedBy=timers.target
+EOF
+
+cat > /etc/systemd/system/tp-platform.service <<'EOF'
+[Unit]
+Description=trader-platform
+Requires=tp-data.service
+After=tp-data.service
+ConditionPathExists=/home/trader/app/package.json
+[Service]
+User=trader
+WorkingDirectory=/home/trader/app
+EnvironmentFile=/etc/trader-platform.env
+Environment=HOME=/home/trader
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/local/bin/node tools/dev.mjs
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=60
+KillMode=control-group
+[Install]
+WantedBy=multi-user.target
+EOF
+
+systemctl daemon-reload
+systemctl enable --now tp-data.service tp-data-push.timer
+systemctl enable tp-platform.service
+
+# A release already in S3 (a rebuilt CORE1): install it now.
+if aws s3 ls "s3://${bucket}/releases/current.tgz" >/dev/null 2>&1; then
+  /opt/trader-platform/bin/update.sh current || true
+fi

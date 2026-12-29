@@ -36,13 +36,13 @@ export function platformApi(w: Wiring): TraderApi & { close(): void } {
   const master = createClient({ baseUrl: w.master.base, token: w.master.token });
   const engine = w.engine ? createClient({ baseUrl: w.engine.base, token: w.engine.token }) : undefined;
   const get = async <T>(base: { base: string; token: string }, path: string): Promise<T> => {
-    const r = await fetch(base.base + path, { headers: { authorization: `Bearer ${base.token}` } });
+    const r = await fetch(base.base + path, { headers: { authorization: `Bearer ${base.token}`, 'x-tp-screen': 'trader' } });
     const body = (await r.json()) as T & { detail?: string; error?: string };
     if (!r.ok) throw new Error(body.detail ?? body.error ?? `HTTP ${r.status}`);
     return body;
   };
   const post = async <T>(base: { base: string; token: string }, path: string, body: unknown): Promise<T> => {
-    const r = await fetch(base.base + path, { method: 'POST', headers: { authorization: `Bearer ${base.token}`, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const r = await fetch(base.base + path, { method: 'POST', headers: { authorization: `Bearer ${base.token}`, 'x-tp-screen': 'trader', 'content-type': 'application/json' }, body: JSON.stringify(body) });
     const out = (await r.json()) as T & { detail?: string; error?: string };
     if (!r.ok) throw new Error(out.detail ?? out.error ?? `HTTP ${r.status}`);
     return out;

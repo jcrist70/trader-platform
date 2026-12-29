@@ -42,6 +42,14 @@ export async function startMockAlpaca(opts: { limit?: number; feeds?: string[] }
   let fail: { kind: string; after: number } | null = null;
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://x');
+    // Alpaca News: three headlines across the asked window, and one after it (which must not be passed on).
+    if (url.pathname === '/v1beta1/news') {
+      res.writeHead(authOk(req) ? 200 : 403, { 'content-type': 'application/json' });
+      if (!authOk(req)) return res.end(JSON.stringify({ message: 'forbidden' }));
+      const s = Date.parse(url.searchParams.get('start') ?? ''), e = Date.parse(url.searchParams.get('end') ?? '');
+      const at = (t: number) => new Date(t).toISOString();
+      return res.end(JSON.stringify({ news: [1, 2, 3].map((i) => ({ id: i, headline: `${url.searchParams.get('symbols')} headline ${i}`, summary: '', source: 'benzinga', created_at: at(s + ((e - s) * i) / 4), url: '', symbols: [url.searchParams.get('symbols')] })).concat([{ id: 9, headline: 'from the future', summary: '', source: 'benzinga', created_at: at(e + 60_000), url: '', symbols: [] }]) }));
+    }
     const m = url.pathname.match(/^\/v2\/stocks\/([A-Z.]+)\/(bars|snapshot|trades|quotes)$/);
     const reply = (status: number, body: unknown) => {
       res.writeHead(status, { 'content-type': 'application/json' });

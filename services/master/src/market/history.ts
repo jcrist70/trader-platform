@@ -13,6 +13,7 @@
  * Plans: with SIP on the key there is no restriction; without it, SIP data younger than 15 minutes is not
  * asked for (Alpaca refuses it), and calls stay under 200 a minute.
  */
+import { extend, relOf } from '../catalog/summary.ts';
 import { randomUUID } from 'node:crypto';
 import { appendFileSync, closeSync, createReadStream, createWriteStream, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, statSync, unlinkSync } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
@@ -329,6 +330,8 @@ export class History {
           for (const [part, file] of parts) {
             await pipeline(createReadStream(part), createWriteStream(file, { flags: 'a' }));
             unlinkSync(part);
+            // Counted as it joins the fill file (0.24.0): only the rows just added are read.
+            await extend(this.store, relOf(this.store, file)).catch(() => undefined);
           }
           mkdirSync(dayDir, { recursive: true });
           appendFileSync(join(dayDir, 'fills.jsonl'), JSON.stringify({ from: new Date(from).toISOString(), to: new Date(to).toISOString(), feed: job.feed, symbols: job.symbols, kinds, source: 'history', filledAt: new Date().toISOString(), reason: job.reason, job: job.id }) + '\n');

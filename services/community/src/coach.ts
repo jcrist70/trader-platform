@@ -1,0 +1,610 @@
+/**
+ * The coach (0.19.0, ADR-0026): a chat with an AI about the person's practice, their habits and their questions.
+ *
+ * - Providers: Anthropic (Claude, the default), OpenAI or Ollama, chosen by the owner (Settings). Keys are
+ *   `ai.anthropic` / `ai.openai` in the credential store (`pnpm secrets set ai.anthropic`); the community service
+ *   reads only `ai.*` and its own token. Ollama runs on this Mac and needs no key.
+ * - Conversations are private to each person: one per practice session (current or past) and general ones.
+ * - What the coach reads follows the person's switches (Settings): their own record, and the others' results once
+ *   they are revealed to this person. Nothing a person could not see themselves; never another member's chat.
+ * - It never gives buy or sell calls on real securities and never predicts prices; it talks about process,
+ *   rules, timing, risk and habits, and says so when asked for more.
+ * - The Tutor's Coach tab embeds the community's coach page and may pass what is on the Tutor's screen (the
+ *   person's own replayed day and ledger) with a message.
+ */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { randomUUID } from 'node:crypto';
+import { ApiError, type ApiRoute, type Lan } from './lan.ts';
+import type { Practice } from './practice.ts';
+import type { Member, Store } from './store.ts';
+
+export type Provider = 'anthropic' | 'openai' | 'ollama';
+export interface CoachConfig {
+  provider: Provider;
+  model: string;
+  /** How hard the model thinks (0.19.3): its own default unless the owner chooses. */
+  effort?: 'default' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+}
+export const DEFAULT_MODELS: Record<Provider, string> = { anthropic: 'claude-sonnet-5-5', openai: 'gpt-4.1', ollama: 'llama3.1' };
+/** Shown until the provider's own list can be read (with a key, or Ollama running). */
+export const KNOWN_MODELS: Record<Provider, { id: string; label: string }[]> = {
+  anthropic: [
+    { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5 (default: quick and capable)' },
+    { id: 'claude-opus-5-5', label: 'Claude Opus 5.5 (deeper, slower)' },
+    { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5 (fastest, lightest)' },
+    { id: 'claude-fable-5-2', label: 'Claude Fable 5.2 (most capable)' },
+  ],
+  openai: [{ id: 'gpt-4.1', label: 'GPT-4.1' }],
+  ollama: [{ id: 'llama3.1', label: 'llama3.1' }],
+};
+const KEY = /^[\x21-\x7e]{10,300}$/;
+/** True for a request made on the platform's own Mac (loopback), never over the Wi-Fi. */
+/**
+ * Is the request from the platform's own Mac? Behind the gateway (0.20.0) every request arrives from loopback, so
+ * the gateway's x-forwarded-for (set by the gateway, never taken from the browser) names the real device.
+ */
+export const onThisMac = (req: { socket: { remoteAddress?: string | undefined }; headers?: Record<string, string | string[] | undefined> }) => {
+  const fwd = req.headers?.['x-forwarded-for'];
+  const from = (typeof fwd === 'string' && fwd ? fwd.split(',')[0]!.trim() : undefined) ?? req.socket.remoteAddress ?? '';
+  // Or over TLS (0.21.0): the gateway says so (x-tp-tls, set or removed by the gateway on every request), so a
+  // key never crosses a network in clear. On AWS there is no "this Mac" (ADR-0028).
+  return /^(127\.|::1$|::ffff:127\.)/.test(from) || req.headers?.['x-tp-tls'] === '1';
+};
+
+export interface CoachMessage {
+  role: 'user' | 'assistant';
+  text: string;
+  ts: string;
+  /** Where a message came from: the community, or the Tutor's tab (with what was on its screen). */
+  from?: 'community' | 'tutor';
+}
+export interface Thread {
+  id: string;
+  memberId: string;
+  title: string;
+  sessionId?: string;
+  createdAt: string;
+  updatedAt: string;
+  messages: CoachMessage[];
+}
+interface CoachState {
+  config?: CoachConfig;
+  threads: Thread[];
+  asked: string[];
+}
+
+const SYSTEM = `You are the coach in a family's practice-trading community. People practise on replayed or made-up market days with nothing at stake, then talk with you about how it went.
+
+How you coach:
+- Talk about process: their plan, entries and exits and their timing, waiting after a loss, size and adding to positions, the rules they kept or broke, patience, and habits across sessions. Use the data you are given (their trades, fills and the candles they saw) and point to specific moments ("at 9:42 you shorted into a rising EMA 9…").
+- Be warm, direct and brief: short paragraphs, a few bullet points at most, plain words. Ask one good question back when it helps them think.
+- Say what you cannot know. If the data does not show something, say so instead of guessing.
+- Never give buy or sell calls on real securities, never predict where a price will go, and never give personal financial advice. If asked, say that this is not something you do and turn to what they can practise.
+- For a session they have not finished, do not use or guess anything past the moment they have reached.
+- Indicators on their chart: EMA 9, 20 and 100, VWAP (session), Bollinger Bands (16, 2), MACD (12, 26, 9), and buy/sell volume by Lee–Ready. The 15-minute rule: after a losing trade, wait 15 minutes of day time before the next.`;
+
+const r = (x: unknown) => (typeof x === 'string' ? x : '');
+
+/**
+ * trendstat's findings and claims for the coach (0.20.3), when the person allows it in Settings: the platform's
+ * own statistics documents, as written. Read from the code the platform carries (python/stats/docs); no service
+ * is asked. They are research about the past, labelled with what held up and what did not; never a prediction.
+ */
+const TRENDSTAT_DOCS = ['trendstat-FINDINGS.md', 'trendstat-CLAIMS.md'];
+function trendstatFindings(): string {
+  const dir = fileURLToPath(new URL('../../../python/stats/docs/', import.meta.url));
+  const parts: string[] = [];
+  for (const f of TRENDSTAT_DOCS) {
+    try {
+      parts.push(`### ${f}\n${readFileSync(join(dir, f), 'utf8')}`);
+    } catch {
+      /* not carried */
+    }
+  }
+  return parts.length
+    ? `## trendstat's findings (the platform's statistics research on past data)\nUse these to explain what the research found and how sure it is. Each claim says whether it held up (for example "NOT AN EDGE"). Never turn them into a call or a prediction for a real security.\n\n${parts.join('\n\n')}`
+    : '';
+}
+
+/** The credential-store item for a person's own coach key (0.22.1): ai.<provider>-<member id>. */
+export const memberKey = (provider: 'anthropic' | 'openai', id: string) => `ai.${provider}-${id.toLowerCase()}`;
+
+export class Coach {
+
+  constructor(
+    private readonly lan: Lan,
+    private readonly store: Store,
+    private readonly practice: Practice,
+    private readonly secret: (name: string) => string | undefined,
+    /** Stores (or with undefined, deletes) an ai.* key in the credential store. */
+    private readonly setSecret: (name: string, value: string | undefined) => void,
+    private readonly log: (event: string, fields?: Record<string, unknown>) => void,
+  ) {}
+
+  private get st(): CoachState {
+    const s = (this.store.state.coach ??= {}) as CoachState;
+    s.threads ??= [];
+    s.asked ??= [];
+    return s;
+  }
+  config(): CoachConfig {
+    return this.st.config ?? { provider: 'anthropic', model: DEFAULT_MODELS.anthropic };
+  }
+  /**
+   * Whose key answers this person (0.22.1): their own (added by them, or given by the owner), else the owner's if
+   * the owner lets them use it, else none. The owner always uses their own.
+   */
+  keyFor(me: Member | undefined, provider: 'anthropic' | 'openai'): { key?: string; source: 'own' | 'given' | 'owner' | 'none' } {
+    if (!me || me.role === 'owner') {
+      const key = this.secret(`ai.${provider}`);
+      return key ? { key, source: 'own' } : { source: 'none' };
+    }
+    const mark = me.aiKeys?.[provider];
+    const mine = mark ? this.secret(memberKey(provider, me.id)) : undefined;
+    if (mine) return { key: mine, source: mark!.by === 'owner' ? 'given' : 'own' };
+    if (me.aiUse?.[provider]) {
+      const key = this.secret(`ai.${provider}`);
+      if (key) return { key, source: 'owner' };
+    }
+    return { source: 'none' };
+  }
+  /** Whether the chosen provider can answer this person: a key for Anthropic and OpenAI; Ollama needs none. */
+  ready(me?: Member): { ok: boolean; why?: string; source?: string } {
+    const c = this.config();
+    if (c.provider === 'ollama') return { ok: true };
+    const k = this.keyFor(me, c.provider);
+    if (k.key) return { ok: true, source: k.source };
+    const name = c.provider === 'anthropic' ? 'Anthropic' : 'OpenAI';
+    return {
+      ok: false,
+      why: !me || me.role === 'owner' ? `No ${name} key yet. Add it in My account (over https), or on the platform's Mac: pnpm secrets set ai.${c.provider}` : `No ${name} key for you yet. Add your own in My account, or ask the owner to let you use theirs or give you one.`,
+    };
+  }
+
+  /** The most output each Anthropic model allows, learned from its model list or from the API's own answer. */
+  private maxOut = new Map<string, number>();
+
+  /**
+   * One answer from the provider, with no limits of our own (0.19.3): the model's full output length, the
+   * model's own effort unless the owner chose one, the whole conversation, and up to 15 minutes. Anthropic is
+   * streamed (the API's advice for long answers); if a model takes fewer output tokens than asked, the API says
+   * how many and the coach asks again with exactly that. Base URLs can be pointed elsewhere for tests.
+   */
+  async complete(system: string, messages: { role: 'user' | 'assistant'; content: string }[], onText?: (soFar: string) => void, key = ''): Promise<string> {
+    const c = this.config();
+    const base = process.env.TP_AI_BASE_URL;
+    const signal = AbortSignal.timeout(15 * 60_000);
+    const unreachable = (e: unknown) =>
+      new ApiError(502, c.provider === 'ollama' ? 'Ollama does not answer on this Mac. Start it (ollama serve) or choose another provider in Settings.' : `The coach could not reach ${c.provider === 'anthropic' ? 'Anthropic' : 'OpenAI'}: ${(e as Error).name === 'TimeoutError' ? 'no answer in 15 minutes' : 'no connection'}.`);
+    const failed = (status: number, j: Record<string, unknown>) => {
+      const msg = r((j.error as { message?: unknown } | undefined)?.message) || r(j.error) || `${status}`;
+      this.log('coach_provider_error', { provider: c.provider, model: c.model, status, message: msg.slice(0, 300) });
+      return new ApiError(502, status === 401 || status === 403 ? 'The AI provider did not accept the key. Replace it in Settings.' : status === 429 ? 'The AI provider says too many requests right now: try again in a minute.' : status === 529 ? 'The AI provider is overloaded right now: try again shortly.' : `The AI provider answered with an error: ${msg.slice(0, 300)}`);
+    };
+
+    if (c.provider === 'anthropic') {
+      let maxTokens = this.maxOut.get(c.model) ?? 128_000;
+      let effort = c.effort && c.effort !== 'default' ? c.effort : undefined;
+      for (let attempt = 0; attempt < 4; attempt++) {
+        let res: Response;
+        try {
+          res = await fetch(`${base ?? 'https://api.anthropic.com'}/v1/messages`, {
+            method: 'POST',
+            headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+            body: JSON.stringify({ model: c.model, max_tokens: maxTokens, system, messages, stream: true, ...(effort ? { output_config: { effort } } : {}) }),
+            signal,
+          });
+        } catch (e) {
+          throw unreachable(e);
+        }
+        if (!res.ok) {
+          const j = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+          const msg = r((j.error as { message?: unknown } | undefined)?.message);
+          // The model takes fewer output tokens than asked: the API names its maximum; ask again with it.
+          const allowed = res.status === 400 && /max_tokens/i.test(msg) ? Number((/>\s*(\d+)/.exec(msg) ?? /maximum[^\d]*(\d+)/i.exec(msg) ?? [])[1]) : NaN;
+          if (allowed > 0 && allowed < maxTokens) {
+            maxTokens = allowed;
+            this.maxOut.set(c.model, allowed);
+            continue;
+          }
+          // A model that does not take the chosen effort: ask again with its own.
+          if (res.status === 400 && effort && /output_config|effort/i.test(msg)) {
+            effort = undefined;
+            continue;
+          }
+          throw failed(res.status, j);
+        }
+        // The stream: text as it comes, the stop reason and the token use at the end.
+        let text = '';
+        let stop = '';
+        let usage: unknown;
+        const kinds: string[] = [];
+        let buf = '';
+        const dec = new TextDecoder();
+        try {
+          for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+            buf += dec.decode(chunk, { stream: true });
+            let i: number;
+            while ((i = buf.indexOf('\n\n')) >= 0) {
+              const ev = buf.slice(0, i);
+              buf = buf.slice(i + 2);
+              const data = ev.split('\n').filter((l) => l.startsWith('data:')).map((l) => l.slice(5).trim()).join('');
+              if (!data) continue;
+              const d = JSON.parse(data) as { type: string; delta?: { type?: string; text?: string; stop_reason?: string }; content_block?: { type: string }; usage?: unknown; error?: { type?: string; message?: string } };
+              if (d.type === 'content_block_start' && d.content_block) kinds.push(d.content_block.type);
+              else if (d.type === 'content_block_delta' && d.delta?.type === 'text_delta') {
+                text += d.delta.text ?? '';
+                onText?.(text);
+              }
+              else if (d.type === 'message_delta') {
+                stop = d.delta?.stop_reason ?? stop;
+                usage = d.usage ?? usage;
+              } else if (d.type === 'error') throw failed(d.error?.type === 'overloaded_error' ? 529 : 500, { error: d.error });
+            }
+          }
+        } catch (e) {
+          if (e instanceof ApiError) throw e;
+          throw unreachable(e);
+        }
+        this.log('coach_reply', { provider: c.provider, model: c.model, max_tokens: maxTokens, effort: effort ?? 'model default', stop, blocks: kinds.join(','), usage });
+        const said = text.trim();
+        if (!said) {
+          if (stop === 'refusal') throw new ApiError(502, 'Claude declined to answer that one. Try asking it another way.');
+          throw new ApiError(502, `Claude sent no text (it stopped with "${stop || 'nothing'}").`);
+        }
+        return said;
+      }
+      throw new ApiError(502, 'Claude would not take the request; see the community log.');
+    }
+
+    let res: Response;
+    try {
+      res =
+        c.provider === 'openai'
+          ? await fetch(`${base ?? 'https://api.openai.com'}/v1/chat/completions`, {
+              method: 'POST',
+              headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+              body: JSON.stringify({ model: c.model, messages: [{ role: 'system', content: system }, ...messages], ...(c.effort && c.effort !== 'default' && /^o\d|^gpt-5/.test(c.model) ? { reasoning_effort: c.effort === 'xhigh' || c.effort === 'max' ? 'high' : c.effort } : {}) }),
+              signal,
+            })
+          : await fetch(`${base ?? process.env.TP_OLLAMA_URL ?? 'http://127.0.0.1:11434'}/api/chat`, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ model: c.model, stream: false, messages: [{ role: 'system', content: system }, ...messages] }),
+              signal,
+            });
+    } catch (e) {
+      throw unreachable(e);
+    }
+    const j = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    if (!res.ok) throw failed(res.status, j);
+    const text = c.provider === 'openai' ? r((j.choices as { message?: { content?: unknown } }[] | undefined)?.[0]?.message?.content) : r((j.message as { content?: unknown } | undefined)?.content);
+    this.log('coach_reply', { provider: c.provider, model: c.model, usage: j.usage });
+    if (!text.trim()) throw new ApiError(502, 'The AI provider sent an empty answer.');
+    return text.trim();
+  }
+
+  /**
+   * The provider's own list of models (0.19.1): Anthropic and OpenAI with the stored key, Ollama from what is
+   * installed on this Mac. Falls back to the known list, with the reason.
+   */
+  async models(provider: Provider): Promise<{ models: { id: string; label: string }[]; live: boolean; note?: string }> {
+    const base = process.env.TP_AI_BASE_URL;
+    const known = { models: KNOWN_MODELS[provider], live: false };
+    try {
+      if (provider === 'anthropic') {
+        const key = this.secret('ai.anthropic');
+        if (!key) return { ...known, note: 'Add an Anthropic key to see every model it offers.' };
+        const r = await fetch(`${base ?? 'https://api.anthropic.com'}/v1/models?limit=100`, { headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' }, signal: AbortSignal.timeout(10_000) });
+        if (!r.ok) return { ...known, note: r.status === 401 ? 'Anthropic did not accept the key.' : `Anthropic answered ${r.status}.` };
+        const j = (await r.json()) as { data?: { id: string; display_name?: string; max_tokens?: number }[] };
+        for (const m of j.data ?? []) if (typeof m.max_tokens === 'number') this.maxOut.set(m.id, m.max_tokens);
+        const list = (j.data ?? []).map((m) => ({ id: m.id, label: m.display_name ? `${m.display_name} (${m.id})` : m.id }));
+        return list.length ? { models: list, live: true } : known;
+      }
+      if (provider === 'openai') {
+        const key = this.secret('ai.openai');
+        if (!key) return { ...known, note: 'Add an OpenAI key to see its models.' };
+        const r = await fetch(`${base ?? 'https://api.openai.com'}/v1/models`, { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(10_000) });
+        if (!r.ok) return { ...known, note: r.status === 401 ? 'OpenAI did not accept the key.' : `OpenAI answered ${r.status}.` };
+        const j = (await r.json()) as { data?: { id: string }[] };
+        const list = (j.data ?? []).map((m) => m.id).filter((id) => /^(gpt-|o\d|chatgpt-)/.test(id) && !/(audio|realtime|transcribe|tts|image|search|embedding)/.test(id)).sort().map((id) => ({ id, label: id }));
+        return list.length ? { models: list, live: true } : known;
+      }
+      const r = await fetch(`${base ?? process.env.TP_OLLAMA_URL ?? 'http://127.0.0.1:11434'}/api/tags`, { signal: AbortSignal.timeout(5_000) });
+      if (!r.ok) return { ...known, note: `Ollama answered ${r.status}.` };
+      const j = (await r.json()) as { models?: { name: string }[] };
+      const list = (j.models ?? []).map((m) => ({ id: m.name, label: m.name }));
+      return list.length ? { models: list, live: true } : { ...known, note: 'Ollama has no models yet: ollama pull llama3.1' };
+    } catch {
+      return { ...known, note: provider === 'ollama' ? 'Ollama does not answer on this Mac (ollama serve).' : 'Could not reach the provider to list its models.' };
+    }
+  }
+
+  private member(id: string): Member {
+    const m = this.store.state.members.find((x) => x.id === id && x.role !== 'owner');
+    if (!m) throw new ApiError(404, 'no such member');
+    return m;
+  }
+  /** A person's own coach key: stored under their name, marked (never kept) in the community's state. */
+  private setKey(m: Member, provider: 'anthropic' | 'openai', key: string | undefined, by: 'self' | 'owner'): void {
+    this.setSecret(memberKey(provider, m.id), key);
+    m.aiKeys = { ...(m.aiKeys ?? {}) };
+    if (key) m.aiKeys[provider] = { by, setAt: new Date().toISOString(), end: key.slice(-4) };
+    else delete m.aiKeys[provider];
+    this.store.changed();
+    this.log(key ? 'coach_member_key_set' : 'coach_member_key_removed', { member: m.id, provider, by });
+  }
+  /** When someone leaves: their coach keys go with them. */
+  forget(m: Member): void {
+    for (const p of ['anthropic', 'openai'] as const) if (m.aiKeys?.[p]) this.setSecret(memberKey(p, m.id), undefined);
+  }
+
+  private mine(me: Member, id: string): Thread {
+    const t = this.st.threads.find((x) => x.id === id && x.memberId === me.id);
+    if (!t) throw new ApiError(404, 'no such conversation');
+    return t;
+  }
+  private summary(t: Thread) {
+    return { id: t.id, title: t.title, sessionId: t.sessionId ?? null, createdAt: t.createdAt, updatedAt: t.updatedAt, count: t.messages.length, last: t.messages.at(-1)?.text.slice(0, 120) ?? '' };
+  }
+  routes(): ApiRoute[] {
+    return [
+      {
+        method: 'GET',
+        path: /^\/api\/coach$/,
+        who: 'member',
+        handler: ({ me, req }) => ({
+          body: {
+            config: this.config(),
+            ready: this.ready(me),
+            onThisMac: onThisMac(req),
+            // The person's own coach keys (marks only) and whether the owner lets them use the owner's (0.22.1).
+            keys: me!.role === 'owner' ? { anthropic: !!this.secret('ai.anthropic'), openai: !!this.secret('ai.openai') } : undefined,
+            mine: me!.role === 'owner' ? undefined : { keys: me!.aiKeys ?? {}, ownerKey: me!.aiUse ?? {} },
+            access: me!.ai,
+            threads: this.st.threads.filter((t) => t.memberId === me!.id).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map((t) => this.summary(t)),
+            sessions: this.practice.sessionsOf(me!.id),
+          },
+        }),
+      },
+      {
+        method: 'PUT',
+        path: /^\/api\/coach\/config$/,
+        who: 'owner',
+        handler: ({ body }) => {
+          const provider = (['anthropic', 'openai', 'ollama'] as const).find((p) => p === body.provider) ?? this.config().provider;
+          const model = typeof body.model === 'string' && /^[\w.:\-/]{1,80}$/.test(body.model.trim()) ? body.model.trim() : DEFAULT_MODELS[provider];
+          const effort = (['default', 'low', 'medium', 'high', 'xhigh', 'max'] as const).find((e) => e === body.effort) ?? this.config().effort ?? 'default';
+          this.st.config = { provider, model, effort };
+          this.store.changed();
+          return { body: { config: this.st.config, ready: this.ready() } };
+        },
+      },
+      {
+        method: 'GET',
+        path: /^\/api\/coach\/models$/,
+        who: 'owner',
+        handler: async ({ url }) => {
+          const provider = (['anthropic', 'openai', 'ollama'] as const).find((p) => p === url.searchParams.get('provider')) ?? this.config().provider;
+          return { body: { provider, ...(await this.models(provider)), keys: { anthropic: !!this.secret('ai.anthropic'), openai: !!this.secret('ai.openai') } } };
+        },
+      },
+      {
+        // The owner adds a provider's key (0.19.1): only on the platform's own Mac (never over the Wi-Fi), into the
+        // credential store; it is never shown again or sent back. Then the provider's model list is read with it.
+        method: 'PUT',
+        path: /^\/api\/coach\/keys\/(anthropic|openai)$/,
+        who: 'owner',
+        handler: async ({ req, params, body }) => {
+          if (!onThisMac(req)) throw new ApiError(403, 'Add keys on the platform’s own Mac, or over https, so a key never crosses a network in clear.');
+          const key = typeof body.key === 'string' ? body.key.trim() : '';
+          if (!KEY.test(key)) throw new ApiError(400, 'That does not look like an API key.');
+          const provider = params[0] as 'anthropic' | 'openai';
+          this.setSecret(`ai.${provider}`, key);
+          this.log('coach_key_set', { provider });
+          const listed = await this.models(provider);
+          return { body: { stored: true, accepted: listed.live, ...(listed.note ? { note: listed.note } : {}), models: listed.models, ready: this.ready() } };
+        },
+      },
+      {
+        method: 'DELETE',
+        path: /^\/api\/coach\/keys\/(anthropic|openai)$/,
+        who: 'owner',
+        handler: ({ req, params }) => {
+          if (!onThisMac(req)) throw new ApiError(403, 'Remove keys on the platform’s own Mac, or over https.');
+          this.setSecret(`ai.${params[0]}`, undefined);
+          this.log('coach_key_removed', { provider: params[0] });
+          return { body: { ready: this.ready() } };
+        },
+      },
+      {
+        // A person's own coach key (0.22.1), added by themselves: over https or on the Mac, into the credential
+        // store under their own name; never shown again. Removing it also removes one the owner gave them.
+        method: 'PUT',
+        path: /^\/api\/me\/ai-keys\/(anthropic|openai)$/,
+        who: 'member',
+        handler: async ({ me, req, params, body }) => {
+          if (me!.role === 'owner') throw new ApiError(400, 'The owner’s keys are the coach’s own: My account → Coach.');
+          if (!onThisMac(req)) throw new ApiError(403, 'Add keys over https, so a key never crosses a network in clear.');
+          const provider = params[0] as 'anthropic' | 'openai';
+          const key = typeof body.key === 'string' ? body.key.trim() : '';
+          if (!KEY.test(key)) throw new ApiError(400, 'That does not look like an API key.');
+          this.setKey(me!, provider, key, 'self');
+          return { body: { mine: { keys: me!.aiKeys ?? {}, ownerKey: me!.aiUse ?? {} }, ready: this.ready(me) } };
+        },
+      },
+      {
+        method: 'DELETE',
+        path: /^\/api\/me\/ai-keys\/(anthropic|openai)$/,
+        who: 'member',
+        handler: ({ me, params }) => {
+          this.setKey(me!, params[0] as 'anthropic' | 'openai', undefined, 'self');
+          return { body: { mine: { keys: me!.aiKeys ?? {}, ownerKey: me!.aiUse ?? {} }, ready: this.ready(me) } };
+        },
+      },
+      {
+        // The owner, per person: may they use the owner's key; and the owner's own gift of a key (0.22.1).
+        method: 'GET',
+        path: /^\/api\/members\/ai$/,
+        who: 'owner',
+        handler: () => ({
+          body: {
+            members: this.store.state.members.filter((m) => m.role !== 'owner').map((m) => ({ id: m.id, use: m.aiUse ?? {}, keys: m.aiKeys ?? {} })),
+            ownerKeys: { anthropic: !!this.secret('ai.anthropic'), openai: !!this.secret('ai.openai') },
+          },
+        }),
+      },
+      {
+        method: 'PUT',
+        path: /^\/api\/members\/([^/]+)\/ai$/,
+        who: 'owner',
+        handler: ({ params, body }) => {
+          const m = this.member(params[0]!);
+          const use = (body.use ?? {}) as Record<string, unknown>;
+          m.aiUse = { ...(m.aiUse ?? {}) };
+          for (const p of ['anthropic', 'openai'] as const) if (typeof use[p] === 'boolean') m.aiUse[p] = use[p] as boolean;
+          this.store.changed();
+          this.log('coach_owner_key_use', { member: m.id, use: m.aiUse });
+          return { body: { id: m.id, use: m.aiUse, keys: m.aiKeys ?? {} } };
+        },
+      },
+      {
+        method: 'PUT',
+        path: /^\/api\/members\/([^/]+)\/ai-keys\/(anthropic|openai)$/,
+        who: 'owner',
+        handler: ({ req, params, body }) => {
+          if (!onThisMac(req)) throw new ApiError(403, 'Give keys over https, or on the platform’s own Mac.');
+          const m = this.member(params[0]!);
+          const key = typeof body.key === 'string' ? body.key.trim() : '';
+          if (!KEY.test(key)) throw new ApiError(400, 'That does not look like an API key.');
+          this.setKey(m, params[1] as 'anthropic' | 'openai', key, 'owner');
+          return { body: { id: m.id, use: m.aiUse ?? {}, keys: m.aiKeys ?? {} } };
+        },
+      },
+      {
+        method: 'DELETE',
+        path: /^\/api\/members\/([^/]+)\/ai-keys\/(anthropic|openai)$/,
+        who: 'owner',
+        handler: ({ params }) => {
+          const m = this.member(params[0]!);
+          if (m.aiKeys?.[params[1] as 'anthropic' | 'openai']?.by === 'self') throw new ApiError(400, `That key is ${m.name}'s own; only they can remove it.`);
+          this.setKey(m, params[1] as 'anthropic' | 'openai', undefined, 'owner');
+          return { body: { id: m.id, use: m.aiUse ?? {}, keys: m.aiKeys ?? {} } };
+        },
+      },
+      {
+        // Open (or find) a conversation: about one session, or a new general one.
+        method: 'POST',
+        path: /^\/api\/coach\/threads$/,
+        who: 'member',
+        handler: ({ me, body }) => {
+          const sessionId = typeof body.sessionId === 'string' && body.sessionId ? body.sessionId : undefined;
+          if (sessionId) {
+            const s = this.practice.sessionsOf(me!.id).find((x) => x.id === sessionId);
+            if (!s) throw new ApiError(404, 'You did not take part in that session.');
+            const found = this.st.threads.find((t) => t.memberId === me!.id && t.sessionId === sessionId);
+            if (found) return { body: { thread: found } };
+            const t: Thread = { id: randomUUID(), memberId: me!.id, title: s.name, sessionId, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), messages: [] };
+            this.st.threads.push(t);
+            this.store.changed();
+            return { status: 201, body: { thread: t } };
+          }
+          const title = typeof body.title === 'string' && body.title.trim() ? body.title.trim().slice(0, 80) : 'A question';
+          const t: Thread = { id: randomUUID(), memberId: me!.id, title, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), messages: [] };
+          this.st.threads.push(t);
+          this.store.changed();
+          return { status: 201, body: { thread: t } };
+        },
+      },
+      {
+        method: 'GET',
+        path: /^\/api\/coach\/threads\/([^/]+)$/,
+        who: 'member',
+        handler: ({ me, params }) => {
+          const thread = this.mine(me!, params[0]!);
+          const news = me!.ai.news ? this.practice.newsWindow(me!.id, thread.sessionId) : undefined;
+          return { body: { thread, ...(news ? { news } : {}) } };
+        },
+      },
+      {
+        method: 'DELETE',
+        path: /^\/api\/coach\/threads\/([^/]+)$/,
+        who: 'member',
+        handler: ({ me, params }) => {
+          const t = this.mine(me!, params[0]!);
+          this.st.threads.splice(this.st.threads.indexOf(t), 1);
+          this.store.changed();
+          return { body: { ok: true } };
+        },
+      },
+      {
+        // Ask: the person's message, what they allow the coach to read, then the provider's answer.
+        method: 'POST',
+        path: /^\/api\/coach\/threads\/([^/]+)\/messages$/,
+        who: 'member',
+        handler: async ({ me, params, body }) => {
+          const t = this.mine(me!, params[0]!);
+          const text = typeof body.text === 'string' ? body.text.trim() : '';
+          if (!text) throw new ApiError(400, 'Write a question first.');
+          const ready = this.ready(me);
+          if (!ready.ok) throw new ApiError(409, ready.why!);
+          const provider = this.config().provider;
+          const key = provider === 'ollama' ? '' : (this.keyFor(me, provider).key ?? '');
+          const fromTutor = body.from === 'tutor';
+          const screen = fromTutor && me!.ai.own && typeof body.screen === 'string' ? body.screen : '';
+          // Headlines the person's own browser fetched for the window it was given (0.20.4), if they allow news.
+          const news = me!.ai.news && typeof body.news === 'string' ? body.news.trim() : '';
+          const practice = this.practice.coachContext(me!.id, t.sessionId, { own: me!.ai.own, community: me!.ai.community });
+          const context = [
+            `The person is ${me!.name}${me!.role === 'owner' ? ' (the owner of this community)' : ''}. Today is ${new Date().toISOString().slice(0, 10)}.`,
+            me!.ai.own ? '' : 'They have switched off access to their own record: answer in general terms only.',
+            practice,
+            me!.ai.trendstat ? trendstatFindings() : '',
+            news ? `## Headlines for the day they are practising, up to where they are (Alpaca News)\nWhat was being reported then; it says nothing about what came next. Never use it to predict.\n${news}` : '',
+            screen ? `## What is on their Tutor screen now (their own practice on a replayed day)\n${screen}` : '',
+          ]
+            .filter(Boolean)
+            .join('\n\n');
+          const user: CoachMessage = { role: 'user', text, ts: new Date().toISOString(), from: fromTutor ? 'tutor' : 'community' };
+          const history = t.messages.map((m) => ({ role: m.role, content: m.text }));
+          // The answer as it is written (0.20.3): to this person's own screens only, at most ~7 times a second.
+          let lastPush = 0;
+          let pending: NodeJS.Timeout | undefined;
+          let latest = '';
+          const pushNow = () => {
+            pending = undefined;
+            lastPush = Date.now();
+            this.lan.push({ type: 'coach-delta', thread: t.id, text: latest }, (id) => id === me!.id);
+          };
+          const onText = (soFar: string) => {
+            latest = soFar;
+            if (pending) return;
+            const wait = 150 - (Date.now() - lastPush);
+            if (wait <= 0) pushNow();
+            else pending = setTimeout(pushNow, wait);
+          };
+          let answer: string;
+          try {
+            answer = await this.complete(`${SYSTEM}\n\n# What you may use\n${context}`, [...history, { role: 'user', content: text }], onText, key);
+          } finally {
+            if (pending) clearTimeout(pending);
+          }
+          const reply: CoachMessage = { role: 'assistant', text: answer, ts: new Date().toISOString() };
+          t.messages.push(user, reply);
+          t.updatedAt = reply.ts;
+          if (t.title === 'A question') t.title = text.slice(0, 60);
+          if (!this.st.asked.includes(me!.id)) {
+            this.st.asked.push(me!.id);
+            this.lan.milestonesMoved();
+          }
+          this.store.changed();
+          this.log('coach_answered', { member: me!.id, thread: t.id, chars: answer.length, provider: this.config().provider });
+          return { body: { thread: t, reply } };
+        },
+      },
+    ];
+  }
+}

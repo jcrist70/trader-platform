@@ -67,6 +67,11 @@ export class Simulator {
   private readonly wss = new WebSocketServer({ noServer: true });
   private readonly file: string;
   private saveTimer: NodeJS.Timeout | undefined;
+  /**
+   * Rewind points (0.16.7, the tutor's Select Bar and Reset): the account as it was just before each order's
+   * first fill, in memory, newest last.
+   */
+  private marks: { orderId: string; state: SimState }[] = [];
 
   constructor(private readonly opts: SimOptions) {
     this.file = join(opts.root, 'state', 'sim.json');
@@ -162,7 +167,65 @@ export class Simulator {
     return q ? (q.bid + q.ask) / 2 : (this.lastTrade.get(symbol) ?? fallback);
   }
 
+  private capture(): SimState {
+    return structuredClone({ cash: this.cash, positions: Object.fromEntries(this.positions), orders: [...this.orders.values()], activities: this.activities });
+  }
+
+  private restore(st: SimState): void {
+    this.cash = st.cash;
+    this.positions.clear();
+    for (const [k, v] of Object.entries(st.positions)) this.positions.set(k, v);
+    this.orders.clear();
+    for (const o of st.orders) this.orders.set(String(o.id), o);
+    this.activities = st.activities;
+  }
+
+  /**
+   * Rewind the practice account to the replay time `to` (0.16.7): every fill since `sinceMs` (this machine's
+   * clock: the tutor's Load) whose session time is after `to` is undone, cash and positions are as they were
+   * before the earliest of them, and orders placed after `to` that are still working are canceled. Returns the
+   * undone orders (the order engine undoes the same fills in its lots) and the canceled ones.
+   */
+  rewind(to: string, sinceMs: number): { undone: string[]; canceled: string[] } {
+    const late = (t: unknown) => typeof t === 'string' && t > to;
+    const undone = [...new Set(this.activities.filter((a) => Date.parse(String(a.transaction_time)) >= sinceMs && late(a.session_time)).map((a) => String(a.order_id)))];
+    const openBefore = new Map([...this.orders.values()].filter((o) => OPEN.has(String(o.status))).map((o) => [String(o.id), o]));
+    if (undone.length) {
+      const i = this.marks.findIndex((m) => undone.includes(m.orderId));
+      if (i >= 0) {
+        this.restore(this.marks[i]!.state);
+        this.marks = this.marks.slice(0, i);
+      } else {
+        this.opts.log('sim_rewind_no_mark', { undone });
+      }
+    }
+    // Anything working that was placed after `to`, or is one of the undone orders, is canceled now.
+    const canceled: string[] = [];
+    const now = new Date().toISOString();
+    for (const o of this.orders.values()) {
+      if (!OPEN.has(String(o.status))) continue;
+      if (!undone.includes(String(o.id)) && !(Date.parse(String(o.created_at)) >= sinceMs && late(o.session_time))) continue;
+      Object.assign(o, { status: 'canceled', canceled_at: now, updated_at: now });
+      canceled.push(String(o.id));
+      this.push('canceled', o);
+    }
+    // Orders that were working before the rewind and are gone from the restored account: canceled too.
+    for (const [id, o] of openBefore) {
+      if (this.orders.has(id)) continue;
+      Object.assign(o, { status: 'canceled', canceled_at: now, updated_at: now });
+      canceled.push(id);
+      this.push('canceled', o);
+    }
+    this.opts.log('sim_rewind', { to, undone: undone.length, canceled: canceled.length });
+    this.save();
+    return { undone, canceled };
+  }
+
   private execute(o: Json, qty: number, price: number): void {
+    if (Number(o.filled_qty) === 0) {
+      this.marks.push({ orderId: String(o.id), state: this.capture() });
+      if (this.marks.length > 2000) this.marks.shift();
+    }
     const symbol = String(o.symbol);
     const pos = this.positions.get(symbol) ?? { qty: 0, avg: price };
     const signed = o.side === 'sell' ? -qty : qty;
@@ -349,6 +412,14 @@ export class Simulator {
       else {
         const r = this.submit({ symbol, qty: Math.abs(p.qty), side: p.qty > 0 ? 'sell' : 'buy', type: 'market', time_in_force: 'day' });
         reply(r.status, r.body);
+      }
+    } else if (m === 'POST' && path === '/v2/rewind') {
+      // Not Alpaca's (0.16.7): the tutor's Select Bar and Reset, through the order engine.
+      const to = typeof body.to === 'string' ? Date.parse(body.to) : NaN;
+      if (Number.isNaN(to)) reply(400, { message: 'to is the replay time to rewind to (ISO)' });
+      else {
+        const since = typeof body.since === 'string' ? Date.parse(body.since) : 0;
+        reply(200, this.rewind(new Date(to).toISOString(), Number.isNaN(since) ? 0 : since));
       }
     } else if (m === 'DELETE' && path === '/v2/positions') {
       const out = [...this.positions].map(([symbol, p]) => {

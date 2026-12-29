@@ -24,6 +24,12 @@ export function etHms(epochMs: number): string {
   return new Intl.DateTimeFormat('en-GB', { timeZone: 'America/New_York', hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(new Date(epochMs));
 }
 
+const ET_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
+/** New York trading date of a timestamp, YYYY-MM-DD. */
+export function etDay(epochMs: number): string {
+  return ET_DAY.format(new Date(epochMs));
+}
+
 /** Epoch seconds of 09:30 ET on the day of a bar (the regular session's open). */
 export function rthOpenSec(daySec: number): number {
   const ymd = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(daySec * 1000));

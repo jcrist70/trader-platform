@@ -2,6 +2,614 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.24.1] — 2026-12-29 — the Tutor shows the recorded session only
+
+### Fixed
+
+- **The live market reached the Tutor's chart.** The master's market channel carries the replay while one is loaded and the live market otherwise. When the master restarted (CORE1's nightly stop and morning start, or a restart after a crash), its replay was gone, the open Tutor still thought its session was loaded, and it drew the live trades. That gave candles from other days, a clock showing the time of day, a "Cannot update oldest data" error, and indicators (Bollinger, MACD, EMAs) drawn as straight lines between the session's bars and the live ones.
+  - **Replay events are marked.** The master marks every trade, quote and bar a replay plays (`replay: true`); the live market never carries the mark. The Tutor takes only marked events, and only of the loaded day.
+  - **A restart stops the session.** When the master has started again, the Tutor stops its session and says to press Load.
+- **Reveal All on a tape that ends inside its last minute** started past the tape's end and failed. It now stops at the tape's last event.
+
+The Tutor has no live mode: "Paper (next)" is not built, and live trading is Trader's.
+
+### How to see it
+
+- `pnpm test`: the tutor test sends live trades during a replay and after a restart of the master; none reaches the chart, and the restart stops the session.
+- Bollinger on a clean replay: Load a day, turn on BB 20, Reveal All. The bands follow the price.
+
+## [0.24.0] — 2026-12-29 — tradeStat's catalog lists at once; the tapes are counted when written
+
+### Changed
+
+- **The catalog lists, it does not count.** Days, symbols, feeds and sizes come from the folders, so the Data page opens at once, whatever the store holds. Before, the first open read every tape (1.3 GB on AWS).
+- **Counted when the data is written.** Each tape gets a small summary: records, first and last, the regular-session minutes it has data in, and how many records came from history. It is kept at `<store>/index/<the tape's path>.json`.
+  - **The recorder** brings its tapes' summaries up to date every half minute, reading only the lines added since.
+  - **A history fill** counts the rows it adds as they join the fill file.
+  - **Compaction** writes the Parquet's summary from the rows it already has.
+  - **Today's row** stays current: the catalog also reads a few MB of new lines itself when a summary is a little behind.
+- **Counted only what you open.** A day with no summary yet (recorded before 0.24.0) shows `…` until you open it; it is then counted once and kept. "Count N days (size, once)" counts the shown ones on request.
+- **Parquet tapes counted from their footer.** A Parquet compacted before 0.24.0 has its rows counted from the footer (the last few KB), with no column read. Its coverage comes from the recording's own gaps. The old way read the whole time column.
+- **Kept beside the store, by relative path.** The summaries travel with the store: the Mac to AWS, S3 and back. The old per-instance `state/catalog.json`, keyed by full paths (so the move to AWS made it count everything again), is removed.
+- **Safe for the tapes.** A tape only grows, so a summary is brought up to date from where it ended; the file's first bytes show it is still the same file, and a half-written last line waits. Tapes are read in 4 MB pieces, letting the master's other work run between them.
+
+### How to see it
+
+- `pnpm test` → `catalog`: listed with nothing counted and no tape read; one row counted on request and kept; growth read from where the summary ended; a half-written line waits; another file under the same name counted afresh; moved to another folder and still counted; compaction's summary from its rows; an old Parquet counted from its footer.
+
+## [0.23.1] — 2026-12-29 — tradeStat's catalog on the small machine; a crashed service comes back
+
+### Fixed
+
+- **tradeStat's catalog on AWS ("Catalog: socket hang up").** Indexing the store read each recorded tape whole, as one string with its lines split out. A day's quotes can be hundreds of MB, more than CORE1's memory allows. Tapes are now read in 4 MB pieces, with the same counts.
+- **A service that ended on its own stayed down** under `pnpm start` and on the hosted platform (no file watching to restart it). It is now started again: after 1 second, longer if it keeps ending (up to a minute). The others keep running throughout.
+
+### Added
+
+- **Tests:** each test file may take up to 5 minutes (it was 30 seconds); the gateway's had grown past 30 with each person's accounts. Tests keep their own, tighter limits.
+- **`pnpm core1 journal [lines]`:** the platform's own output on CORE1 (crashes, out of memory), the kernel's out-of-memory kills, and memory now.
+
+## [0.23.0] — 2026-12-29 — 2-step sign-in; the owner's Admin page
+
+### Added
+
+- **2-step sign-in.** A code from an authenticator app (Google or Microsoft Authenticator, 1Password, Authy…) as well as the passcode.
+  - **Required for everyone on the hosted platform** (`TP_MFA=required`, set by `pnpm ship` on CORE1). On the Mac it is each person's choice (My account → 2-step sign-in).
+  - **Setting up:** a QR code (drawn by the platform; no outside library), the key as text, and a link that opens the app on a phone. The first code proves it. Ten recovery codes are shown once; each works once.
+  - **Signing in:** the passcode starts it and the code finishes it. Until then nothing opens: no API call, no tool, no live connection.
+  - **Asked again** at the next page load after 12 hours, or after the market opens (09:30 New York, weekdays), so each trading day starts with a fresh code. Only a page load asks, the community's or a tool's (the gateway sends a tool's page by the code and back). The screens' own requests, orders included, are never stopped for it.
+  - **Kept safe:** a code is refused if used twice. Five wrong codes wait a minute. The secret is in the credential store (`mfa.<member id>`, SSM on AWS), never in the community's state; recovery codes are kept only as hashes.
+  - **Lost phone:** use a recovery code. The owner can reset a member's 2-step (they set it up again at their next sign-in). The owner's own reset code (`pnpm core1 community reset`) also clears the owner's. A member's new-passcode link leaves their 2-step in place, so a link alone cannot take an account.
+- **Admin (the owner's page).**
+  - **Members:** 2-step on or off and recovery codes left, sign-ins, last seen. New passcode (link), reset 2-step, sign out everywhere, paper or live, remove.
+  - **Everyone's sign-ins:** who, when, last seen, last code, waiting for a code; end any one.
+  - **Their services and data sharing**, and **the coach per person** (both moved here from Family).
+  - **The site's certificate:** issuer, expiry, days left, asked of WEB1's nginx by name.
+  - **Audit:** what you and the members changed, from the community's and the gateway's own logs. That covers joins and removals, invitations, passcodes, 2-step, sign-ins ended, coach keys, Alpaca accounts, sharing, paper/live, services, support visits. Keys and passcodes are never in them.
+- **Paper or live, per person** (`PUT /c/cells/<id>/policy`): the order engine already refuses live accounts unless allowed. Live keys are not taken yet (paper first).
+- **Family** is now invitations and who is in; managing people moved to Admin.
+
+### How to see it
+
+- `pnpm test`:
+  - `mfa`: RFC 6238 vectors; the QR code read back by OpenCV where installed; market opens (EST, EDT, weekends); setup, a code used once, a sign-in waiting for its code, recovery codes once, Admin's members, sign-ins and reset; the audit trail; required for everyone; the refresh after the time is up, with requests going on meanwhile.
+  - `aws`: through the proxy, a tool's page goes by the code when the time is up, an API call does not, and after the code it opens straight away.
+
+## [0.22.5] — 2026-12-28 — Keys read from SSM are kept 5 minutes
+
+### Changed
+
+- **The `aws` credential store keeps what it read for 5 minutes**, not 5 seconds. Each read decrypts every key under the path with KMS, which charges per request beyond its free tier, and each read also costs a child process. At 5 seconds an active day ran to millions of decrypts a month (an estimated $10); at 5 minutes it stays well inside the free tier and leaves CPU for the platform.
+  - **A name not found is asked for again** (at most every 30 seconds), so a key added anywhere (a service's own token, the gateway, `pnpm secrets`) counts at once.
+  - **A replaced or removed key** reaches other services within 5 minutes.
+  - **A person adding or removing a paper key** restarts their services when they run, so it counts at once (before, only a change of their market-data key did).
+- **`pnpm core1 restart`:** restarts the platform's services on CORE1, for a key replaced with `pnpm secrets`.
+
+### How to see it
+
+- `pnpm test` → `aws`: a changed key is the kept one until the time is up; a new key shows at once; misses are asked again at most every 30 seconds.
+
+## [0.22.4] — 2026-12-28 — CORE1 on and off from the Mac; the everyday commands in one place
+
+### Added
+
+- **`pnpm core1 status | start | stop`:** CORE1 on or off now (it also runs 06:00–18:00 ET by itself). Stopping pushes the day's data to S3 first.
+- **`pnpm ship` after 18:00 ET** says it turned CORE1 on, and how to turn it off.
+- **`infra/aws/README.md` → Everyday commands:** on, off, ship, logs, passcodes, keys, Terraform's outputs, a shell, and nginx on WEB1. The main README points there.
+
+## [0.22.3] — 2026-12-28 — Tutor keeps up on a slower computer
+
+### Fixed
+
+- **Tutor fell behind the replay on a slower computer.** At 5× a busy day sends hundreds of trades and quotes a second, and the screen redrew for each one. The redraws queued up, so Pause, the clock and the candles lagged behind the replay. The master's log showed each Pause arriving and taking effect at once; the screen was still drawing what came before.
+  - **Drawing:** the screen now draws at most once a frame. Every trade still counts for the candles, the footprint and the tick rule; only the drawing is coalesced. Finished candles and the replay's state go out at once.
+  - **Pause and Play** change the screen at once. Status sent before a Pause, still on its way, does not undo it.
+
+## [0.22.2] — 2026-12-28 — Tutor's Pause says why; CORE1's logs from the Mac
+
+### Fixed
+
+- **Tutor's Pause failed silently** (as Trader v01's did). It now shows why, like Play: for example, when the person's services restarted and the replay is gone, it says to press Load again.
+
+### Added
+
+- **`replay_control` in the master's log:** each Play, Pause and speed change, with the replay's state at that moment.
+- **`pnpm core1 logs [name] [service] [lines]`:** the last lines of the services' logs on CORE1, yours and each person's, by name (for example `pnpm core1 logs JC-TestMac-1 master 80`). Through SSM; nothing is opened.
+
+## [0.22.1] — 2026-12-28 — The coach's key, per person; SIP or IEX, per person
+
+### Added
+
+- **The coach's key, per person.** Whose key answers someone, in order:
+  1. **Their own key:** added by themselves in My account, or given to them by the owner.
+  2. **The owner's key:** if the owner lets them use it.
+  3. **Otherwise none**, and the coach says how to get one.
+
+  **Family → The coach, per person:** for each person and provider (Anthropic, OpenAI), the owner can:
+  - let them use the owner's key;
+  - give them a key, and take it back;
+  - see whether they added their own. A person's own key is theirs; the owner cannot remove it.
+
+  How keys are kept:
+  - Keys go in only over https or on the platform's Mac.
+  - Each is stored under the person's name (`ai.<provider>-<member id>`) and never shown again, only its last four characters.
+  - A removed member's keys go with them.
+  - The owner's key no longer answers members automatically: the owner chooses, per person.
+- **Market data, per person** (My account → Market data):
+  - **SIP when my plan has it:** with the automatic fall back to IEX when the key's plan has no SIP, and a check every 30 minutes.
+  - **IEX always:** for a free Alpaca plan.
+
+  The page shows what is in use now and why. Earlier days stay SIP for everyone, since Alpaca's free plan has them. A fixed `TP_DATA_FEED` still wins.
+
+### How to see it
+
+- `pnpm test`:
+  - `coach`: the owner's key only when allowed; her own key first; the owner cannot remove it; a key the owner gives and takes back; no key, no answer.
+  - `market`: choosing IEX (not a fall back, kept in market.json), then SIP again.
+
+## [0.22.0] — 2026-12-28 — My account: your own paper accounts, passcode, devices
+
+### Added
+
+- **My account** (it was Settings) for everyone. **Your Alpaca paper accounts** is a list, as many as you have:
+  - **Adding:** name it, paste the key and secret. The key is checked once against Alpaca's paper API, so a live key is refused (paper first).
+  - **Storage:** the key goes into your own space (SSM on AWS, the Keychain on the Mac), which the gateway can write and never read. The list keeps only the name, the key's last four characters and the account's last four digits.
+  - **Removing:** one account at a time.
+  - **Live Trader** lists each account as its own profile (`paper`, `paper-2`, …).
+  - **Market data:** a member's comes through their first account (or the owner's share); the owner's market-data key is never touched.
+- **The owner's paper accounts on the page too, over https** (the hosted platform). Over plain http the page says to use https or `pnpm secrets` on the Mac. The accounts set up on the Mac show in the list as "set up on the Mac".
+- **Passcode:** change it, knowing the current one (five wrong tries lock it for a minute). Your other devices are signed out; this one stays.
+- **Devices:** where you are signed in, and "sign out the other devices".
+
+### How to see it
+
+- `pnpm test`:
+  - `gateway`: a second account, named; the data key stays on the first; the same key twice is refused; no secret in the list; the order engine accepts `paper-2`; removing one.
+  - `aws`: the owner adds an account over https, not in clear; it lands in the owner's own store; the owner's data key is untouched.
+  - `community`: sessions without tokens; a wrong current passcode is refused; a new one ends the other sign-ins; the old one stops working; signing out the others.
+
+## [0.21.1] — 2026-12-28 — Practice on the hosted platform; a new passcode for a member
+
+### Added
+
+- **Tutor on AWS.** Replay and the simulator account run in PROD where `TP_PRACTICE=1`: on the hosted platform, which runs as PROD alone. `pnpm ship` sets it on CORE1. Your Mac's PROD, where live trading happens, keeps practice off. While a replay plays, the Trader screen refuses entries, as in DEV.
+- **New passcode for a member.** Family → Members → New passcode gives a one-time link, valid for a day. They choose a new passcode; their name stays, and their other sign-ins end. The owner's own reset stays `pnpm core1 community reset --mode prod --print`.
+- **One public address** (`TP_PUBLIC_URL`, set by `pnpm ship`). Invitations and reset links use `https://trader.coindrivendev.com`, not home Wi-Fi addresses. The Family page then says "from anywhere" and leaves out the Wi-Fi help.
+
+### How to see it
+
+- `pnpm test` → `community`: the reset link (owner only, once, name kept, other sign-ins ended, no new member); `replay`: practice in PROD only with `TP_PRACTICE=1`; `lan-addresses`: the public address.
+
+## [0.21.0] — 2026-12-28 — The platform on AWS: trader.coindrivendev.com (ADR-0028)
+
+### Added
+
+- **`infra/aws/`: Terraform for the first AWS deployment, at the least cost.**
+  - **CORE1**: t4g.small (one variable to resize), private subnet, no public address. It runs 06:00–18:00 ET every day (EventBridge Scheduler). While it is off, nginx shows "the platform is asleep".
+  - **Outbound through WEB1** (no NAT Gateway), and S3 through a free VPC endpoint.
+  - **CORE1's subnet**: WEB1's subnet fills the VPC's whole `192.168.0.0/16`, so Terraform adds a second block to the VPC (`100.64.40.0/24` for prod, `100.64.41.0/24` for dev; free). WEB1's forwarding is a small systemd unit that leaves its own rules and ufw alone.
+  - **Data**: S3 is the lasting copy, with 14 days of versions. It is pulled at boot, pushed every 15 minutes and at shutdown; the instance's own 20 GB disk is the working copy.
+  - **Keys**: SSM SecureStrings with AWS's own key, free. Only CORE1's role can read them.
+  - **Deploys**: a GitHub OIDC role for PROD, so no AWS keys are stored in GitHub. The state is in S3 with S3's own locking.
+  - **Also**: CORE1's first-boot script and systemd units, the nginx file for WEB1 (as a Terraform output), WEB1's forwarding script, and a step-by-step README.
+- **The `aws` credential store** (`TP_SECRET_STORE=aws`): each item a SecureString under `/trader-platform/<mode>/…`, member cells under `…/u/<id>`. It uses AWS Signature v4 in plain Node (no AWS SDK), with credentials from the environment, your AWS profile, or the instance role (IMDSv2). Values go only through stdin and stdout, never on a command line.
+- **`pnpm ship [--env prod]`**: puts the committed code on CORE1 (S3, then SSM Run Command; it starts CORE1 if it is asleep). CORE1 installs it, checks it answers, and goes back to the previous release if it does not. CORE1's own scripts (`update.sh`, `data.sh`) come with each release.
+- **`.github/workflows/ship-prod.yml`**: on merge to `main`, typecheck and tests, then ship.
+- **The gateway behind nginx** (`TP_GATEWAY_PROXY_FROM`): only the named proxy's `X-Forwarded-Proto` and `X-Real-IP` are believed. Session cookies are then Secure, and the visitor's real address goes to the community. Nothing else may reach the gateway.
+- **AI keys over https**: the owner can add the coach's keys from any device over https (the gateway says so; a browser cannot), not only on the Mac. On AWS there is no "this Mac".
+- `TP_NO_WATCH=1`: DEV without file watching, for a server.
+- **Tutor in PROD**: on AWS the platform runs as PROD only; the tutor uses the simulator account, so its tile is on there too.
+- **`pnpm core1 <command>`**: runs one of the platform's commands on CORE1 through SSM (for example `pnpm core1 community reset --mode prod --print`).
+
+### How to see it
+
+- `infra/aws/README.md`, steps 1–8.
+- `pnpm test` → `aws`: the store against a stand-in for SSM that checks every request's signature, with a member's cell kept on its own path and paging past 10; the gateway behind a proxy: Secure cookies over https, the real address passed on, a browser's own claim of https ignored.
+
+### Not yet
+
+- 2-step codes, My account and Admin (ADR-0028 §4, §5). Until then, keep WEB1's port 443 limited to your own network.
+
+## [0.20.4] — 2026-12-26 — News for the coach; Intra ticks removed
+
+### Added
+
+- **Market news for the coach** (Settings → *Market news and events*; off until each person turns it on). When they ask, their own browser fetches the headlines from **their own cell** (Alpaca News, Benzinga; through their own key or your shared data) for the symbol and day they are practising, from that day's start to **where their clock stands** (the whole session once it is revealed to them; nothing while a secret competition hides its day; nothing for a made-up day), and sends them with the question. The coach is told it is what was being reported then, never a prediction. In the Tutor, the window is the replayed symbol up to the replay's time.
+- `GET /v1/market/news?symbol&start&end` on each master: headlines in that window, never one after its end, whatever Alpaca returns. Shared data passes news too.
+
+### Removed
+
+- **The Tutor's Intra ticks** (owner, 2026-12-26: "Remove it"): the setting and its ledger column. The replay plays the recorded trades and quotes themselves; nothing is modelled inside a bar. Recorded in apps/tutor/REVIEW.md.
+
+### Fixed
+
+- The Tutor's Coach tab asked the Tutor page for its screen only on 127.0.0.1; behind the gateway (any address, https) it now asks the page of its own address.
+
+### How to see it
+
+- Settings → turn on *Market news and events*; in a recorded-day session, ask the coach "anything in the news?".
+- `pnpm test` → `gateway (0.20.2)` (headlines through the owner's data, none past the end), `coach` (news only when allowed).
+
+## [0.20.3] — 2026-12-26 — Practice from your own days; the coach writes as it thinks; trendstat for the coach
+
+### Added
+
+- **Practice from your own data** (ADR-0027 §3c). Practice → Recorded day → **+ From my own data**: a family member picks a day and a window from their own store (what their Tutor fetched or their Live Trader recorded), sees its candles, and adds it. Their own cell computes the steps; their own browser brings them to the community, which checks them (shape, order, size, real prices only) and keeps them once, labelled "…· Sarah's data". Everyone can play it. Members can remove the days they added; the owner, any day.
+- **The coach's answer appears as it is written**, to the asker's own screens only, in the community, beside a session and in the Tutor's Coach tab. The finished answer replaces it.
+- **trendstat's findings for the coach**: with *trendstat's findings* on in Settings (it is by default), the coach reads the platform's statistics research (FINDINGS and CLAIMS, as written), including what held up and what did not, and never turns it into a call or a prediction.
+
+### How to see it
+
+- On a member's device: Practice → Recorded day → **+ From my own data**.
+- Ask the coach anything: the answer builds up word by word.
+- `pnpm test` → `practice from a member's own data`, `coach` (the answer as it is written reaches only the asker; the findings go along unless switched off).
+
+## [0.20.2] — 2026-12-26 — Market data for family members: your shared data, or their own key
+
+### Fixed
+
+- **"no market-data key: pnpm secrets import" in a family member's Tutor.** A member's cell had no market data unless they had their own key, and the message told them to run a terminal command. Members now see what they can do: add their own Alpaca key in Settings, or ask you to share your data.
+
+### Added
+
+- **Share your market data, per person** (Family → Everyone's own services → *Share my market data*; ADR-0027 §3a).
+  - Their Tutor, charts, tradeStat and Live Trader's live prices then come through **your** subscription, in SIP. **Your key never leaves your services**: their master uses your master as its data provider, in Alpaca's own format, with a share token of their own (only its hash is kept on your side).
+  - Live prices: Alpaca allows one stream per key, so your one stream also carries the symbols they watch. Those symbols are handed to them and are **not** recorded in your store or shown on your screens.
+  - *Stop sharing data* ends it at once: your master refuses their token, and their streams close within seconds.
+  - Which data a member gets: their own key if its plan has SIP; otherwise yours, if you share; otherwise their own IEX. Family shows each person's source; their Settings and Tools say it too.
+  - Alpaca sells your plan to you as an individual; sharing it may not be covered by your terms. It is off until you turn it on, per person, and every request through it is logged.
+- **Earlier days are SIP for everyone.** Alpaca refuses a plan without SIP only the last 15 minutes, so the Tutor fetches a past day in full SIP, and a past day's chart bars are SIP, whatever the live feed is.
+
+### How to see it
+
+- Family → a member → **Share my market data**; on their device, the Tutor loads a day it does not have (fetched through your key into **their** store).
+- `pnpm test` → `gateway (0.20.2)`: no data and no share: a message with no terminal commands; shared: bars, a history fill and a live trade reach her cell through the owner's master, the owner's key is never in her cell, her symbols are not on the owner's watch list; stopped: refused.
+
+## [0.20.1] — 2026-12-26 — Encrypted on the home network (TLS)
+
+### Added
+
+- **TLS on the gateway, on the same address and port.** A TLS handshake gets https; a plain request gets only a page that sets the device up once, then moves to https by itself, keeping the path (an invitation link keeps its code). Changes sent in clear are redirected, never passed on.
+- **The home certificate authority.** Made once per instance (ECDSA P-256, Node's own crypto); its key stays in the OS credential store (`tls.ca`). It is **name-constrained**: it can vouch only for `.local` names, `localhost` and private addresses (10/8, 172.16/12, 192.168/16, 127/8), so a device that trusts it trusts nothing on the internet because of it.
+- **The gateway's certificate** names the Mac's Bonjour name (`<name>.local`), `localhost`, 127.0.0.1 and the Mac's home addresses; valid 397 days. It is made again by itself, without a restart, when the router gives the Mac a new address or when it nears its end.
+- **The setup page**, per device (iPhone and iPad, Android, Mac, Windows): Download the home certificate, the steps to trust it, its fingerprint to compare, and "Continue securely". It checks every 2 seconds and moves on as soon as the device trusts the platform.
+- **Session cookies are Secure** over TLS: a passcode or a session never crosses the Wi-Fi in clear again.
+- `pnpm tls` (the CA's fingerprint, the gateway's names and expiry), `pnpm tls trust` (this Mac, once; asks for your password), `pnpm tls export` (the CA certificate to a file, to AirDrop).
+- A domain of your own: `TP_TLS_CERT` and `TP_TLS_KEY` (files) make the gateway use that certificate from a public CA instead; then no device installs anything.
+
+### Changed
+
+- TLS is on by default in DEV and PROD (`TP_GATEWAY_TLS=off` turns it off; TEST: off unless `=on`). Invitation links stay `http://…`, which lands on the setup page.
+- The address helpers (the Mac's Bonjour name, its home addresses) moved to `@tp/instance`, shared by the gateway and the community.
+
+### How to see it
+
+- On this Mac: `pnpm tls trust` once, then `pnpm dev`: the community opens on `https://`.
+- On a family device: open the usual address. The setup page shows the steps for that device; after them it moves to `https://` by itself, and stays there.
+- `pnpm test` → `gateway TLS`: plain HTTP gets only the setup page and the CA; a change in clear is redirected; a device without the CA does not trust the gateway; with it, the community answers over https and the session cookie is Secure. The CA's name constraints were also checked with OpenSSL: a certificate for an internet name or address signed by it fails.
+
+## [0.20.0] — 2026-12-26 — Every family member their own tools (ADR-0027)
+
+### Added
+
+- **A cell per person.** Each family member gets their own master, order engine and stats service: their own folders (`…/dev/users/<id>`), their own keychain namespace (`trader-platform.dev.u.<id>`), their own data (`~/trader-platform-data/users/<id>`: store, record, stats), on ports the system picks. Nothing inside the services changed; a cell is an instance with a user in its address (`TP_USER`). Health and logs name the user.
+- **The gateway: the one way in over Wi-Fi.** A new service on the address the family already uses (DEV 47545, PROD 47445).
+  - It asks the community who a session belongs to and sends that person to their own cell only. The cell comes from the session, never from the request.
+  - It puts the cell's token on each request and drops whatever the browser sent. Browsers never hold a service token. Changes and streams need a page of this same address.
+  - A member's cell starts the first time they open a tool ("Starting your own services…", a few seconds) and stops after 30 minutes unused (`TP_CELL_IDLE_MIN`). Members' cells stop with the platform.
+  - The community moved behind it, to loopback (DEV 47546). Sign-ins, invitations and links keep working; nobody signs up again.
+- **Tools for everyone.** Live Trader, Tutor, tradeStat, trendstat studies and the desk, in the menu and on Home for every member, each on their own cell. The pages run behind the gateway with no token (`pnpm trader`, `pnpm desk` and the others still work on the Mac). The Tutor's Coach tab finds the community on the same address.
+- **Your Alpaca account** (Settings), for members: paste your own paper key on your own device. Alpaca's paper API checks it, so a live key is refused ("paper first"). It is stored in your own cell, where the gateway can write it but never read it back, as `broker.paper` (trading) and `data.alpaca` (your market data). Your services restart with it. Remove takes it out.
+- **Paper first, twice.** Each member's cell has `config/policy.json` `{ "live": false }`, and the order engine refuses a live account while it is false, in every mode. The owner's own instance keeps today's rules.
+- **Family → Everyone's own services** (owner): each person's cell, running or stopped, key stored or not, paper or live; Restart, Stop, and **Help (open their tools)**.
+- **Support view** (owner): the member's tools, with a banner on every page. Looking only; **Allow changes…** asks you to confirm and opens changes for 5 minutes. Every visit and change is recorded in the member's cell, and the member sees them under Settings.
+- `pnpm user`: each person's cell, running or not, and its folder.
+
+### Changed
+
+- The community's listener is on loopback; the gateway fronts it. Invitation links and `pnpm dev`'s printout use the gateway's port. The coach's "add AI keys only on this Mac" rule uses the device's real address, which the gateway passes on.
+- `pnpm dev` and `pnpm start` also run the gateway, and open the community through it.
+
+### How to see it
+
+- `pnpm dev`, then on a family member's device sign in and open **Tools → Live Trader**: "Starting your own services…", then their own Live Trader (the simulator account until they add a key). Settings → **Your Alpaca account** takes their paper key.
+- On your Mac: Family → **Everyone's own services**; **Help** opens their tools with the support banner. `pnpm user` lists the cells.
+- `pnpm test` → `gateway`: each person reaches only their own cell; another cell's token in a request changes nothing; changes and streams need this address; a live key is refused, a paper key lands in the member's cell only and never comes back; support is looking only until confirmed, and the member sees every step; the owner stops a cell.
+
+### Not yet (ADR-0027)
+
+- The market-data order of §3a (SIP history for everyone, your SIP relayed to the people you allow) and practice from a member's own days (§3c) come next; members use their own key's feed (IEX on Alpaca's free plan) for now.
+- Live trading for a member needs TLS on the gateway, your switch, and PROD.
+
+## [0.19.5] — 2026-12-26 — Invitation links by the Mac's name
+
+### Fixed
+
+- **Links died when the router gave the Mac a new number** (192.168.1.245 became 192.168.1.253 while the community ran). Links now lead with the Mac's Bonjour name, `http://<Local hostname>.local:47545` (System Settings → General → Sharing → Local hostname), which stays the same. The number comes second, for devices that do not find `.local` names (some Android and Windows ones); it is read fresh each time it is shown.
+- 0.19.4 built the name from the computer name, which on this Mac has a router suffix, so no name link was made; it now comes from `scutil --get LocalHostName`.
+
+### Also needed on the Mac (not code)
+
+- The Mac's firewall must let `node` accept incoming connections, or other devices are refused even though the Mac reaches itself.
+- Chrome on a Mac asks for Local Network access; after allowing it, quit Chrome (⌘Q) and reopen.
+
+## [0.19.4] — 2026-12-26 — Invitation links that reach the family's devices
+
+### Fixed
+
+- **"The link cannot be reached."** Invitation links were made from every network address the Mac has, in no order. A Mac also has addresses no phone can reach: the bridge a virtual machine makes (192.168.64.1 for the Claude app's workspace, Docker, UTM), VPN tunnels, AirDrop's and self-assigned 169.254 ones. The first link could be one of those.
+  - Those are now left out. The Wi-Fi or Ethernet address on a home range comes first, then the Mac's Bonjour name (`name.local`), which iPhones, iPads and Macs find without the number.
+  - `TP_COMMUNITY_ADDRESS` puts an address of your choice first.
+- **Pending invitations keep their link**: *Copy link* beside each one in *Waiting to be used*.
+- **Family → "The link does not open on their device?"**: same Wi-Fi (not a guest network), the Mac's firewall (allow `node`), the other addresses, the Mac awake.
+
+### How to see it
+
+- Family → Create invitation: the first link is the Wi-Fi address. `pnpm dev` prints the same list.
+- `pnpm test` → `family addresses`.
+
+## [0.19.3] — 2026-12-26 — The coach without limits of its own; Settings in the menu
+
+### Changed
+
+- **No limits of the platform's own on the coach.** This is proving the design, not a public service.
+  - Answer length: the model's own maximum. The coach asks Claude for 128,000 tokens; if a model takes fewer, the API names its maximum, and the coach asks again with exactly that and remembers it for that model.
+  - Thinking: the model's own default effort. The owner may choose low, medium, high, extra high or max in Settings (OpenAI reasoning models get the nearest level).
+  - The whole conversation and the person's whole practice record go with each question; no cap on question or screen length; no questions-per-hour cap; the coach's list shows every session.
+  - Claude's answers are streamed from Anthropic, as it advises for long answers, and may take up to 15 minutes.
+- **Settings is in the left menu** for everyone. The owner can also open the AI set-up from the coach itself: the ⚙ line under its title (provider · model · effort) opens it in place, in the community, beside a session and in the Tutor's Coach tab; *Add a key and choose the AI* when it is not ready. There: **Remove** deletes a key, **Save key** adds or replaces one, the provider and model selectors and **Use this** switch models.
+
+### How to see it
+
+- Left menu → *Settings* → *The coach's AI (owner)*. Or in any coach, click the ⚙ line under its title.
+- `pnpm test` → `coach`: the first request asks for 128,000 tokens and is streamed; a model whose maximum is 64,000 is asked again with 64,000; the effort is sent only when the owner chose one; the whole conversation is sent.
+
+## [0.19.2] — 2026-12-26 — Fix: the coach's empty answers from Claude
+
+### Fixed
+
+- **"The AI provider sent an empty answer."** Claude 5.x models (Sonnet 5.5 and the others) think before they answer by default, and that thinking counts toward the answer's length limit. The coach allowed only 1,500 tokens, so Claude could use them all on thinking and send no text.
+  - The coach now allows 16,000 tokens and asks for medium effort, which suits a conversation. A model that does not take the effort setting is asked again without it.
+- If Claude still sends no text, the coach says why in plain words: it ran out of room while thinking, it declined, or how it stopped. Each reply's stop reason and token use are logged, never its content.
+
+## [0.19.1] — 2026-12-26 — The coach beside the session; keys and models in Settings
+
+### Changed
+
+- **The coach opens beside the session, not on another page.**
+  - A session has a *💬 Coach* button, and *Ask the coach about it* opens the same panel. It holds that session's conversation, at the side of the screen (full screen on a phone), and the session stays in view and usable.
+  - Talk while you play. The coach sees your trades and the candles up to where your clock stands, nothing beyond. While you play, the suggested questions change: "How am I doing so far?", "What do you see on my chart right now?"…
+
+### Added
+
+- **Settings → The coach's AI** (owner):
+  - **Model** is a list that matches the provider. It shows Anthropic's own models (read with your key; Claude Sonnet 5.5, Opus 5.5, Haiku 5.5 and Fable 5.2 until then), OpenAI's chat models, or the models installed in your Ollama.
+  - **Add the key right there**: paste it, *Save key*, and it is checked against the provider at once, with *Remove* to delete it. It goes straight into the Mac's credential store and is never shown or sent back.
+  - Keys can only be added from the platform's own Mac, so a key never crosses the Wi-Fi. On another device the page says so.
+
+## [0.19.0] — 2026-12-26 — The coach: a chat about every session, in the community and in the Tutor
+
+### Added
+
+- **Coach** (community, ADR-0026, `comp.coach`): a real chat.
+  - On the left are your conversations: one for each practice session you took part in, current or past, plus general questions (*+ New question*). On the right is the conversation, with the box to write in always in view. Enter sends and Shift+Enter adds a line.
+  - Suggested first questions help you start ("How did I do in this session?", "Did I wait long enough after losses?"…).
+  - Answers keep their paragraphs, bullet lists and bold text.
+  - *Ask the coach about it* on a session opens that session's conversation. *Open the session* goes back to it.
+- **What it reads**, following each person's switches in Settings:
+  - your trades, fills and results;
+  - the candles you have seen in that session, up to your clock and never past it (the whole day once you have finished);
+  - your recent sessions;
+  - once a day is revealed to you, the others' trades on it.
+  - Conversations are private to each person.
+- **It never gives buy or sell calls, never predicts prices, and gives no personal financial advice.** It coaches process: timing, rules, size and habits.
+- **The Tutor's Coach tab**, right below *Ind* on the chart's left edge. It opens the community's coach inside the Tutor, in a *Tutor* conversation. When you send, it also sees what is on the Tutor's screen: the symbol, the day, the replay's time, your ledger and the candles up to the replay's time.
+- **Connect it once**: `pnpm secrets set ai.anthropic` on the platform's Mac asks for your Anthropic API key, hidden. It is stored in the credential store and readable only by the community service.
+  - Claude (`claude-sonnet-5-5`) is the default. As owner, you can choose OpenAI (`pnpm secrets set ai.openai`) or a local Ollama, and the model, in **Settings → The coach's AI**.
+  - Problems are said in plain words: no key yet, a key not accepted, too many requests, Ollama not running. At most 30 questions an hour per person.
+
+## [0.18.9] — 2026-12-26 — One way in: start-up opens the community signed in
+
+### Changed
+
+- **`pnpm dev` opens your browser once everything answers**, signed in, on the community. The first time, that is the page where you choose your owner name and passcode, with the setup code already filled in. The community's *Tools* open Live Trader, Tutor, tradeStat, trendstat studies and the desk without any "sign in once" page. This keeps working after a code change or a restart. `--no-open` (or `TP_NO_OPEN=1`) skips the browser.
+- **`pnpm start`** does the same in PROD (all services, no watching). **`pnpm open`** opens the platform signed in any time. `pnpm community` and `pnpm desk` still work and go the same way.
+- `pnpm dev` prints the home Wi-Fi link for your family. They sign in there with their name and passcode, and stay signed in for 30 days.
+- Under the hood (ADR-0026): the master keeps only the hash of the browser's sign-in cookie, in its state. So the cookie survives restarts.
+  - The master may now read the order engine's and the stats service's own tokens. These are read only and can never be changed, and broker keys are excluded. This lets it open the tools for that signed-in browser.
+  - The community still holds no token.
+
+## [0.18.8] — 2026-12-26 — Practice: clearer entries and exits, random days, use a past session again
+
+### Changed
+
+- **Entry and exit tags you can read.**
+  - Larger, brighter markers sit beside the candle, not on it: a long's entries below and its exit above, a short's the other way round.
+  - Labels say LONG, SHORT, ADD with the price, and OUT with the trade's dollars.
+  - A small dot marks the exact price, and the dashed line from entry to exit is thicker.
+  - Tags on the same candle are joined into one label so they never overlap.
+  - The chart's text is a little larger and lighter.
+
+### Added
+
+- **Random day** (*Day → Random recorded*, owner). The platform picks a window from your stored days with real trading in it. Fix any of symbol, date and start (ET), or leave them on *Any*, and choose a length (15–120 min).
+  - Examples: a random day at 09:30–10:30; a random time on Dec 9; a random day and time for RGTI.
+  - The day stays secret from everyone, you included, until each person finishes.
+  - Family members can pick at random among the days you have added.
+- **Past sessions → Use again.** Sessions that have ended, or that you have finished, are listed with how their day was picked. *Use again* fills the form with their settings and the very same day (or the same random pick, to draw a new day the same way). Change anything, then start.
+
+## [0.18.7] — 2026-12-25 — Practice: limits only when a session sets them
+
+### Changed
+
+- **No limit on trades or on entries per position**, unless whoever opens the session sets one. *Start a session* has two new choices: *Trades* (No limit, 3, 5, 10) and *Entries per position* (No limit, 1 for no adding, 3, 5). Both default to *No limit*.
+- A session's limits show in the list, in its header and in its rules. With a trade limit set, the status line shows how many trades are left.
+
+## [0.18.6] — 2026-12-25 — Practice: no limit on the number of trades
+
+### Fixed
+
+- **Long and Short no longer switch off after 5 trades.** There is no limit on the number of trades. The position line shows how many you have made so far. Adding to a position stays at up to 5 entries (5,000 shares).
+
+## [0.18.5] — 2026-12-25 — The community as your hub: Tools; entry lines; share a session once
+
+### Added
+
+- **Tools in the community** (owner only, on the platform's Mac): a *Tools* menu and a *Your tools* row at the top of Home. They link to Live Trader, Tutor, tradeStat, trendstat studies and the desk, each opening in a new tab, signed in. Your family never sees them.
+  - The community never holds a token. The links go to the master's new `/open` page, which signs your browser in with the master's own cookie.
+  - `pnpm desk` (or `pnpm trader`, `pnpm tutor`, `pnpm stat`) signs the browser in once. After that the links work until the platform restarts. If a link says *Sign in once on this Mac*, run `pnpm desk`.
+  - tradeStat now opens on the page a link asks for (trendstat studies open on *Studies*).
+- **Entry lines** for your open position on the practice chart: a thin dotted line for each entry, and a solid line at the average entry labelled with side, size and open dollars.
+
+### Changed
+
+- **Share your session once**, not trade by trade. When you finish, *Share your session* takes your notes and posts one Feed post with every trade: side, size and entries, in and out with times and prices, result, dollars, and the rules. A line in #practice points to it. A session can be shared once.
+- *Your trades so far* shows while you play, without buttons. Once you finish, the Compare table carries them.
+
+## [0.18.4] — 2026-12-25 — Practice: entries and exits, and comparing everyone's trades
+
+### Added
+
+- **Entries and exits on the chart.** While you play, each entry shows as an arrow at its price: L for long, S for short, + for an add. Each exit shows as a circle marked "out". A dashed line joins each trade's first entry to its exit.
+- **Compare**, once you have finished (or the session has ended):
+  - The whole day is shown.
+  - The chart carries everyone's entries and exits, each person in their own colour and labelled with their initials. You choose whose to show.
+  - A table per person lists each trade: side, size (and how many entries), in and out with time and price, time held, result, dollars, and whether the rules were kept. Each person's score and totals sit above their table.
+  - Before you finish, other people's entries and exits stay hidden, like their results.
+- Every fill is now kept: entries, adds and exits, each with its moment and price. Trades from before this rev show their average entry and their exit.
+
+## [0.18.3] — 2026-12-25 — Practice: 1,000 shares, add to a position, Live Trader's studies
+
+### Changed
+
+- **1,000 shares an entry.**
+- **Add to a position.** Press *Long* again while long, or *Short* again while short, to add another 1,000 at the touch, up to 5 entries. The button says *Add long* or *Add short*. The position shows its shares, entries and average entry. *Flatten* closes it all. Going the other way still needs *Flatten* first.
+- A trade runs from the first entry to flat. Its result counts per 1,000-share lot, so adding doubles both the gain and the loss. Results also show in dollars: on the position, the board, trade cards and posted results.
+
+### Added
+
+- **Studies on the practice chart**, with Live Trader's maths and colours, each switchable (remembered per device):
+  - EMA 9 (yellow), EMA 20 (dashed light blue) and EMA 100 (dark red);
+  - VWAP (session RTH, blue);
+  - Bollinger Bands (16, 2σ, violet);
+  - Dual Volume Lee–Ready (quote vs mid): buys up in green, sells down in red;
+  - MACD (12, 26, 9 EMA): blue line, orange signal, four-colour histogram.
+  - The candles use Live Trader's green and red.
+- Recorded days carry buy and sell volume from Lee–Ready on the recorded trades and quotes. Days added before this rev are copied again from the store, with the same window, when the community starts.
+
+## [0.18.2] — 2026-12-25 — Practice on your own time, at your own speed, on recorded days
+
+### Changed
+
+- **On your own time is now the default.** Start a session and each person plays it when they have time. Everyone sets their own speed (1×, 2×, 5×, 10×, 30×, 60×) and can pause, and can trade while paused. Your clock only moves forward. *End my run* stops early; anything open closes at the current quote. A session can stay open for 1, 3 or 7 days, or without limit.
+- **Everyone at once** is still an option. Whoever opened the session (or the owner) starts and pauses it, and can now change the speed for everyone while it runs.
+- **Results show once you finish.** Until then the board shows only who has started, who is playing and how far along, and who has finished, so nobody spoils the day.
+
+### Added
+
+- **Recorded days.** Under Practice, the owner uses *+ Add a recorded day*: pick a stored date, a symbol and a window in New York time (for example 09:30–10:30). A preview shows the whole day with the window in colour. The window is copied once into the community and then shows up in *Day* for everyone.
+  - Prices are exactly as recorded. A moment with no trade has no price, and before the first quote there is nothing to trade at.
+  - The community service reads the data folder read-only for this. Only the owner can browse it; it needs no keys and still never calls the master (ADR-0026).
+- **Secret competitions.** A competition on a recorded day keeps the symbol and date hidden until each person finishes. This is on by default.
+- Trades from a secret day can be shared once you have finished it.
+
+### See it
+
+`pnpm dev` and `pnpm community`. Under Practice, add a recorded day and start a competition on it. Play it at 30× on one device and at 5× on another, at different times.
+
+## [0.18.1] — 2026-12-24 — Practice together: made-up days on one clock, the 15-minute rule, a live leaderboard
+
+### Added
+
+- **Practice** (ADR-0026, `comp.practice`): anyone signed in opens a session from the Practice page (practice or competition; 30, 60 or 120 minutes; 5×, 10× or 30×). Everyone gets a note in #practice and joins from their own device.
+  - Each day is fabricated by the platform from a seed it keeps, labelled so on every screen; nobody can see ahead.
+  - One clock for everyone. Whoever opened it (or the owner) starts, pauses and resumes it.
+  - Three big buttons: **Long** (buy 100 at the ask), **Short** (sell 100 at the bid), **Flatten**. One position at a time, at most 5 trades; anything open at the end closes at the last quote.
+  - **The 15-minute rule** after a losing trade: the screen asks you to wait, and "Trade anyway" is allowed but counted.
+  - **Live leaderboard** with the published score: 60% result, 40% trades kept within the rules.
+  - **Your trades** each have *Share in chat* and *Write it up* (a feed post with the trade card). Cards are built by the server from your own trade.
+  - When it finishes: *Post my result*, *Ask the coach about it*, *Start another*.
+  - A competition takes people only before it starts.
+- Practice milestones now count (sessions finished, rules kept, positive sessions, competitions and so on), and the Start here step "Join a practice session" ticks itself.
+
+### Fixed
+
+- Trade cards in chat and the feed no longer stretch (a style name clashed with the menu's).
+- Initials use two letters of a one-word name; the chat's room chips.
+
+### See it
+
+`pnpm dev` and `pnpm community`, then Practice → *Start and invite everyone*. Open it on a second device, join, and press *Start the clock*.
+
+## [0.18.0] — 2026-12-24 — Community on your home Wi-Fi: family sign-in, Home with a next step, chat, feed, milestones
+
+### Added
+
+- **The community service** (ADR-0026): the fourth service, started by `pnpm dev`. Its loopback API works like the others; it is also the platform's only listener on your home network (DEV port 47545), serving the community app to signed-in members. It holds no trading or market-data keys and never reaches the order engine or the master.
+- **`pnpm community`**: the first time, a setup code and the setup page where you choose your name and passcode as owner; after that it opens the community and prints the addresses your family uses on the Wi-Fi. `pnpm community invite <name>` creates an invitation; `pnpm community reset` sets a new owner passcode.
+- **Family sign-in.** The owner invites each person (in the app under Family, or from the command line). They open the link on their own phone, tablet or laptop, pick a name and a passcode, and they are in. Invitations work once and expire in 7 days. Five wrong passcodes lock a name for a minute. The owner can remove a member.
+- **Home with direction.** One "Your next step" card and the whole "Start here" path: invite your family (owner), say hello, pick a milestone, join a practice session, ask the coach, share a lesson. Every menu item says what it is for; on a phone the menu is a bottom bar.
+- **Chat**: rooms (#family, #practice, #wins, #post-mortems) with live messages, unread counts and cheers. The message box always stays in view; Enter sends.
+- **Feed**: posts with cheers and replies; the owner can remove any post.
+- **Milestones with suggestions**: 12 suggestions in four groups (getting started, discipline, practice, together), "write your own" (pick what to count and how many), progress measured by the platform from what members actually do. Reaching one is told only to you; Share posts it to the feed and #wins.
+- **Settings**: what the coach may read (your own record, what people shared, trendstat's findings, news), each a switch.
+- Practice and Coach pages say what is coming: shared practice sessions (0.18.1) and the AI coach (0.18.2).
+
+### Changed
+
+- `ServiceName` adds `community`; credential scopes give it `token.community` and `ai.*` only; `SECRET_NAME` accepts `ai.<provider>`.
+- The design canvas's prototype is superseded by these screens.
+
+### See it
+
+Run `pnpm install` once, for the new package. Then `pnpm dev` and `pnpm community`. Create an invitation under Family and open the link on another device on your Wi-Fi.
+
+## [0.17.1] — 2026-12-23 — Proposed: hosted and dual deploy, Alpaca by OAuth, a store per user, the portal and the community
+
+### Added
+
+- **ADR-0025 (proposed):** the platform hosted on AWS by default, with an optional order engine on the user's own machine that dials out (no ports, keys stay home), and today's fully local mode for development. Alpaca connected by OAuth in Hosted mode, so the platform never holds users' keys. Each user has their own store, filled through their own Alpaca connection, and their own record. The portal sits at the top in every mode; the community (chat, shared trade cards, milestones and celebrations, moderation) runs hosted only. Practice competitions run on matched real days or on fabricated days nobody could practise.
+- Planned elements: `app.portal`, `cap.hosted`, `cap.alpaca-oauth`, `comp.engine-link`, `svc.community`, `comp.competitions`; ROADMAP stage **H1** (placement for the owner).
+
+## [0.17.0] — 2026-12-23 — tradeStat v0: the store, your trades on their candles, trendstat with a UI
+
+### Added
+
+- **tradeStat** (`pnpm stat`, ADR-0024): the platform's own screens at `/stat`, four pages.
+  - **Data:** every stored feed, day and symbol from the new catalog: trades, quotes and bars, how many came from history, how much of the 09:30–16:00 session is held, gaps, first and last times, size, golden tapes. Click a row for the day's candles.
+  - **Trades:** the record's closed trades by day, from every screen, with tiles (P/L, median click to fill, mean slippage, median hold, best and worst while held) and per trade: click to send, broker acknowledgement, click to fill, the quote at the click (recorded for live trades, replayed for practice trades), slippage against it and against the limit, hold time, P/L per lot and per share. Click a trade for its candles with the entry, the exit and the hold shaded. Orders that did not fill are listed too. Rewound practice trades are shown, marked, and not counted.
+  - **Studies:** trendstat through the stats service. Choose the data (a golden tape, or every stored day of a feed) and build trendstat's bars from it; see a day as trendstat sees it: its EMA9/20/50, Bollinger bands and VWAP, with its walks and bounces shaded and listed; build, train and train the shuffled null, with the verdicts in trendstat's own words beside the synthetic proof; every trendstat module (49 runnable) with its description and options as a form; every run with its full output and the reports it wrote.
+  - **Findings:** trendstat's documents (findings, claims, preregistration, review) and every report its runs wrote.
+- **First study on RGTI**, on the frozen Dec 22 tape (`sip-2026-12-22-55fb3522a8cf`): trendstat finds 12 walks (3 up, 9 down) and 10 bounces in the 390 bars. One day: trendstat's own validate calls it "thin for the sample size you need", and walk-forward has no folds; the screens say so.
+- **Store catalog** (`GET /v1/catalog`): built in and incremental, behind an interface DuckDB can take over (owner: "Built-in index now, DuckDB later").
+- **Trade measures** (`GET /v1/stat/trades?day=`), **record days** (`GET /v1/stat/days`).
+- **Stats service:** `GET /v1/stats/modules`, `/v1/stats/docs`, `/v1/stats/reports`, `/v1/stats/report?path=`, `/v1/stats/output?id=`; any run's `RESULT` line becomes its result, `qflow.train` runs carry their verdict, every run lists its reports (failed runs too); `tpstats.marks` runs as a study.
+- **Practice fills carry the replay's clock** in the record (`sessionTime`), so a practice trade is placed on the replayed day's candles.
+
+### Changed
+
+- Contracts 0.12.0: `RecordApp` adds `trader`; `Screen`; `StatsJob.reports`; a study module may be `tpstats.marks`.
+- The ROADMAP's stage column: R0 done, R1 under way with its revs.
+
+### See it
+
+`pnpm stat` (with `pnpm dev` running). Studies → Build trendstat bars on the Dec 22 golden tape → Run under "A day as trendstat sees it".
+
+## [0.16.7] — 2026-12-23 — Tutor: Select Bar rewinds the practice account; record lines name their screen
+
+### Added
+
+- **Select Bar and Reset rewind the practice account** (owner: "select bar is important"). Going back to a bar undoes every practice trade made after it since the Load: the ledger, the positions and the cash are as they were at that bar, and orders still working are canceled. The record keeps every line (it is permanent) and adds a `rewound to …` note naming the undone orders, so studies can leave them out. Clear forgets the rewind points, so a rewind never brings cleared trades back. New: `POST /v1/lots/rewind` on the order engine (simulator account only).
+- **Each record line names its screen:** `desk`, `trader` (Live Trader) or `tutor`. The screens send an `x-tp-screen` header; each order keeps its screen, so its fills, lots and pairs are labelled the same even when they arrive later. Anything without the header is `desk`.
+
+### Changed
+
+- **Tutor:** Fill delay removed; Exit $ / Arm exit and Stop loss / Take profit hidden (shelved, as for Live Trader); the DV (Lee–Ready DualVol) row is gone from session assist. Decisions in `apps/tutor/REVIEW.md` and `apps/trader/REVIEW.md`.
+
+### See it
+
+`pnpm tutor`, Load a day, Play, trade, then Select Bar on a bar before the trade: the row disappears and the notice says how many trades were undone. `GET /v1/record?day=<today>&app=tutor` lists the tutor's lines.
+
 ## [0.16.6] — 2026-12-23 — Tutor: indicators right, ΔVol, recording switch, Clear
 
 ### Fixes

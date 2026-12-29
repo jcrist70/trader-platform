@@ -11,15 +11,23 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type MarketBar, MarketBars, type MarketQuote, type MarketSnapshot, type MarketStatus, type MarketTrade, type ReplayStatus, Symbol as SymbolSchema } from '@tp/contracts';
-import { replaceFile } from '@tp/instance';
+import { cellUser, replaceFile } from '@tp/instance';
 import { HttpError, queryOf, readJson, type Route, type ServiceContext } from '@tp/service-kit';
 import { etDay, listTapes, Recorder } from './recorder.ts';
 import { goldenDir, listGolden, verifyGolden } from './golden.ts';
 import { History } from './history.ts';
 import { Replay, replayAllowed, replayDays } from './replay.ts';
 import { readTape } from './tape.ts';
+import { dayBars } from './daybars.ts';
 import { dualVolFromAggressor, dualVolFromLeeReady, dualVolFromTrades } from '../../../../apps/trader/src/shared/dualVolume.ts';
 import { ALPACA_DATA_URL, ALPACA_STREAM_URL, AlpacaRestError, AlpacaStream, type DataKeys, type Feed, fetchBars, fetchSnapshot, isNoSip } from './alpaca.ts';
+import { Share } from './share.ts';
+
+/** No market data here: on the Mac for the owner; in Settings, or from the owner, for a family member (0.20.2). */
+const noDataKey = () =>
+  cellUser()
+    ? 'No market data yet: add your own Alpaca key in the community (Settings → Your Alpaca account), or ask the owner to share theirs with you (Family).'
+    : 'No market-data key in this instance. Run: pnpm secrets import <path to .env> --data alpaca';
 
 const QUOTE_INTERVAL_MS = 100;
 const MAX_SYMBOLS = 30;
@@ -65,6 +73,13 @@ export class MarketHub {
     this.status = this.makeStatus('idle');
     this.recorder = new Recorder(ctx.mode, ctx.log, env);
     this.stream = this.makeStream(this.feed);
+    // The owner's market data for the family members the owner shares it with (0.20.2); never in a member's cell.
+    if (!cellUser(env)) {
+      this.share = new Share(ctx.root, ALPACA_DATA_URL(env), () => this.keys(), () => this.feed, (symbols) => {
+        this.relayed = symbols;
+        this.apply();
+      }, ctx.log);
+    }
     this.history = new History(
       this.recorder.status().store,
       {
@@ -101,20 +116,31 @@ export class MarketHub {
     };
   }
 
+  /** The owner's data shared with members (0.20.2): their symbols ride on the owner's one stream. */
+  readonly share?: Share;
+  private relayed = new Set<string>();
+
   private makeStream(feed: Feed): AlpacaStream {
     return new AlpacaStream(ALPACA_STREAM_URL(feed, this.env), feed, () => this.keys(), {
       // The live stream is always recorded; while a replay plays, only the replay is published.
       onTrade: (t) => {
+        this.share?.trade(t);
+        // Symbols only members watch are passed on, never recorded or shown here.
+        if (!this.config.watch.includes(t.symbol)) return;
         this.lastTrade.set(t.symbol, t);
         this.recorder.trade(t);
         if (!this.replay) this.ctx.publish('market', t);
       },
       onQuote: (q) => {
+        this.share?.quote(q);
+        if (!this.config.watch.includes(q.symbol)) return;
         this.lastQuote.set(q.symbol, q);
         this.recorder.quote(q); // every raw quote is recorded; only the published stream is coalesced
         if (!this.replay) this.pendingQuotes.set(q.symbol, q);
       },
       onBar: (b) => {
+        this.share?.bar(b);
+        if (!this.config.watch.includes(b.symbol)) return;
         this.recorder.bar(b);
         if (!this.replay) this.ctx.publish('market', b);
       },
@@ -245,7 +271,9 @@ export class MarketHub {
   }
 
   private keys(): DataKeys | undefined {
-    const raw = this.ctx.store.get('data.alpaca');
+    // Sharing the owner's data (0.20.2): the gateway starts this cell with TP_DATA_SHARE=1 and the owner's master
+    // as its data provider; the share token stands where a key would.
+    const raw = this.ctx.store.get(this.env.TP_DATA_SHARE === '1' ? 'data.share' : 'data.alpaca');
     if (!raw) return undefined;
     try {
       const k = JSON.parse(raw) as DataKeys;
@@ -265,10 +293,10 @@ export class MarketHub {
 
   private apply(): void {
     if (this.config.watch.length && !this.keys()) {
-      this.setState('no-keys', 'No market-data key in this instance. Run: pnpm secrets import <path to .env> --data alpaca');
+      this.setState('no-keys', noDataKey());
       return;
     }
-    this.stream.setSymbols(this.config.watch);
+    this.stream.setSymbols(new Set([...this.config.watch, ...this.relayed]));
     // Keep the published symbol list and feed current even when the state does not change.
     this.status = { ...this.makeStatus(this.status.state, this.status.message), since: this.status.since };
     this.ctx.publish('market', this.view());
@@ -353,7 +381,7 @@ export class MarketHub {
   routes(): Route[] {
     const requireKeys = () => {
       const k = this.keys();
-      if (!k) throw new HttpError(409, 'No market-data key in this instance. Run: pnpm secrets import <path to .env> --data alpaca');
+      if (!k) throw new HttpError(409, noDataKey());
       return k;
     };
     const symbolParam = (req: Parameters<Route['handler']>[0]) => {
@@ -421,7 +449,7 @@ export class MarketHub {
           if (body.feed !== 'iex' && body.feed !== 'sip') throw new HttpError(400, 'feed is "iex" or "sip"');
           if (!/^\d{4}-\d{2}-\d{2}$/.test(String(body.day ?? ''))) throw new HttpError(400, 'day is required, e.g. "2026-12-21"');
           if (body.symbols && !body.symbols.every((s) => /^[A-Za-z.]{1,10}$/.test(String(s)))) throw new HttpError(400, 'symbols are tickers, e.g. ["RGTI"]');
-          if (!this.keys()) throw new HttpError(409, 'no market-data key: pnpm secrets import');
+          if (!this.keys()) throw new HttpError(409, noDataKey());
           if (body.day! > etDay(new Date().toISOString())) throw new HttpError(400, 'that day has not happened yet');
           try {
             return { status: 201, body: this.history.fill(body.feed, body.day!, body.symbols, 'manual', { warmup: body.warmup === true }) };
@@ -444,7 +472,7 @@ export class MarketHub {
         path: '/v1/replay/start',
         auth: true,
         handler: async (req) => {
-          if (!replayAllowed(this.ctx.mode)) throw new HttpError(403, 'Replay runs in DEV and TEST only; PROD trades the live market.');
+          if (!replayAllowed(this.ctx.mode)) throw new HttpError(403, 'Replay runs in DEV and TEST, and on the hosted platform; this PROD trades the live market.');
           const body = await readJson<{ day?: string; feed?: string; golden?: string; symbols?: string[]; speed?: number; from?: string; paused?: boolean }>(req);
           // A golden tape is checked against its hashes before a single event plays.
           let golden: { dir: string; id: string } | undefined;
@@ -469,15 +497,16 @@ export class MarketHub {
               this.recorder.status().store,
               { day: body.day!, feed, ...(golden ? { golden } : {}), ...(body.symbols ? { symbols: body.symbols.map((x) => String(x).toUpperCase()) } : {}), ...(body.speed != null ? { speed: Number(body.speed) } : {}), ...(body.from ? { from: body.from } : {}) },
               {
+                // Marked as the replay (0.24.1): a screen showing a recorded session never takes a live event.
                 trade: (t) => {
                   this.replayTap?.trade(t);
-                  this.ctx.publish('market', t);
+                  this.ctx.publish('market', { ...t, replay: true });
                 },
                 quote: (q) => {
                   this.replayTap?.quote(q);
-                  this.pendingQuotes.set(q.symbol, q);
+                  this.pendingQuotes.set(q.symbol, { ...q, replay: true });
                 },
-                bar: (b) => this.ctx.publish('market', b),
+                bar: (b) => this.ctx.publish('market', { ...b, replay: true }),
                 status: (st) => {
                   this.replayTap?.status(st);
                   this.ctx.publish('market', st);
@@ -514,25 +543,9 @@ export class MarketHub {
           const day = q.get('day') ?? '';
           const symbol = (q.get('symbol') ?? '').toUpperCase();
           if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !symbol) throw new HttpError(400, 'day (YYYY-MM-DD) and symbol are required');
-          const store = this.recorder.status().store;
-          const feed = q.get('feed') ?? replayDays(store).find((d) => d.day === day && d.symbols.includes(symbol))?.feed;
-          if (!feed) throw new HttpError(404, `nothing recorded for ${symbol} on ${day}`);
-          const dir = join(store, 'tapes', feed, day, symbol);
-          const byT = new Map<string, { t: string; o: number; h: number; l: number; c: number; v: number }>();
-          for (const b of (await readTape(dir, 'bars')) as unknown as MarketBar[]) byT.set(b.t, { t: b.t, o: b.o, h: b.h, l: b.l, c: b.c, v: b.v });
-          let source = 'recorded bars';
-          if (!byT.size) {
-            source = 'built from recorded trades';
-            for (const t of (await readTape(dir, 'trades')) as unknown as MarketTrade[]) {
-              const ms = Date.parse(t.ts.replace(/(\.\d{3})\d+/, '$1'));
-              const key = new Date(Math.floor(ms / 60_000) * 60_000).toISOString().replace('.000Z', 'Z');
-              const b = byT.get(key);
-              if (!b) byT.set(key, { t: key, o: t.price, h: t.price, l: t.price, c: t.price, v: t.size });
-              else Object.assign(b, { h: Math.max(b.h, t.price), l: Math.min(b.l, t.price), c: t.price, v: b.v + t.size });
-            }
-          }
-          const bars = [...byT.values()].sort((a, b) => Date.parse(a.t) - Date.parse(b.t));
-          return { status: 200, body: { day, symbol, feed, source, bars } };
+          const got = await dayBars(this.recorder.status().store, day, symbol, q.get('feed'));
+          if (!got) throw new HttpError(404, `nothing recorded for ${symbol} on ${day}`);
+          return { status: 200, body: { day, symbol, ...got } };
         },
       },
       {
@@ -542,7 +555,8 @@ export class MarketHub {
         handler: async (req) => {
           const body = await readJson<{ action?: string; speed?: number }>(req);
           const r = this.replay;
-          if (!r) throw new HttpError(409, 'no replay is running');
+          this.ctx.log('replay_control', { action: body.action, ...(body.speed != null ? { speed: body.speed } : {}), state: r?.status().state ?? 'none' });
+          if (!r) throw new HttpError(409, 'No replay is running here (the services may have restarted): press Load again.');
           try {
             if (body.action === 'pause') r.pause();
             else if (body.action === 'resume') r.play();
@@ -567,6 +581,26 @@ export class MarketHub {
       { method: 'GET', path: '/v1/recorder', auth: true, handler: () => ({ status: 200, body: this.recorder.status() }) },
       { method: 'GET', path: '/v1/tapes', auth: true, handler: () => ({ status: 200, body: { store: this.recorder.status().store, tapes: listTapes(this.recorder.status().store) } }) },
       {
+        // The person's choice of feed (0.22.1): SIP (with the automatic fall back to IEX when the plan has no SIP),
+        // or IEX always (Alpaca's free plan). A fixed TP_DATA_FEED wins.
+        method: 'PUT',
+        path: '/v1/market/feed',
+        auth: true,
+        handler: async (req) => {
+          const body = await readJson<{ feed?: string }>(req);
+          if (body.feed !== 'sip' && body.feed !== 'iex') throw new HttpError(400, 'feed is "sip" or "iex"');
+          if (this.env.TP_DATA_FEED === 'sip' || this.env.TP_DATA_FEED === 'iex') throw new HttpError(409, `The feed is fixed to ${this.env.TP_DATA_FEED} here (TP_DATA_FEED).`);
+          if (body.feed !== this.config.feed || this.config.fallback) {
+            this.config.feed = body.feed;
+            delete this.config.fallback;
+            this.save();
+            this.ctx.log('market_feed_chosen', { feed: body.feed });
+            this.switchStream();
+          }
+          return { status: 200, body: { status: this.view() } };
+        },
+      },
+      {
         method: 'POST',
         path: '/v1/market/watch',
         auth: true,
@@ -584,6 +618,15 @@ export class MarketHub {
           if (this.replay) return { status: 200, body: MarketBars.parse({ symbol, feed: this.replay.feed, bars: await this.replayBars(symbol) }) };
           const date = queryOf(req).get('date') ?? undefined;
           let used: Feed = this.feed;
+          // An earlier day is SIP for everyone (0.20.2): Alpaca refuses a plan without SIP only the last 15 minutes.
+          if (date && date < etDay(new Date().toISOString()) && this.config.feed === 'sip' && this.feed === 'iex') {
+            try {
+              const bars = await fetchBars(ALPACA_DATA_URL(this.env), requireKeys(), symbol, 'sip', date);
+              return { status: 200, body: MarketBars.parse({ symbol, feed: 'sip', bars }) };
+            } catch (err) {
+              if (!isNoSip(err)) throw err instanceof AlpacaRestError ? new HttpError(502, err.message) : err;
+            }
+          }
           const bars = await rest((feed) => ((used = feed), fetchBars(ALPACA_DATA_URL(this.env), requireKeys(), symbol, feed, date)));
           return { status: 200, body: MarketBars.parse({ symbol, feed: used, bars }) };
         },
@@ -611,6 +654,29 @@ export class MarketHub {
             status: 200,
             body: { tick, leeReady: lr.bars, aggressor: agg.bars, trades: trades.length, quotes: quotes.length, lrClassified: lr.classified, lrUnclassified: lr.unclassified, aggressorSided: agg.sided, aggressorUnsigned: agg.unsigned, quotesTruncated: false },
           };
+        },
+      },
+      {
+        // Headlines for a symbol and a time window (0.20.4): Alpaca News (Benzinga), through this cell's own key or
+        // the owner's shared data. The coach is given them for the day being practised, never past the person's clock.
+        method: 'GET',
+        path: '/v1/market/news',
+        auth: true,
+        handler: async (req) => {
+          const symbol = symbolParam(req);
+          const q = queryOf(req);
+          const start = q.get('start');
+          const end = q.get('end');
+          if (!start || !end || Number.isNaN(Date.parse(start)) || Number.isNaN(Date.parse(end))) throw new HttpError(400, 'start and end are times, e.g. 2026-12-09T05:00:00Z');
+          const k = requireKeys();
+          const u = `${ALPACA_DATA_URL(this.env)}/v1beta1/news?${new URLSearchParams({ symbols: symbol, start: new Date(start).toISOString(), end: new Date(end).toISOString(), limit: '50', sort: 'asc', include_content: 'false' })}`;
+          const r = await fetch(u, { headers: { 'APCA-API-KEY-ID': k.keyId, 'APCA-API-SECRET-KEY': k.secret }, signal: AbortSignal.timeout(15_000) }).catch(() => undefined);
+          if (!r) throw new HttpError(502, 'Alpaca did not answer');
+          const j = (await r.json().catch(() => ({}))) as { news?: { headline?: string; summary?: string; source?: string; created_at?: string; url?: string; symbols?: string[] }[]; message?: string };
+          if (!r.ok) throw new HttpError(502, j.message ?? `Alpaca answered ${r.status}`);
+          // Never past the end asked for, whatever comes back.
+          const news = (j.news ?? []).filter((n) => n.created_at && Date.parse(n.created_at) <= Date.parse(end)).map((n) => ({ at: n.created_at!, headline: n.headline ?? '', summary: n.summary ?? '', source: n.source ?? '', url: n.url ?? '' }));
+          return { status: 200, body: { symbol, start, end, news } };
         },
       },
       {

@@ -9,9 +9,9 @@ Each item below is decided on its own: **re-add** (redesigned, as an order-engin
 | 1 | IMM (immediate) buttons | Removed (0.15.2) | open |
 | 2 | Smart entry (A/B) with sample window | Removed (0.15.2) | open |
 | 3 | 1¢ advantage (entries and exits) | Removed (0.15.2) | open |
-| 4 | Stop loss / take profit on entry (bracket) | Removed (0.15.2) | open |
-| 5 | Arm exit (1) and (2), and stamping an exit on the chart | Removed (0.15.2) | open |
-| 6 | Tol: refuse an entry when the price has moved past it | Field shown, not applied | open |
+| 4 | Stop loss / take profit on entry (bracket) | Removed (0.15.2) | Shelved (owner, 0.16.7, with the tutor's) |
+| 5 | Arm exit (1) and (2), and stamping an exit on the chart | Removed (0.15.2) | Shelved (owner, 0.16.7, with the tutor's) |
+| 6 | Tol: refuse an entry when the price has moved past it | Field shown, not applied | Shelved (owner, 0.16.7, with the tutor's) |
 | 7 | Tolerance watch: cancel a resting entry when the touch moves past Tol | Not applied | open |
 | 8 | Pricing off the latest streamed quote, with quote-age limits | Not applied (the button's price is used) | open |
 | 9 | Exit clamped to what the broker holds | Not applied | open |

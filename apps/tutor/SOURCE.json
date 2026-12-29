@@ -52,10 +52,11 @@
     "src/renderer/src/styles.css": "3bbb7e90d34b5dd614c05fe12f7b1da33e702a39e21b6630122500eefea6ea66"
   },
   "changedOnPlatform": {
-    "src/renderer/src/App.tsx": "0.16.1: brand reads \"Tutor <version>\" (was tradeTutor); the source line reads \"Recorded session replay \u00b7 simulator fills (order engine, sim account)\" (was \"ALPACA SIP trades \u00b7 hist-trade+model fills\"). 0.16.6: Recording switch in the ledger bar; Clear ledger asks first and says how many closed trades it cleared.",
+    "src/renderer/src/App.tsx": "0.16.1: brand reads \"Tutor <version>\" (was tradeTutor); the source line reads \"Recorded session replay \u00b7 simulator fills (order engine, sim account)\" (was \"ALPACA SIP trades \u00b7 hist-trade+model fills\"). 0.16.6: Recording switch in the ledger bar; Clear ledger asks first and says how many closed trades it cleared. 0.16.7: Fill delay, Exit $ / Arm exit and Stop loss / Take profit removed from the screen (owner: fill delay removed; the others shelved).",
     "src/renderer/index.html": "0.16.1: page title Tutor.",
     "src/renderer/src/styles.css": "0.16.6: recording switch colours, appended.",
     "src/renderer/src/indicatorRuntime.ts": "0.16.6: seed() with no pre-market bars counts as seeded, so EMAs build from the first bar instead of restarting on every candle (v01 always had a warm-up).",
-    "packages/shared/src/index.ts": "0.16.6: ledger.clear may return error and cleared; optional recording get/set on the api."
+    "packages/shared/src/index.ts": "0.16.6: ledger.clear may return error and cleared; optional recording get/set on the api.",
+    "src/renderer/src/SessionAssistHud.tsx": "0.16.7: the DV (Lee\u2013Ready DualVol) row removed (owner)."
   }
 }

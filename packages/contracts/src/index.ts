@@ -7,7 +7,7 @@
 import { z } from 'zod/v4';
 
 /** Version of the contract set. Bumped when any schema changes shape. */
-export const CONTRACTS_VERSION = '0.11.0';
+export const CONTRACTS_VERSION = '0.12.0';
 
 // ---------------------------------------------------------------- identity
 
@@ -17,9 +17,9 @@ export const Mode = z.enum(['prod', 'dev', 'test']).meta({
 });
 export type Mode = z.infer<typeof Mode>;
 
-export const ServiceName = z.enum(['master', 'order-engine', 'stats']).meta({
+export const ServiceName = z.enum(['master', 'order-engine', 'stats', 'community', 'gateway']).meta({
   id: 'ServiceName',
-  description: 'The two services (ADR-0001). The order engine alone touches money.',
+  description: 'The services (ADR-0001, ADR-0008, ADR-0026, ADR-0027). The order engine alone touches money; the gateway alone answers on the home network and routes each signed-in person to their own cell; the community never touches money or market-data keys.',
 });
 export type ServiceName = z.infer<typeof ServiceName>;
 
@@ -41,6 +41,7 @@ export const Health = z
     startedAt: z.string().describe('ISO time of this boot.'),
     uptimeMs: z.number().int().nonnegative(),
     pid: z.number().int().positive(),
+    user: z.string().optional().describe('The user whose cell this service belongs to (ADR-0027); absent for the owner\'s cell.'),
   })
   .meta({ id: 'Health', description: 'Liveness of one service instance. Open on loopback without a token.' });
 export type Health = z.infer<typeof Health>;
@@ -145,6 +146,7 @@ export const MarketTrade = z
     exchange: z.string().optional(),
     conditions: z.array(z.string()).optional(),
     id: z.string().optional().describe('The trade id the feed gives (unique with the exchange). Two trades can share time, price, size and exchange (0.11.3).'),
+    replay: z.boolean().optional().describe('True on events a replay plays (0.24.1). The live market never carries it: a screen showing a recorded session takes only these.'),
   })
   .meta({ id: 'MarketTrade' });
 
@@ -157,6 +159,7 @@ export const MarketQuote = z
     ask: z.number(),
     askSize: z.number(),
     ts: z.string(),
+    replay: z.boolean().optional().describe('True on events a replay plays (0.24.1). The live market never carries it: a screen showing a recorded session takes only these.'),
   })
   .meta({ id: 'MarketQuote', description: 'Latest NBBO. Coalesced to at most one per symbol per 100 ms; the last one always arrives.' });
 
@@ -173,6 +176,7 @@ export const MarketBar = z
     vw: z.number().optional(),
     n: z.number().optional(),
     corrected: z.boolean().optional().describe('True when the provider revised a bar it already sent.'),
+    replay: z.boolean().optional().describe('True on events a replay plays (0.24.1). The live market never carries it: a screen showing a recorded session takes only these.'),
   })
   .meta({ id: 'MarketBar', description: 'A completed 1-minute bar from the provider.' });
 
@@ -529,7 +533,8 @@ export const StatsJob = z
     exitCode: z.number().optional(),
     error: z.string().optional(),
     smoke: SmokeVerdict.optional(),
-    result: z.record(z.string(), z.unknown()).optional().describe('tapes: the symbol-days built and skipped, with reasons and coverage.'),
+    result: z.record(z.string(), z.unknown()).optional().describe('tapes: the symbol-days built and skipped, with reasons and coverage. Any run that prints a RESULT line: that object (tpstats.marks: the day’s bars, lines, walks and bounces). qflow.train: its walk-forward summary in its own words, under train.'),
+    reports: z.array(z.string()).optional().describe('Report files the run wrote or changed, relative to the reports folder (0.17.0).'),
     tail: z.array(z.string()).describe('The last lines of output.'),
   })
   .meta({ id: 'StatsJob', description: 'A trendstat run in the stats service. One runs at a time; others queue.' });
@@ -549,7 +554,7 @@ export type StatsStatus = z.infer<typeof StatsStatus>;
 export const StatsRunRequest = z
   .strictObject({
     kind: StatsJobKind,
-    module: z.string().regex(/^qflow\.[a-z0-9_]+$/).optional(),
+    module: z.string().regex(/^(qflow|tpstats)\.[a-z0-9_]+$/).optional(),
     args: z.array(z.string().max(200)).max(40).optional(),
     feed: Feed.optional().describe('tapes: required. module: which feed’s bars (default: SIP if built, else IEX).'),
     days: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).max(400).optional().describe('tapes: only these New York dates.'),
@@ -572,7 +577,12 @@ export type StatsBars = z.infer<typeof StatsBars>;
 
 // ---------------------------------------------------------------- the record (R1, ADR-0020)
 
-export const RecordApp = z.enum(['trader-v01', 'desk', 'tutor', 'agent']).meta({ id: 'RecordApp', description: 'The app that wrote a record event.' });
+export const RecordApp = z
+  .enum(['trader-v01', 'desk', 'trader', 'tutor', 'agent'])
+  .meta({ id: 'RecordApp', description: 'The app or screen that wrote a record event: desk, trader (Live Trader on the platform) and tutor are the platform screens, named per order (0.16.7); trader-v01 is an import from the original Trader.' });
+/** The platform screens an order can come from (0.16.7): sent as the x-tp-screen request header. */
+export const Screen = z.enum(['desk', 'trader', 'tutor']).meta({ id: 'Screen', description: 'Which platform screen sent a request to the order engine (header x-tp-screen; desk when absent).' });
+export type Screen = z.infer<typeof Screen>;
 export const RecordKind = z
   .enum(['decision', 'order-state', 'journal', 'note'])
   .meta({ id: 'RecordKind', description: 'decision: what the trader asked for (a click, with its request); order-state: what became of an order; journal: one execution as the app recorded it; note: free text.' });
@@ -596,6 +606,7 @@ export type RecordEvent = z.infer<typeof RecordEvent>;
 export const SCHEMAS = {
   MarketClock,
   RecordApp,
+  Screen,
   RecordKind,
   RecordEvent,
   RecordAppend,
