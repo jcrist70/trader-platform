@@ -2,6 +2,22 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.24.1] — 2026-12-29 — the Tutor shows the recorded session only
+
+### Fixed
+
+- **The live market reached the Tutor's chart.** The master's market channel carries the replay while one is loaded and the live market otherwise. When the master restarted (CORE1's nightly stop and morning start, or a restart after a crash), its replay was gone, the open Tutor still thought its session was loaded, and it drew the live trades. That gave candles from other days, a clock showing the time of day, a "Cannot update oldest data" error, and indicators (Bollinger, MACD, EMAs) drawn as straight lines between the session's bars and the live ones.
+  - **Replay events are marked.** The master marks every trade, quote and bar a replay plays (`replay: true`); the live market never carries the mark. The Tutor takes only marked events, and only of the loaded day.
+  - **A restart stops the session.** When the master has started again, the Tutor stops its session and says to press Load.
+- **Reveal All on a tape that ends inside its last minute** started past the tape's end and failed. It now stops at the tape's last event.
+
+The Tutor has no live mode: "Paper (next)" is not built, and live trading is Trader's.
+
+### How to see it
+
+- `pnpm test`: the tutor test sends live trades during a replay and after a restart of the master; none reaches the chart, and the restart stops the session.
+- Bollinger on a clean replay: Load a day, turn on BB 20, Reveal All. The bands follow the price.
+
 ## [0.24.0] — 2026-12-29 — tradeStat's catalog lists at once; the tapes are counted when written
 
 ### Changed

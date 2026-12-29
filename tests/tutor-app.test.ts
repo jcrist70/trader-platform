@@ -270,3 +270,77 @@ test('tutor Load on a day not stored: the popup offers the fetch; yes fetches it
     await md.stop();
   }
 });
+
+test('the tutor takes only the replay: the live market never reaches its chart, and a restart of the master stops the session (0.24.1)', async () => {
+  const { platformTutor } = await import('../apps/tutor/src/platform/api.ts');
+  const { startMockAlpaca, MOCK_KEYS } = await import('./mock-alpaca.ts');
+  const { openSecretStore } = await import('@tp/instance');
+  const { createClient } = await import('@tp/client');
+  const { createServer } = await import('node:net');
+  const { waitFor } = await import('./helpers.ts');
+  const md = await startMockAlpaca();
+  const home = tempHome();
+  writeTape(home);
+  openSecretStore('test', join(home, 'test'), { TP_SECRET_STORE: 'file' }).set('data.alpaca', JSON.stringify(MOCK_KEYS));
+  const port = await new Promise<number>((r) => {
+    const s = createServer().listen(0, '127.0.0.1', () => {
+      const p = (s.address() as { port: number }).port;
+      s.close(() => r(p));
+    });
+  });
+  const env = { TP_ALPACA_STREAM_BASE: md.streamBase, TP_ALPACA_DATA_URL: md.dataUrl, TP_PORT_MASTER: String(port) };
+  let master = await spawnService('master', 'test', home, env);
+  const mTok = tokenFor(master.root, 'test', 'master');
+  const watch = () => fetch(`${master.base}/v1/market/watch`, { method: 'POST', headers: { authorization: `Bearer ${mTok}`, 'content-type': 'application/json' }, body: JSON.stringify({ symbol: 'RGTI' }) });
+  const decline = { ask: async () => false, progress: () => undefined, done: () => undefined, fail: async () => undefined };
+  const tt = platformTutor({ master: { base: master.base, token: mTok }, version: 'test', fetchDialog: decline });
+  const raw = createClient({ baseUrl: master.base, token: mTok });
+  const seen: { type: string; price?: number; replay?: boolean }[] = [];
+  const sub = raw.subscribe('market', { onEvent: (e) => seen.push(e.data as (typeof seen)[number]) });
+  const bars: { time: number; close: number }[] = [];
+  const quotes: number[] = [];
+  const notes: string[] = [];
+  const states: { playing: boolean }[] = [];
+  tt.onBar(({ bar }) => bars.push({ time: bar.time, close: bar.close }));
+  tt.onQuote((q) => quotes.push(q.bid));
+  tt.onNotify((n) => notes.push(n.message));
+  tt.onReplayState((s) => states.push(s));
+  const live = (price: number) => {
+    const ts = new Date().toISOString();
+    md.send([{ T: 't', S: 'RGTI', p: price, s: 100, t: ts, x: 'V' }, { T: 'q', S: 'RGTI', bp: price, bs: 1, ap: price + 0.01, as: 1, t: ts }]);
+  };
+  try {
+    await watch();
+    await waitFor(() => (md.subscribed.has('RGTI') ? true : undefined));
+    assert.ok((await tt.replay.load({ symbol: 'RGTI', date: DAY })).ok);
+    assert.ok((await tt.replay.setSpeed(30)).ok);
+    assert.ok((await tt.replay.play()).ok);
+    live(99);
+    await waitFor(() => (bars.length > 3 ? true : undefined), 10_000);
+    assert.ok((await tt.replay.pause()).ok);
+    await waitFor(() => (seen.some((e) => e.type === 'trade' && e.replay === true) ? true : undefined));
+    assert.ok(seen.filter((e) => e.type === 'trade').every((e) => e.replay === true), 'while the replay is loaded, only its trades are on the channel, each marked as the replay');
+    assert.ok(bars.every((b) => b.close < 50 && map.etDay(b.time * 1000) === DAY), 'every candle is the recorded day');
+
+    // The master starts again (as after a crash): its replay is gone and the live market is on the channel.
+    await master.stop('crash');
+    master = await spawnService('master', 'test', home, env);
+    await watch();
+    await waitFor(() => (notes.some((n) => /services restarted/.test(n)) ? true : undefined), 10_000);
+    assert.equal(states.at(-1)!.playing, false);
+    const before = bars.length;
+    for (let i = 0; i < 5; i++) {
+      live(99);
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    await waitFor(() => (seen.some((e) => e.type === 'trade' && e.price === 99 && !e.replay) ? true : undefined), 10_000);
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(bars.length, before, 'no live trade reaches the chart');
+    assert.ok(!quotes.includes(99), 'nor a live quote');
+  } finally {
+    sub.close();
+    tt.close();
+    await master.stop();
+    await md.stop();
+  }
+});

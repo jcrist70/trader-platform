@@ -497,15 +497,16 @@ export class MarketHub {
               this.recorder.status().store,
               { day: body.day!, feed, ...(golden ? { golden } : {}), ...(body.symbols ? { symbols: body.symbols.map((x) => String(x).toUpperCase()) } : {}), ...(body.speed != null ? { speed: Number(body.speed) } : {}), ...(body.from ? { from: body.from } : {}) },
               {
+                // Marked as the replay (0.24.1): a screen showing a recorded session never takes a live event.
                 trade: (t) => {
                   this.replayTap?.trade(t);
-                  this.ctx.publish('market', t);
+                  this.ctx.publish('market', { ...t, replay: true });
                 },
                 quote: (q) => {
                   this.replayTap?.quote(q);
-                  this.pendingQuotes.set(q.symbol, q);
+                  this.pendingQuotes.set(q.symbol, { ...q, replay: true });
                 },
-                bar: (b) => this.ctx.publish('market', b),
+                bar: (b) => this.ctx.publish('market', { ...b, replay: true }),
                 status: (st) => {
                   this.replayTap?.status(st);
                   this.ctx.publish('market', st);

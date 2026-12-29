@@ -146,6 +146,7 @@ export const MarketTrade = z
     exchange: z.string().optional(),
     conditions: z.array(z.string()).optional(),
     id: z.string().optional().describe('The trade id the feed gives (unique with the exchange). Two trades can share time, price, size and exchange (0.11.3).'),
+    replay: z.boolean().optional().describe('True on events a replay plays (0.24.1). The live market never carries it: a screen showing a recorded session takes only these.'),
   })
   .meta({ id: 'MarketTrade' });
 
@@ -158,6 +159,7 @@ export const MarketQuote = z
     ask: z.number(),
     askSize: z.number(),
     ts: z.string(),
+    replay: z.boolean().optional().describe('True on events a replay plays (0.24.1). The live market never carries it: a screen showing a recorded session takes only these.'),
   })
   .meta({ id: 'MarketQuote', description: 'Latest NBBO. Coalesced to at most one per symbol per 100 ms; the last one always arrives.' });
 
@@ -174,6 +176,7 @@ export const MarketBar = z
     vw: z.number().optional(),
     n: z.number().optional(),
     corrected: z.boolean().optional().describe('True when the provider revised a bar it already sent.'),
+    replay: z.boolean().optional().describe('True on events a replay plays (0.24.1). The live market never carries it: a screen showing a recorded session takes only these.'),
   })
   .meta({ id: 'MarketBar', description: 'A completed 1-minute bar from the provider.' });
 

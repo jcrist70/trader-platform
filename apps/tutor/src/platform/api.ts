@@ -153,9 +153,13 @@ export function platformTutor(w: Wiring): TradeTutorApi & { close(): void } {
         return;
       }
       if (!symbol || status.state === 'off' || !('symbol' in m) || m.symbol !== symbol) return;
+      // The Tutor shows the recorded session only (0.24.1): an event the replay did not play (the live market,
+      // after a restart of the master ended the replay) or of another day is never taken.
+      if (!('replay' in m) || m.replay !== true) return;
       if (m.type === 'trade') {
-        lastTrade = m.price;
         const ts = Date.parse(m.ts);
+        if (map.etDay(ts) !== date) return;
+        lastTrade = m.price;
         const next = map.formBar(forming, symbol, m.price, m.size, ts);
         // A new minute: the previous candle is finished, from the trades it was built from, with its tick-rule
         // buy/sell split. (The recorded bar for it arrives later on the replay, after newer candles are drawn.)
@@ -175,10 +179,20 @@ export function platformTutor(w: Wiring): TradeTutorApi & { close(): void } {
         frame.simNow = { simNowMs: ts, countdownSec: 60 - Math.floor((ts / 1000) % 60) };
         soon();
       } else if (m.type === 'quote') {
+        if (map.etDay(Date.parse(m.ts)) !== date) return;
         lastQuote = map.quote(m, feed, lastTrade);
         frame.quote = lastQuote;
         soon();
       }
+    },
+    // The master started again: its replay is gone (0.24.1). The session stops here instead of going on with
+    // whatever the master sends next.
+    onReset: (r) => {
+      if (r.reason !== 'new-boot' || !symbol || status.state === 'off') return;
+      status = { type: 'replay', state: 'off' };
+      pausing = 0;
+      pushReplay();
+      notice('error', 'The services restarted, so the replay stopped. Press Load to start the session again.');
     },
   });
 
@@ -476,7 +490,9 @@ export function platformTutor(w: Wiring): TradeTutorApi & { close(): void } {
         ok(async () => {
           const last = rth[rth.length - 1];
           if (!last) throw new Error('No session loaded');
-          await start(last.time * 1000 + 59_000, rth.slice());
+          // The end of the last minute, or the tape's last event when it ends inside that minute (0.24.1).
+          const end = status.end ? Date.parse(status.end) : NaN;
+          await start(Math.min(last.time * 1000 + 59_000, Number.isFinite(end) ? end : Infinity), rth.slice());
         }),
       setSpeed: async (n: number) => {
         const allowed = [1, 2, 5, 10, 30];
