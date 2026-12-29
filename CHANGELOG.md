@@ -2,6 +2,18 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.24.3] — 2026-12-29 — a feed switch no longer locks itself out for 30 s
+
+### Fixed
+
+- **Switching feed (SIP ↔ IEX) could be refused for 30 s.** Alpaca allows one market-data connection per key. On a switch (your choice in My account, the fall back to IEX, or the return to SIP) the hub opened the new connection before the old one had closed, so Alpaca could still count the old one and refuse the new one (406). The hub then reported "another program is using it" and waited 30 s. The GitHub test run caught it.
+  - **The new connection waits** until the old one has closed (at most 3 s).
+  - **A 406 right after the handover** (Alpaca letting go a moment late) is retried after 1 s, up to 5 times, without reporting a refusal. A 406 at any other time is still another program holding the key: 30 s, as before.
+
+### How to see it
+
+- `pnpm test`: the test Alpaca now lets go of a closed connection 150 ms late, as the real one can; the SIP → IEX → SIP switches go live at once.
+
 ## [0.24.2] — 2026-12-29 — the GitHub ship passes typecheck
 
 ### Fixed
