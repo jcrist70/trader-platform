@@ -104,6 +104,10 @@ export class AlpacaStream {
   private backoff = 1000;
   private stopped = false;
   private nextRetryMs: number | undefined;
+  /** Until this settles the stream does not connect: the key's previous connection is still closing (0.24.3). */
+  private after: Promise<void> | undefined;
+  /** Quick retries left for a 406 right after taking over from our own stream (Alpaca may lag in letting go). */
+  private handoverTries = 0;
 
   constructor(
     private readonly url: string,
@@ -123,9 +127,33 @@ export class AlpacaStream {
     if (this.authed) this.syncSubscriptions();
   }
 
-  stop(): void {
+  /**
+   * Stops for good. Settles once Alpaca has the connection closed (or after 3 s): the key has one connection, so a
+   * stream that replaces this one waits for it (0.24.3). Before, the new one could be refused (406) and wait 30 s.
+   */
+  stop(): Promise<void> {
     this.stopped = true;
+    const ws = this.ws;
     this.close();
+    if (!ws || ws.readyState === WebSocket.CLOSED) return Promise.resolve();
+    return new Promise((done) => {
+      const t = setTimeout(done, 3000);
+      ws.addEventListener('close', () => {
+        clearTimeout(t);
+        done();
+      });
+    });
+  }
+
+  /** Connects only once `closed` settles: the stream this one replaces has let go of the key's connection. */
+  waitFor(closed: Promise<void>): void {
+    const p = closed.then(() => {
+      if (this.after !== p) return;
+      this.after = undefined;
+      this.connect();
+    });
+    this.after = p;
+    this.handoverTries = 5;
   }
 
   private close(): void {
@@ -143,7 +171,7 @@ export class AlpacaStream {
   }
 
   private connect(): void {
-    if (this.stopped || this.ws || this.wanted.size === 0) return;
+    if (this.stopped || this.ws || this.after || this.wanted.size === 0) return;
     const keys = this.keys();
     if (!keys) return; // the hub reports no-keys
     this.cb.onState('connecting');
@@ -193,6 +221,7 @@ export class AlpacaStream {
         if (m.msg === 'connected') ws.send(JSON.stringify({ action: 'auth', key: keys.keyId, secret: keys.secret }));
         if (m.msg === 'authenticated') {
           this.authed = true;
+          this.handoverTries = 0;
           this.backoff = 1000;
           this.cb.onState('live');
           this.syncSubscriptions();
@@ -211,8 +240,14 @@ export class AlpacaStream {
           return;
         }
         const e = explainStreamError(num(m.code), str(m.msg), this.feed);
-        this.cb.onState(e.state, e.message);
-        this.nextRetryMs = e.retryMs;
+        if (num(m.code) === 406 && this.handoverTries > 0) {
+          // Our own previous connection is still counted: try again in a second, not 30 (0.24.3).
+          this.handoverTries--;
+          this.nextRetryMs = 1000;
+        } else {
+          this.cb.onState(e.state, e.message);
+          this.nextRetryMs = e.retryMs;
+        }
         this.cb.log('alpaca_stream_error', { code: m.code, msg: m.msg });
         try {
           ws.close();

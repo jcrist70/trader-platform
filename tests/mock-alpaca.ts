@@ -108,7 +108,8 @@ export async function startMockAlpaca(opts: { limit?: number; feeds?: string[] }
     wss.handleUpgrade(req, socket, head, (raw) => {
       const ws = raw as unknown as Sock;
       ws.send(JSON.stringify([{ T: 'success', msg: 'connected' }]));
-      ws.on('close', () => authed.delete(ws));
+      // Alpaca lets go of a closed connection a moment later; the hub must cope (0.24.3).
+      ws.on('close', () => setTimeout(() => authed.delete(ws), 150));
       ws.on('message', (data: Buffer) => {
         const m = JSON.parse(String(data)) as { action: string; key?: string; secret?: string; trades?: string[]; quotes?: string[]; bars?: string[] };
         if (m.action === 'auth') {

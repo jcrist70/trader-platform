@@ -173,8 +173,9 @@ export class MarketHub {
   }
 
   private switchStream(): void {
-    this.stream.stop();
+    const closed = this.stream.stop();
     this.stream = this.makeStream(this.feed);
+    this.stream.waitFor(closed);
     this.status = this.makeStatus('connecting');
     this.ctx.publish('market', this.view());
     this.apply();
@@ -240,7 +241,7 @@ export class MarketHub {
       clearInterval(this.flushTimer);
       clearInterval(this.keyWatch);
       clearInterval(this.sipProbe);
-      this.stream.stop();
+      void this.stream.stop();
       this.replay?.stop();
       stopRecorder();
     };
