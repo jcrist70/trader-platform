@@ -2,6 +2,8 @@
 
 /** @ta/shared — modes, quotes, bars, IPC contracts, feed labels */
 
+import type { StoredStrategy, StrategyResult, StrategySpec } from "@tp/contracts";
+
 export type Mode = "historic" | "backtest" | "paper" | "live";
 export type Side = "long" | "short";
 
@@ -43,6 +45,8 @@ export type StrategyAggressiveness = "aggressive" | "balanced" | "conservative";
 
 /** Catalog row for strategy selector (no executable logic). */
 export interface StrategyCatalogItem {
+  /** One of the person's own (platform 0.28.0). */
+  own?: boolean;
   id: string;
   version: string;
   label: string;
@@ -59,6 +63,11 @@ export interface StrategyCatalogItem {
 }
 
 export interface StrategyContext {
+  /** Average entry of the open position; null when flat or not known (platform 0.28.0). */
+  avgEntry?: number | null;
+  /** Entries made since the session was loaded, and when the last losing trade closed, in replay time (platform 0.28.0). */
+  entries?: number;
+  lastLossMs?: number | null;
   nowMs: number;
   /** Reveal series only (look-ahead guarded). */
   bars: ChartBar[];
@@ -349,6 +358,10 @@ export interface AgentState {
   help: string;
   aggressiveness: StrategyAggressiveness;
   rank: number;
+  /** As data (platform 0.28.0): the person's own strategy, or a built-in as the copy it would become. */
+  spec?: StrategySpec;
+  /** Its last test on stored days, when it is one's own (platform 0.28.0). */
+  last?: StrategyResult;
   params: StrategyParams;
   mandate: RiskMandate;
   tradeControls: AgentTradeControls;
@@ -372,6 +385,15 @@ export interface TradeAgentApi {
     flatten: () => Promise<PlaceOrderResult>;
     cancel: (orderId: string) => Promise<PlaceOrderResult>;
     setFillDelayMaxSec: (sec: number) => Promise<{ ok: boolean }>;
+  };
+  /** The person's own strategies, in their own cell (platform 0.28.0). */
+  strategies: {
+    get: (id: string, version?: number) => Promise<StoredStrategy>;
+    /** A built-in with its settings as they are now, as a strategy of one's own (not saved). */
+    copy: (catalogId: string) => StrategySpec | undefined;
+    save: (spec: StrategySpec, id?: string) => Promise<StoredStrategy>;
+    archive: (id: string) => Promise<void>;
+    test: (what: { id: string; version: number } | { spec: StrategySpec }, o: { symbol: string; cost: number }) => Promise<StrategyResult>;
   };
   agent: {
     setEnabled: (on: boolean) => Promise<{ ok: boolean; state: AgentState }>;

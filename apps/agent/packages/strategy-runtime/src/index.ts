@@ -24,6 +24,8 @@ export class StrategyRuntime {
   private enabled = false;
   private revealed: ChartBar[] = [];
   private positionQty = 0;
+  /** What a strategy built from rules also asks about (platform 0.28.0). */
+  private more: Pick<StrategyContext, "avgEntry" | "entries" | "lastLossMs"> = {};
   private cash = 100_000;
   private strategy: Strategy;
   private params: StrategyParams;
@@ -83,8 +85,9 @@ export class StrategyRuntime {
     return this.enabled;
   }
 
-  setPositionQty(qty: number): void {
+  setPositionQty(qty: number, more: Pick<StrategyContext, "avgEntry" | "entries" | "lastLossMs"> = {}): void {
     this.positionQty = qty;
+    this.more = more;
   }
 
   resetReveal(): void {
@@ -149,6 +152,7 @@ export class StrategyRuntime {
       nowMs: bar.time * 1000,
       bars: this.revealed,
       positionQty: this.positionQty,
+      ...this.more,
       cash: this.cash,
       params,
       log: (msg, extra) =>

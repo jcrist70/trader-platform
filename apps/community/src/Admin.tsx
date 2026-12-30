@@ -7,7 +7,8 @@ import { useEffect, useState } from 'react';
 import { call, del, get, post, put, when } from './api';
 import type { Ctx } from './App';
 import { Avatar } from './bits';
-import { Cells, CoachForMembers } from './Family';
+import { CoachPeople } from './CoachPeople';
+import { Cells } from './Family';
 
 interface AdminMember {
   id: string;
@@ -44,7 +45,7 @@ export function Admin({ ctx }: { ctx: Ctx }) {
       <Members ctx={ctx} />
       <SignIns ctx={ctx} />
       <Cells ctx={ctx} />
-      <CoachForMembers ctx={ctx} />
+      <CoachPeople ctx={ctx} />
       <Certificate />
       <Audit />
     </div>

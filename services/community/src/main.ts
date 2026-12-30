@@ -20,6 +20,7 @@ import { Lan, lanAddresses } from './lan.ts';
 import { Practice } from './practice.ts';
 import { toolRoutes } from './tools.ts';
 import { Coach } from './coach.ts';
+import { Strategies } from './strategies.ts';
 import { Store } from './store.ts';
 
 let store: Store | undefined;
@@ -56,10 +57,14 @@ await runAsMain({
           (name, value) => (value === undefined ? void ctx.store.delete(name) : ctx.store.set(name, value)),
           (event, fields) => ctx.log(event, fields),
         );
-        l.onLeave = (m) => coach.forget(m);
+        const strategies = new Strategies(l, store!, (event, fields) => ctx.log(event, fields));
+        l.onLeave = (m) => {
+          coach.forget(m);
+          strategies.forget(m);
+        };
         l.secrets = { get: (name) => ctx.store.get(name), set: (name, value) => (value === undefined ? void ctx.store.delete(name) : ctx.store.set(name, value)) };
         l.logDir = join(ctx.root, 'logs');
-        return [...practice.routes(), ...coach.routes(), ...toolRoutes(ctx.root, ctx.mode)];
+        return [...practice.routes(), ...coach.routes(), ...strategies.routes(), ...toolRoutes(ctx.root, ctx.mode)];
       },
     );
     const owner = () => store!.state.members.find((m) => m.role === 'owner');

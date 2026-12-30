@@ -1,0 +1,20 @@
+/* How a strategy did (0.28.0): the same in Trade Agent and in the community. */
+.sres { display: flex; flex-direction: column; gap: 10px; font-size: 13px; }
+.sres h4 { margin: 4px 0 0; font-size: 13px; }
+.sr-days { margin: 0; max-width: 720px; }
+.sr-days figcaption { display: flex; justify-content: space-between; color: #9fb0c2; font-size: 12px; min-height: 18px; }
+.sr-tip { color: #e5edf7; font-variant-numeric: tabular-nums; }
+.sr-days svg { width: 100%; height: auto; display: block; }
+.sr-days text { fill: #8a9bad; font-size: 11px; font-variant-numeric: tabular-nums; }
+.sr-zero { stroke: #3a4756; stroke-width: 1; }
+.sr-bar { fill: #8a9bad; } .sr-bar.up { fill: #3fae74; } .sr-bar.down { fill: #d9626b; } .sr-bar.on { opacity: 0.75; }
+.sr-scroll { overflow: auto; max-height: 300px; }
+.sr-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.sr-table th { text-align: left; font-weight: 600; color: #9fb0c2; font-size: 12px; padding: 5px 8px; border-bottom: 1px solid #263341; background: none; position: static; }
+.sr-table td { padding: 5px 8px; border-bottom: 1px solid #1a2430; vertical-align: top; }
+.sr-table .num { text-align: right; white-space: nowrap; }
+.sr-table .nowrap { white-space: nowrap; }
+.sr-table .up { color: #6ee7a8; } .sr-table .down { color: #fca5a5; }
+.sr-why { color: #9fb0c2; min-width: 180px; }
+.sres details summary { cursor: pointer; color: #93c5fd; padding: 2px 0; }
+.sr-note { margin: 0; color: #9fb0c2; font-size: 12px; line-height: 1.45; }

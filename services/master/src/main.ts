@@ -6,9 +6,10 @@
  */
 import { Health, ServicesView, type ServiceName, type ServicesView as ServicesViewT } from '@tp/contracts';
 import { readFileSync } from 'node:fs';
-import { ensureToken, readServiceRecord, recordRoot } from '@tp/instance';
+import { ensureToken, readServiceRecord, recordRoot, storeRoot } from '@tp/instance';
 import { RecordStore, recordRoutes } from './record/record.ts';
 import { statRoutes } from './stat/routes.ts';
+import { strategyRoutes } from './strategy/strategies.ts';
 import { buildStat, statHtml } from '../../../apps/stat/build.ts';
 import { buildTrader, traderHtml } from '../../../apps/trader/build.ts';
 import { sessionRoutes } from './session.ts';
@@ -85,6 +86,8 @@ await runAsMain({
       { method: 'GET', path: '/v1/sim', auth: true, handler: () => (sim ? { status: 200, body: sim.view() } : { status: 404, body: { error: 'not_found', detail: 'The simulator runs in DEV and TEST, and on the hosted platform.' } }) },
       ...recordRoutes(ctx, record),
       ...statRoutes(ctx, record),
+      // A person's own strategies, and testing them on the stored days (0.28.0, ADR-0029).
+      ...strategyRoutes(ctx.root, storeRoot, ctx.log),
       // Practice from one's own days (0.20.3, ADR-0027 §3c): what this cell's store holds, in the community's steps.
       // The person's own browser carries the steps to the community; the community never reaches a cell.
       { method: 'GET', path: '/v1/practice/days', auth: true, handler: () => ({ status: 200, body: { days: storedDays() } }) },

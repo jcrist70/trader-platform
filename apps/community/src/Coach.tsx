@@ -1,16 +1,19 @@
 /**
- * Coach (0.19.0): a chat with the AI coach. On the left, your conversations: one for each practice session
- * you took part in (current and past) and general ones. On the right, the conversation, with the box to write
- * in always in view. The coach reads only what you allow in Settings, and gives no buy or sell calls or
+ * Coach (0.19.0): chats with the AI coach. On the left, your chats, as many as you want (0.27.0), each with its own
+ * history, and one for each practice session you took part in. On the right, the chat, with the box to write in
+ * always in view. The coach reads only what you allow in Settings, and gives no buy or sell calls or
  * predictions.
  *
  * Also shown inside the Tutor's and Trade Agent's Coach tabs (/embed/coach?tool=): there it can add what is on that
- * screen (asked of its page with postMessage, from the platform's own address only) to your message. Both tabs open
- * the same conversation (0.26.0).
+ * screen (asked of its page with postMessage, from the platform's own address only) to your message. The
+ * chats are the same ones everywhere: a tab opens on the latest one asked from a tool, and *New chat* starts another.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, del, get, post, put, when } from './api';
 import type { Ctx } from './App';
+import type { StrategySpec } from '@tp/contracts';
+import { describeSpec } from '../../agent/packages/strategies/src/describe';
+import { cell } from './Strategies';
 
 type Tool = 'tutor' | 'agent';
 const TOOL_NAME: Record<Tool, string> = { tutor: 'Tutor', agent: 'Trade Agent' };
@@ -37,6 +40,8 @@ interface ThreadSummary {
   updatedAt: string;
   count: number;
   last: string;
+  tools: boolean;
+  at: string | null;
 }
 interface SessionRef {
   id: string;
@@ -59,8 +64,68 @@ const SESSION_ASKS = ['How did I do in this session?', 'Which trade was my best 
 const PLAYING_ASKS = ['How am I doing so far?', 'What do you see on my chart right now?', 'Was my last entry well timed?', 'Am I keeping my rules?'];
 const GENERAL_ASKS = ['What patterns do you see across my sessions?', 'Help me write a plan for my next session', 'How can VWAP and EMA 9 work together?'];
 const TUTOR_ASKS = ['What do you see on my chart right now?', 'How am I doing on this replay so far?', 'Was my last entry well timed?'];
-const AGENT_ASKS = ['Explain this strategy in plain words', 'Why did the agent take its last trade?', 'What do its losing trades have in common?'];
+const AGENT_ASKS = ['Explain this strategy in plain words', 'Why did the agent take its last trade?', 'What do its losing trades have in common?', 'Help me build a strategy'];
 const PROVIDER: Record<string, string> = { anthropic: 'Claude', openai: 'OpenAI', ollama: 'Ollama' };
+
+/** A strategy the coach drafted (0.28.0): its rules in plain words, to open in Trade Agent's editor or to save. */
+function Draft({ json, tool, say }: { json: string; tool: Tool | undefined; say: (m: string) => void }) {
+  const [saved, setSaved] = useState('');
+  let d: (StrategySpec & { for?: string }) | undefined;
+  try {
+    d = JSON.parse(json) as StrategySpec & { for?: string };
+  } catch {
+    return null;
+  }
+  const { for: forId, ...spec } = d;
+  return (
+    <div className="draft">
+      <div className="row">
+        <b className="grow">{spec.name}</b>
+        <span className="muted tiny">draft · untested</span>
+      </div>
+      <ul>
+        {describeSpec(spec).map((l) => (
+          <li key={l}>{l}</li>
+        ))}
+      </ul>
+      {tool === 'agent' ? (
+        <button className="btn small" onClick={() => window.parent.postMessage({ type: 'tp-coach-strategy', spec, ...(forId ? { for: forId } : {}) }, new URLSearchParams(location.search).get('parent') || location.origin)}>
+          Open in the editor
+        </button>
+      ) : (
+        <button
+          className="btn small"
+          disabled={!!saved}
+          onClick={() =>
+            void cell<{ id: string; version: number }>('POST', '/v1/strategies', { spec, ...(forId ? { id: forId } : {}) }).then(
+              (s) => {
+                setSaved(`Saved as version ${s.version}: it is in Trade Agent, under My strategies`);
+                say('Saved to your strategies');
+              },
+              (e: Error) => say(e.message),
+            )
+          }
+        >
+          {saved || 'Save to my strategies'}
+        </button>
+      )}
+    </div>
+  );
+}
+/** An answer, with a drafted strategy as a card in its place (while it is being written: a line saying so). */
+function Answer({ text, tool, say }: { text: string; tool: Tool | undefined; say: (m: string) => void }) {
+  const [before, rest] = text.split(/```strategy\s*\n?/, 2) as [string, string | undefined];
+  if (rest === undefined) return <Rich text={text} />;
+  const end = rest.indexOf('```');
+  const after = end < 0 ? '' : text.slice(text.indexOf('```', before.length + 3) + 3).trim();
+  return (
+    <>
+      {before.trim() && <Rich text={before.trim()} />}
+      {end < 0 ? <p className="muted">Writing the rules…</p> : <Draft json={rest.slice(0, end)} tool={tool} say={say} />}
+      {after && <Rich text={after} />}
+    </>
+  );
+}
 
 /** Light formatting of an answer: paragraphs, bullet lines and **bold**; everything else is plain text. */
 function Rich({ text }: { text: string }) {
@@ -144,6 +209,10 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
   const [err, setErr] = useState('');
   const [list, setList] = useState(!embed && !dock);
   const [setup, setSetup] = useState(false);
+  /** A new chat, not kept until its first question. */
+  const [fresh, setFresh] = useState(false);
+  const [find, setFind] = useState('');
+  const [naming, setNaming] = useState<string | null>(null);
   const tool: Tool | undefined = embed ? (new URLSearchParams(location.search).get('tool') === 'agent' ? 'agent' : 'tutor') : undefined;
   const target = sessionId ?? (dock ? undefined : ctx.arg);
   const end = useRef<HTMLDivElement>(null);
@@ -155,6 +224,8 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
     async (id: string) => {
       const r = await get<{ thread: Thread }>(`/api/coach/threads/${id}`);
       setThread(r.thread);
+      setFresh(false);
+      setNaming(null);
       if (embed) setList(false);
     },
     [embed],
@@ -172,10 +243,11 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
     },
     [ctx, load, embed],
   );
-  const newThread = async (title?: string) => {
-    const r = await post<{ thread: Thread }>('/api/coach/threads', title ? { title } : {});
-    setThread(r.thread);
-    load();
+  const newChat = () => {
+    setThread(null);
+    setFresh(true);
+    setNaming(null);
+    setErr('');
     if (embed) setList(false);
     setTimeout(() => box.current?.focus(), 50);
   };
@@ -183,16 +255,15 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
   useEffect(() => {
     if (target) void openSession(target);
   }, [target, openSession]);
-  // Otherwise the most recent conversation (or, inside a tool, the one the tools share).
+  // Otherwise the most recent chat (inside a tool, the latest one asked from a tool; none yet: a new one).
   useEffect(() => {
-    if (!ov || thread || target || dock) return;
+    if (!ov || thread || fresh || target || dock) return;
     if (embed) {
-      void post<{ thread: Thread }>('/api/coach/threads', { tools: true }).then((r) => {
-        setThread(r.thread);
-        load();
-      }, (e: Error) => setErr(e.message));
+      const t = ov.threads.find((x) => x.tools);
+      if (t) void open(t.id);
+      else setFresh(true);
     } else if (ov.threads[0]) void open(ov.threads[0].id);
-  }, [ov, thread, ctx.arg, embed, open, load]);
+  }, [ov, thread, fresh, target, dock, embed, open]);
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'end' });
   }, [thread?.messages.length, busy, partial]);
@@ -224,6 +295,7 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
     if (!t) {
       const r = await post<{ thread: Thread }>('/api/coach/threads', {});
       t = r.thread;
+      setFresh(false);
     }
     setBusy(true);
     setPartial('');
@@ -249,9 +321,17 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
     }
   };
   const remove = async () => {
-    if (!thread || !confirm('Delete this conversation? It cannot be undone.')) return;
+    if (!thread || !confirm(`Delete the chat "${thread.title}"? It cannot be undone.`)) return;
     await del(`/api/coach/threads/${thread.id}`);
-    setThread(null);
+    newChat();
+    load();
+  };
+  const rename = async () => {
+    const title = naming?.trim();
+    setNaming(null);
+    if (!thread || !title || title === thread.title) return;
+    const r = await put<{ thread: Thread }>(`/api/coach/threads/${thread.id}`, { title });
+    setThread(r.thread);
     load();
   };
 
@@ -259,7 +339,7 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
   const session = thread?.sessionId ? ov.sessions.find((s) => s.id === thread.sessionId) : undefined;
   const withSession = new Set(ov.threads.map((t) => t.sessionId).filter(Boolean));
   const playing = session && session.myState !== 'done' && session.state !== 'done' && session.state !== 'closed';
-  const asks = tool && thread?.tools ? (tool === 'agent' ? AGENT_ASKS : TUTOR_ASKS) : thread?.sessionId ? (playing ? PLAYING_ASKS : SESSION_ASKS) : GENERAL_ASKS;
+  const asks = tool && !thread?.sessionId ? (tool === 'agent' ? AGENT_ASKS : TUTOR_ASKS) : thread?.sessionId ? (playing ? PLAYING_ASKS : SESSION_ASKS) : GENERAL_ASKS;
 
   return (
     <div className={`coach ${embed ? 'embed' : dock ? 'dock' : 'page wide'}`}>
@@ -284,15 +364,21 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
       <div className="coach-grid">
         {list && (
           <aside className="coach-list">
-            <button className="btn gold wide" onClick={() => void newThread()}>
-              + New question
+            <button className="btn gold wide" onClick={newChat}>
+              + New chat
             </button>
-            {ov.threads.length > 0 && <div className="eyebrow mt">Conversations</div>}
-            {ov.threads.map((t) => (
+            {embed && (
+              <button className="link small" onClick={() => setList(false)}>
+                ‹ Back to the chat
+              </button>
+            )}
+            {ov.threads.length > 7 && <input className="coach-find" type="search" placeholder="Find a chat" value={find} onChange={(e) => setFind(e.target.value)} />}
+            {ov.threads.length > 0 && <div className="eyebrow mt">Chats</div>}
+            {ov.threads.filter((t) => `${t.title} ${t.at ?? ''} ${t.last}`.toLowerCase().includes(find.trim().toLowerCase())).map((t) => (
               <button key={t.id} className={`coach-item ${thread?.id === t.id ? 'on' : ''}`} onClick={() => void open(t.id)}>
                 <b className="clip">{t.title}</b>
                 <span className="muted small clip">{t.last || 'No messages yet'}</span>
-                <span className="muted tiny">{when(t.updatedAt)}</span>
+                <span className="muted tiny clip">{when(t.updatedAt)}{t.at ? ` · ${t.at.replace(/ \(a recorded day replayed\)/, '').replace(/, replay.*/, '')}` : ''}</span>
               </button>
             ))}
             {ov.sessions.some((s) => !withSession.has(s.id)) && <div className="eyebrow mt">Talk about a session</div>}
@@ -308,15 +394,31 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
               ))}
           </aside>
         )}
-        <section className="coach-chat card">
+        <section className="coach-chat card" hidden={embed && list}>
           <header className="coach-head">
             {embed && !dock && (
-              <button className="link small" onClick={() => setList((x) => !x)}>
-                {list ? 'Hide list' : '☰ Conversations'}
+              <button className="link small" onClick={() => setList(true)}>
+                ☰ Chats
               </button>
             )}
             <div className="grow">
-              <b>{dock ? `Coach · ${thread?.title ?? ''}` : (thread?.title ?? 'New question')}</b>
+              {naming !== null ? (
+                <input
+                  className="coach-name"
+                  autoFocus
+                  value={naming}
+                  maxLength={80}
+                  aria-label="The chat's name"
+                  onChange={(e) => setNaming(e.target.value)}
+                  onBlur={() => void rename()}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') void rename();
+                    if (e.key === 'Escape') setNaming(null);
+                  }}
+                />
+              ) : (
+                <b className="clip" title={thread?.title}>{dock ? `Coach · ${thread?.title ?? ''}` : (thread?.title ?? 'New chat')}</b>
+              )}
               <div className="muted tiny">
                 {ctx.me.role === 'owner' ? (
                   <button className="link tiny" onClick={() => setSetup((x) => !x)} title="Change the AI, the model or the keys">
@@ -328,9 +430,11 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
                     {PROVIDER[ov.config.provider]} · {ov.config.model}
                   </>
                 )}
+                <span className="coach-reads">
                 {' · reads '}
                 {[ov.access.own && 'your record', ov.access.community && 'shared results'].filter(Boolean).join(' and ') || 'nothing of yours (Settings)'}
                 {tool ? ` and your ${TOOL_NAME[tool]} screen` : ''}
+                </span>
               </div>
             </div>
             {session && !embed && !dock && (
@@ -339,8 +443,18 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
               </button>
             )}
             {thread && thread.messages.length > 0 && !dock && (
-              <button className="btn ghost small" onClick={() => void remove()}>
-                Delete
+              <span className="coach-acts">
+                <button className="link tiny" onClick={() => setNaming(thread.title)}>
+                  Rename
+                </button>
+                <button className="link tiny" onClick={() => void remove()}>
+                  Delete
+                </button>
+              </span>
+            )}
+            {embed && !dock && (
+              <button className="btn small" onClick={newChat} title="Start a new chat, with its own history">
+                + New
               </button>
             )}
             {dock && onClose && (
@@ -352,7 +466,7 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
           <div className="coach-msgs">
             {!thread || thread.messages.length === 0 ? (
               <div className="coach-empty">
-                <p className="muted">{thread?.sessionId ? (playing ? 'Ask while you play: the coach sees your trades and the candles up to where your clock stands, nothing beyond.' : `Ask about "${thread.title}": your trades, your timing, the rules.`) : tool ? `Ask about what is on your ${TOOL_NAME[tool]} screen: the coach sees it when you send. It is one conversation across the Tutor and Trade Agent.` : 'Ask anything about your practice, your habits or an idea. It never gives buy or sell calls or predictions.'}</p>
+                <p className="muted">{thread?.sessionId ? (playing ? 'Ask while you play: the coach sees your trades and the candles up to where your clock stands, nothing beyond.' : `Ask about "${thread.title}": your trades, your timing, the rules.`) : tool ? `Ask about what is on your ${TOOL_NAME[tool]} screen: the coach sees it when you send. Each chat keeps its own history, and you can go on with it from the Tutor, Trade Agent or the community.` : 'Ask anything about your practice, your habits or an idea. It never gives buy or sell calls or predictions.'}</p>
                 <div className="row wrap">
                   {asks.map((a) => (
                     <button key={a} className="chip" disabled={!ov.ready.ok || busy} onClick={() => void send(a)}>
@@ -364,7 +478,7 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
             ) : (
               thread.messages.map((m, i) => (
                 <div key={i} className={`bubble ${m.role}`}>
-                  {m.role === 'assistant' ? <Rich text={m.text} /> : <p>{m.text}</p>}
+                  {m.role === 'assistant' ? <Answer text={m.text} tool={tool} say={ctx.say} /> : <p>{m.text}</p>}
                   <span className="muted tiny">
                     {m.role === 'assistant' ? 'Coach' : 'You'}
                     {m.from === 'tutor' || m.from === 'agent' ? ` · from ${m.from === 'tutor' ? 'the Tutor' : 'Trade Agent'}` : ''} · {when(m.ts)}
@@ -374,7 +488,7 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
             )}
             {busy && partial && (
               <div className="bubble assistant writing" aria-live="polite">
-                <Rich text={partial} />
+                <Answer text={partial} tool={tool} say={ctx.say} />
                 <span className="muted tiny">Coach · writing…</span>
               </div>
             )}

@@ -268,7 +268,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     if (req.method === 'OPTIONS') {
       if (!origin || !originAllowed(origin)) return json(res, 403, { error: 'origin_not_allowed' });
       res.writeHead(204, {
-        'access-control-allow-headers': 'authorization, content-type, x-tp-screen',
+        'access-control-allow-headers': 'authorization, content-type, x-tp-screen, x-tp-strategy',
         'access-control-allow-methods': 'GET, POST, DELETE',
         'access-control-max-age': '600',
       });

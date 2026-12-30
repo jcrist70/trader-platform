@@ -3,6 +3,7 @@
  * the agent's own part: the strategy with its rules and settings, and its log. Plain text, built when a question
  * is sent, never past the replay's clock (the log holds finished candles only).
  */
+import type { StrategyResult, StrategySpec } from '@tp/contracts';
 import type { AgentDecisionEvent, LedgerRow, StrategyParams } from '../../packages/shared/src/index.ts';
 import { candlesText, et, ledgerText, replayTime, type ScreenBar, type ScreenRow } from '../../../tutor/src/platform/coachScreen.ts';
 
@@ -18,7 +19,7 @@ export interface AgentScreen {
   ledger: readonly LedgerRow[];
   /** Newest first, as the screen keeps it. */
   events: readonly AgentDecisionEvent[];
-  strategy: { id: string; label: string; description: string; help: string; params: StrategyParams };
+  strategy: { id: string; label: string; description: string; help: string; params: StrategyParams; own?: boolean; spec?: StrategySpec; last?: StrategyResult };
   controls: { on: boolean; qty: number; maxPos: number; tol: number; warmupBars: number };
 }
 
@@ -36,6 +37,8 @@ export function agentScreen(s: AgentScreen): string {
   return [
     `Trade Agent: ${s.symbol} on ${s.date} (a recorded day replayed), ${replayTime(s.simNowMs)}, strategy ${s.strategy.label}.`,
     `The strategy trades this replay by itself on the simulator account${s.controls.on ? '' : ' (switched off now)'}; the person chooses it and its settings and can also trade by hand, so a trade in the ledger that the log does not show was theirs.\nStrategy ${s.strategy.id}: ${s.strategy.description}\nIts rules:\n${s.strategy.help}\nIts settings: ${params || 'none'}. ${s.controls.qty} shares an order, at most ${s.controls.maxPos} held, tolerance $${s.controls.tol}, decides from candle ${Math.max(1, s.controls.warmupBars)} on (warm-up). It decides on finished candles only.`,
+    s.strategy.spec ? `As data${s.strategy.own ? `, their own strategy "${s.strategy.id.split('@')[0]}"` : ' (a built-in: a change to it becomes a strategy of their own)'}:\n${JSON.stringify(s.strategy.spec)}` : '',
+    s.strategy.last ? `Its last test, on ${s.strategy.last.all.days} stored days of ${s.strategy.last.symbol} (filled at the next candle's open, less $${s.strategy.last.cost} a share each way): ${JSON.stringify(s.strategy.last.all)}. Day by day: ${s.strategy.last.daily.map((d) => `${d.day} ${d.trades} trades $${d.pl}`).join('; ')}.` : '',
     ledgerText(s.ledger as unknown as ScreenRow[], s.date),
     events.length
       ? `The agent's log, oldest first${skipped.size ? ` (every trade and refusal; of the other candles the latest ${QUIET_BARS}, ${skipped.size} earlier ones without a trade left out)` : ''}:\n${events.filter((e) => !skipped.has(e)).map(eventLine).join('\n')}`

@@ -97,6 +97,7 @@ Stack:
     - FIRE sends limit orders at the replay touch to `sim`.
     - The ledger is the sim account's lots and pairs.
     - On a master restart (client `onReset` new-boot), the session stops and says "Press Load".
+  - **A person's own strategies (0.28.0, ADR-0029):** data (`StrategySpec`), kept in `<instance>/strategies/` in versions; `apps/agent/packages/strategies/src/rules.ts` runs them, `templates.ts` turns built-ins into rules, `daytest.ts` tests on stored days (used by the master for one's own and by the community for shared ones). `x-tp-strategy` names id@version on the agent's orders.
   - **Trade Agent's wiring:**
     - v01's StrategyRuntime decides on finished candles only.
     - RiskEngine checks each intent (fail-closed).

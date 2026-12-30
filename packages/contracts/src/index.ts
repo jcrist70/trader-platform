@@ -4,10 +4,11 @@
  * Services and apps depend on these schemas, never on each other's code (ADR-0005, P5).
  * The same schemas generate OpenAPI, AsyncAPI, and JSON Schema (tools/gen-specs.ts).
  */
+import { StoredStrategy, StrategyCondition, StrategyIndicator, StrategyOperand, StrategyResult, StrategyRules, StrategySpec, StrategyTrade, StrategyWhen } from './strategy.ts';
 import { z } from 'zod/v4';
 
 /** Version of the contract set. Bumped when any schema changes shape. */
-export const CONTRACTS_VERSION = '0.12.0';
+export const CONTRACTS_VERSION = '0.13.0';
 
 // ---------------------------------------------------------------- identity
 
@@ -603,7 +604,18 @@ export const RecordAppendResult = z.object({ accepted: z.number().int(), duplica
 export const RecordStreamEvent = z.object({ type: z.literal('record'), event: RecordEvent.extend({ rx: z.string() }) }).meta({ id: 'RecordStreamEvent', description: 'An event just added to the record.' });
 export type RecordEvent = z.infer<typeof RecordEvent>;
 
+export * from './strategy.ts';
+
 export const SCHEMAS = {
+  StrategyIndicator,
+  StrategyOperand,
+  StrategyCondition,
+  StrategyWhen,
+  StrategyRules,
+  StrategySpec,
+  StrategyTrade,
+  StrategyResult,
+  StoredStrategy,
   MarketClock,
   RecordApp,
   Screen,

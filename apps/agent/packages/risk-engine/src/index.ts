@@ -42,6 +42,12 @@ export class RiskEngine {
       return reject(intent, "qty must be positive finite");
     }
 
+    // Getting out only lowers the risk: no limit of size, age or pace may hold it back (platform 0.28.0, as the order
+    // engine does since 0.6.1). Before, a position larger than one order could never be closed.
+    if (intent.action === "flatten" || intent.action === "exit") {
+      return { ok: true, intent, signed: false, reason: "approved (closing)", atMs: Date.now() };
+    }
+
     if (intent.qty > m.maxOrderQty) {
       return reject(intent, `qty ${intent.qty} > mandate.maxOrderQty ${m.maxOrderQty}`);
     }

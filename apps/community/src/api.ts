@@ -15,6 +15,7 @@ export interface AiAccess {
   community: boolean;
   trendstat: boolean;
   news: boolean;
+  chats?: boolean;
 }
 export interface Step {
   id: string;
@@ -104,7 +105,7 @@ export interface Invite {
   expiresAt: string;
 }
 
-export type Page = 'home' | 'chat' | 'feed' | 'milestones' | 'practice' | 'coach' | 'tools' | 'family' | 'admin' | 'settings';
+export type Page = 'home' | 'chat' | 'feed' | 'milestones' | 'practice' | 'coach' | 'strategies' | 'tools' | 'family' | 'admin' | 'settings';
 
 export class ApiError extends Error {
   constructor(

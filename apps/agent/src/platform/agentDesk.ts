@@ -10,6 +10,8 @@
  *    candle (never the forming one), the RiskEngine checks each intent (fail-closed), and what passes is sent as
  *    the Long / Short / Flatten a person would click. Its logic is v01's deskRuntime, with the replay and the
  *    fill engine replaced.
+ *  - The person's own strategies (0.28.0, ADR-0029) come from their cell as data and run through the same
+ *    runtime and risk check; every order the agent sends names its strategy and version in the record.
  */
 import type { LedgerRow as TutorLedgerRow } from '../../../tutor/packages/shared/src/index.ts';
 import { platformTutor, type Wiring } from '../../../tutor/src/platform/api.ts';
@@ -26,7 +28,10 @@ import type {
 } from '../../packages/shared/src/index.ts';
 import { RiskEngine } from '../../packages/risk-engine/src/index.ts';
 import { StrategyRuntime } from '../../packages/strategy-runtime/src/index.ts';
-import { DEFAULT_STRATEGY_ID, getStrategyBundle, listStrategyCatalog } from '../../packages/strategies/src/index.ts';
+import type { StoredStrategy, StrategyResult } from '@tp/contracts';
+import { describeSpec } from '../../packages/strategies/src/describe.ts';
+import { DEFAULT_STRATEGY_ID, getStrategyBundle, listStrategyCatalog, type StrategyBundle } from '../../packages/strategies/src/index.ts';
+import { copyOf, strategyFrom } from '../../packages/strategies/src/templates.ts';
 
 /** v01's environment defaults (RISK_MAX_POSITION_SHARES, AGENT_DEFAULT_QTY, RISK_QUOTE_STALENESS_MS, RISK_MAX_ORDERS_PER_MIN). */
 const MAX_POS_FLOOR = 500;
@@ -45,6 +50,13 @@ function netOpenQty(rows: { status: string; symbol: string; side: string; qty: n
     q += r.side === 'long' ? r.qty : -r.qty;
   }
   return q;
+}
+
+/** One of the person's own strategies as the catalog and the runtime take it: its own version, its own words. */
+function ownBundle(s: StoredStrategy): StrategyBundle {
+  const { strategy, params } = strategyFrom(s.spec, s.id, String(s.version));
+  const help = [...describeSpec(s.spec), `${s.spec.qty} shares an entry. Decides on finished candles only.`].join('\n');
+  return { strategy, meta: { own: true, id: s.id, version: String(s.version), label: s.spec.name, description: s.spec.description || 'Your own strategy', help, aggressiveness: 'balanced', rank: 0, defaultWarmupBars: 0, defaultParams: params, mandate: strategy.mandate } };
 }
 
 export function platformAgent(w: Omit<Wiring, 'screen'>): TradeAgentApi & { close(): void } {
@@ -68,6 +80,23 @@ export function platformAgent(w: Omit<Wiring, 'screen'>): TradeAgentApi & { clos
     lastQuoteAtMs = q.atMs;
     simNowMs = Math.max(simNowMs, q.atMs);
   });
+
+  const master = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
+    const r = await fetch(w.master.base + path, { method, headers: { authorization: `Bearer ${w.master.token}`, ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    const out = (await r.json().catch(() => ({}))) as T & { detail?: string; error?: string };
+    if (!r.ok) throw new Error(out.detail ?? out.error ?? `HTTP ${r.status}`);
+    return out;
+  };
+  let own: StoredStrategy | undefined;
+  /** Rows that were in the ledger before this Load: a strategy's trades a day and its wait after a loss start with it. */
+  let before = new Set<string>();
+  const since = () => rows.filter((r) => !before.has(r.id));
+  const position = (sym: string) => {
+    const open = rows.filter((r) => r.status === 'open' && r.symbol === sym);
+    const shares = open.reduce((s, r) => s + r.qty, 0);
+    const losses = since().filter((r) => r.status === 'closed' && (r.realizedPl ?? 0) < 0).map((r) => r.exitBarTimeMs ?? 0);
+    return { avgEntry: shares ? open.reduce((s, r) => s + r.qty * r.entryAvg, 0) / shares : null, entries: since().length, lastLossMs: losses.length ? Math.max(...losses) || null : null };
+  };
 
   let ordersThisMinute = 0;
   let minuteBucket = Math.floor(Date.now() / 60_000);
@@ -94,6 +123,25 @@ export function platformAgent(w: Omit<Wiring, 'screen'>): TradeAgentApi & { clos
   };
   syncRiskCaps();
 
+  /**
+   * The agent's entry still working at the broker (0.28.0). It is a limit at the touch, so it rests when the price
+   * moves away. It has until the next finished candle: then it is canceled and the strategy decides afresh. Before,
+   * it stayed, the strategy sent another each candle, and several could fill together.
+   */
+  let working: string | undefined;
+  tt.onOrderState((e) => {
+    if (e.orderId === working && ['filled', 'canceled', 'cancelled', 'rejected', 'expired'].includes(String(e.state))) working = undefined;
+  });
+  const settle = async (): Promise<void> => {
+    if (working) {
+      const r = await tt.orders.cancel(working);
+      if (r.ok) notify('info', 'Entry not filled within the candle: canceled');
+      working = undefined;
+    }
+    // The position the order engine holds now, not the one last drawn.
+    rows = await tt.ledger.list().catch(() => rows);
+  };
+
   const executeIntent = async (intent: OrderIntent): Promise<RiskDecision> => {
     const sym = (intent.symbol || symbol).toUpperCase();
     intent.symbol = sym;
@@ -113,12 +161,14 @@ export function platformAgent(w: Omit<Wiring, 'screen'>): TradeAgentApi & { clos
     }
     bump();
     const req: OrderRequest = { symbol: sym, qty: intent.qty, tol: intent.tolUsd ?? deskTolUsd, allowPartialFill: true };
-    const sent = intent.action === 'flatten' || intent.action === 'exit' ? await tt.orders.flatten() : intent.side === 'long' ? await tt.orders.placeLong(req) : await tt.orders.placeShort(req);
+    const send = tt.ordersBy(runtime.getStrategyId());
+    const sent = intent.action === 'flatten' || intent.action === 'exit' ? await send.flatten() : intent.side === 'long' ? await send.placeLong(req) : await send.placeShort(req);
     // What the order engine said is part of the decision: a refused order is not a trade (the log shows it).
     if (!sent.ok) {
       notify('error', `Order not sent: ${sent.error ?? 'refused'}`);
       return { ...decision, ok: false, reason: `order engine: ${sent.error ?? 'refused'}` };
     }
+    if (intent.action === 'enter' || intent.action === 'add') working = sent.orderId;
     return decision;
   };
 
@@ -158,8 +208,9 @@ export function platformAgent(w: Omit<Wiring, 'screen'>): TradeAgentApi & { clos
   tt.onBar(({ bar, partial }) => {
     if (partial) return;
     const b = bar as ChartBar;
-    chain = chain.then(() => {
-      runtime.setPositionQty(netOpenQty(rows, b.symbol));
+    chain = chain.then(async () => {
+      if (runtime.isEnabled()) await settle();
+      runtime.setPositionQty(netOpenQty(rows, b.symbol), position(b.symbol));
       return runtime.onFinalizedBar(b, { qty: deskQty, warmupBars: deskWarmupBars });
     }).catch((err: unknown) => notify('error', `Agent: ${(err as Error).message}`));
   });
@@ -174,6 +225,10 @@ export function platformAgent(w: Omit<Wiring, 'screen'>): TradeAgentApi & { clos
     help: activeMeta.help,
     aggressiveness: activeMeta.aggressiveness,
     rank: activeMeta.rank,
+    ...(own ? { spec: own.spec, ...(own.last ? { last: own.last } : {}) } : (() => {
+      const spec = copyOf(activeMeta.id, runtime.getParams(), deskQty);
+      return spec ? { spec } : {};
+    })()),
     params: runtime.getParams(),
     mandate: runtime.getMandate(),
     tradeControls: { qty: deskQty, tolUsd: deskTolUsd, warmupBars: deskWarmupBars, maxPositionShares: deskMaxPos },
@@ -187,6 +242,7 @@ export function platformAgent(w: Omit<Wiring, 'screen'>): TradeAgentApi & { clos
         const r = await tt.replay.load({ symbol: req.symbol, date: req.date });
         if (r.ok) {
           symbol = (r.symbol ?? req.symbol).toUpperCase();
+          before = new Set(rows.map((x) => x.id));
           runtime.resetReveal();
         }
         return r as Awaited<ReturnType<TradeAgentApi['replay']['load']>>;
@@ -208,16 +264,36 @@ export function platformAgent(w: Omit<Wiring, 'screen'>): TradeAgentApi & { clos
       cancel: (id) => tt.orders.cancel(id),
       setFillDelayMaxSec: (sec) => tt.orders.setFillDelayMaxSec(sec),
     },
+    strategies: {
+      get: (id, version) => master<StoredStrategy>('GET', `/v1/strategies?id=${encodeURIComponent(id)}${version ? `&version=${version}` : ''}`),
+      copy: (id) => copyOf(id, id === activeMeta.id ? runtime.getParams() : {}, deskQty),
+      save: (spec, id) => master<StoredStrategy>('POST', '/v1/strategies', { spec, ...(id ? { id } : {}) }),
+      archive: async (id) => void (await master('POST', '/v1/strategies/archive', { id })),
+      test: (what, o) => master<StrategyResult>('POST', '/v1/strategies/test', { ...what, ...o }),
+    },
     agent: {
       setEnabled: async (on) => {
         runtime.setEnabled(on);
         return { ok: true, state: agentState() };
       },
       getState: async () => agentState(),
-      listStrategies: async () => listStrategyCatalog(),
+      // The person's own first. If the cell cannot be asked, the built-in ones still work.
+      listStrategies: async () => [...(await master<{ strategies: StoredStrategy[] }>('GET', '/v1/strategies').then((r) => r.strategies, () => [])).map((s) => ownBundle(s).meta), ...listStrategyCatalog()],
       setStrategy: async (catalogId) => {
-        const bundle = getStrategyBundle(catalogId);
+        let bundle = getStrategyBundle(catalogId);
+        let mine: StoredStrategy | undefined;
+        if (!bundle && catalogId.startsWith('my-')) {
+          try {
+            mine = await master<StoredStrategy>('GET', `/v1/strategies?id=${encodeURIComponent(catalogId)}`);
+            bundle = ownBundle(mine);
+          } catch (err) {
+            return { ok: false, error: (err as Error).message };
+          }
+        }
         if (!bundle) return { ok: false, error: `Unknown strategy id: ${catalogId}` };
+        own = mine;
+        // One's own trades the quantity it was saved with (it can still be changed on the desk).
+        if (mine) deskQty = mine.spec.qty;
         activeMeta = bundle.meta;
         runtime.setStrategy(bundle.strategy, { ...bundle.meta.defaultParams, qty: deskQty, warmupBars: deskWarmupBars });
         risk.setMandate({

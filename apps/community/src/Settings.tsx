@@ -7,7 +7,8 @@ import type { Account, PaperAccount } from './Tools';
 import { MfaCard } from './Mfa';
 
 const ITEMS: { key: keyof AiAccess; label: string; hint: string }[] = [
-  { key: 'own', label: 'My own record', hint: 'Your practice sessions: trades, entries and exits, the candles you saw, your results; your Tutor or Trade Agent screen when you ask from there; and your other conversations with the coach.' },
+  { key: 'own', label: 'My own record', hint: 'Your practice sessions: trades, entries and exits, the candles you saw, your results; your Tutor or Trade Agent screen when you ask from there.' },
+  { key: 'chats', label: 'My other chats', hint: 'In one chat, what you talked about in your others (yours only). Off: each chat stands alone. Needs “My own record”.' },
   { key: 'community', label: 'What people shared', hint: 'Other people’s trades and results on a day, once you have finished it yourself.' },
   { key: 'trendstat', label: 'Trend Stats findings', hint: 'The platform’s statistics research (trendstat): its findings and claims, with what held up and what did not.' },
   { key: 'news', label: 'Market news and events', hint: 'Headlines (Alpaca News) for the symbol and day you are practising, only up to where your clock stands.' },
@@ -30,7 +31,7 @@ export function Settings({ ctx, onOut }: { ctx: Ctx; onOut: () => void }) {
           <label key={i.key} className="toggle">
             <input
               type="checkbox"
-              checked={ctx.ai[i.key]}
+              checked={ctx.ai[i.key] !== false}
               onChange={(e) => put<{ ai: AiAccess }>('/api/me/ai', { [i.key]: e.target.checked }).then((r) => ctx.setAi(r.ai), (err) => ctx.say((err as Error).message))}
             />
             <span>

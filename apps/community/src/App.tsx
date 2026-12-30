@@ -14,6 +14,7 @@ import { Family } from './Family';
 import { Admin } from './Admin';
 import { Settings } from './Settings';
 import { Practice } from './Practice';
+import { Strategies } from './Strategies';
 import { Coach } from './Coach';
 import { Tools } from './Tools';
 import { Icon } from './icons';
@@ -45,6 +46,7 @@ const NAV: { id: Page; label: string; hint: string; icon: string; owner?: boolea
   { id: 'practice', label: 'Practice', hint: 'Play a day, your time or together', icon: 'practice' },
   { id: 'milestones', label: 'Milestones', hint: 'Goals the platform tracks', icon: 'star' },
   { id: 'coach', label: 'Coach', hint: 'Ask the AI about how it went', icon: 'coach' },
+  { id: 'strategies', label: 'Strategies', hint: 'What people built, and how it did', icon: 'strategies' },
   { id: 'tools', label: 'Tools', hint: 'Live Trader, Tutor, Trade Stats, Trend Stats: your own', icon: 'tools' },
   { id: 'family', label: 'Family', hint: 'Invite people, who is in', icon: 'people', owner: true },
   { id: 'admin', label: 'Admin', hint: 'Members, sign-ins, services, keys, audit', icon: 'shield', owner: true },
@@ -260,6 +262,7 @@ function Shell({ onOut }: { onOut: () => void }) {
           {route.page === 'milestones' ? <Milestones ctx={ctx} /> : null}
           {route.page === 'practice' ? <Practice ctx={ctx} /> : null}
           {route.page === 'coach' ? <Coach ctx={ctx} /> : null}
+          {route.page === 'strategies' ? <Strategies ctx={ctx} /> : null}
           {route.page === 'tools' ? <Tools ctx={ctx} /> : null}
           {route.page === 'family' && ctx.me.role === 'owner' ? <Family ctx={ctx} /> : null}
           {route.page === 'admin' && ctx.me.role === 'owner' ? <Admin ctx={ctx} /> : null}

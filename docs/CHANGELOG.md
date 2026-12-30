@@ -2,6 +2,56 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.28.0] — 2026-12-30 — your own strategies: built, tested, drafted with the coach, shared
+
+### Added
+
+- **Your own strategies in Trade Agent** (ADR-0029), as rules, not code. *Copy and edit* starts from any built-in, *New* from an empty one. Yours are listed first, under *My strategies*.
+  - **The editor:** indicators (EMA, SMA, Bollinger Bands, RSI, MACD, VWAP, ATR, the high and low of the last N candles, average volume); when to go long and short and when to get out, as conditions joined by *and* and *or*; stop, target, entry times, flat at a time, trades a day, the wait after a loss. The rules are read back in plain words as you change them.
+  - **Copies decide exactly as the built-ins do.** JC BB 3 (and JC BB 2 with a tolerance) keep the built-in and change its settings.
+  - **Every save is a new version,** in your own space, and versions never change. The record names the strategy and version on every order the agent sends and its fills.
+- **Test** on your stored days: profit and loss a day, trades, the average trade, the deepest fall, the 95% range of the average day, the worst, middle and best trade, every trade, and the days after the version was saved on their own. Orders are filled at the next recorded candle's open, less 1¢ a share each way (change it as you like).
+- **The coach drafts them.** Describe an idea in Trade Agent's Coach tab: the rules come as a card, *Open in the editor*, and you change and save them. It can change one of yours, and it sees the last test. The platform checks each draft before you see it.
+- **Strategies** in the community's menu: what people shared, as rules in plain words, with results the platform measures itself on the same stored days for everyone, good or bad; *Copy to mine*, new versions, *Measure again*, *Stop sharing*.
+- Contracts 0.13.0: `StrategySpec`, `StoredStrategy`, `StrategyResult`; `GET/POST /v1/strategies`, `/v1/strategies/test`, `/v1/strategies/archive`.
+
+### Fixed
+
+- **Trade Agent could pile up entries and then be unable to get out** (since 0.25.0). Its entry is a limit at the touch; when the price moved away it kept working, and the strategy, still flat, sent another on the next candle. Several could then fill together, and the risk check refused the exit because it was larger than one order. Now an entry may pay up to *Tol* past the touch (the field did nothing in Trade Agent before; it fills at the touch it finds, never worse than that), and has until the next finished candle: then it is canceled and the strategy decides afresh, from the position the order engine holds. And getting out is never refused for its size, the age of the quote or the pace of orders.
+- **A key or sharing change just as a member's services came up** could hang for 45 seconds and fail ("did not start in time"): the restart waited on the first start, whose services it had stopped. It now lets that start finish.
+
+### Not yet
+
+- Code as a strategy, rules with steps to remember, and selling: planned in ADR-0029.
+
+### How to see it
+
+- Tools → Trade Agent → choose BB Fade 10×1.5σ → *Copy and edit* → *Test* → *Save* → *Share*.
+- In the Coach tab: "Help me build a strategy".
+- `pnpm test`: `strategy-rules` (each built-in and its copy, candle for candle on 12 days; stop, target, times, limits; no look-ahead; only recorded prices) and `strategies` (versions, the record's names, sharing with measured numbers, the coach's drafts checked).
+
+## [0.27.0] — 2026-12-30 — Coach: as many chats as you want; how much it reads, per person
+
+### Added
+
+- **Chats.** *+ New chat* in the community's Coach and in the Coach tabs of the Tutor and Trade Agent. Each chat has its own history and context. All of them are in every place: start one in Trade Agent and go on with it in the Tutor or the community. Rename, delete, and find (from eight chats on). A chat is named by its first question until you name it. A tool's tab opens the latest chat asked from a tool.
+- **How much of a person's other chats the coach reads, set by the owner** (Admin → *The coach, per person*, with the owner's own row first): no limit, none (each chat on its own), 15k, 50k, 200k tokens, or any number. **No limit is the default;** 0.26.0 had a fixed limit of about 15,000 tokens. The chat itself always goes whole.
+- **Each person's own switch:** My account → *My other chats*.
+- **What each person used this month** in Admin: questions, tokens read (and how much of that from the provider's cache) and written, as the provider counts them.
+- **Prompt caching with Anthropic:** what stays the same between questions (the rules, trendstat's findings, the other chats) is marked for Anthropic to keep, so asking again within five minutes reads it at a fraction of the price.
+
+### Changed
+
+- Every question now carries who asked it, so that people can be invited into a chat later. A chat with others in it will never be given its members' private chats (ADR-0026).
+- A chat longer than the model can read says so in plain words. When it is the other chats that make it too long, the coach reads fewer of them and answers.
+- Admin's per-person rows line up.
+
+### How to see it
+
+- Tools → Trade Agent → *Coach*: *+ New*, ask, then *☰ Chats*. The same chats are under Coach in the community.
+- Admin → *The coach, per person*.
+- `pnpm test`: `coach` (separate histories, one list everywhere, the limits, the switch, too long, use counted, never anyone else's).
+
 ## [0.26.0] — 2026-12-30 — one Coach across the Tutor and Trade Agent
 
 ### Added

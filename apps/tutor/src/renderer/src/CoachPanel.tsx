@@ -7,7 +7,11 @@
  */
 import { useEffect, useRef, useState } from "react";
 
+import type { StrategySpec } from "@tp/contracts";
+
 export type CoachPanelProps = {
+  /** Trade Agent: a strategy the coach drafted, to open in the editor (0.28.0); `forId`: the one of theirs it changes. */
+  onStrategy?: (spec: StrategySpec, forId?: string) => void;
   /** Which screen this is (0.26.0): the coach is told, and keeps one conversation across them. */
   tool?: "tutor" | "agent";
   open: boolean;
@@ -18,7 +22,9 @@ export type CoachPanelProps = {
   news?: () => { symbol: string; start: string; end: string } | undefined;
 };
 
-export function CoachPanel({ tool = "tutor", open, onOpenChange, screen, news }: CoachPanelProps) {
+export function CoachPanel({ tool = "tutor", open, onOpenChange, screen, news, onStrategy }: CoachPanelProps) {
+  const onStrategyRef = useRef(onStrategy);
+  onStrategyRef.current = onStrategy;
   const newsRef = useRef(news);
   newsRef.current = news;
   const [community, setCommunity] = useState<string | null | undefined>(undefined);
@@ -46,6 +52,8 @@ export function CoachPanel({ tool = "tutor", open, onOpenChange, screen, news }:
     const on = (e: MessageEvent) => {
       if (e.origin !== origin || e.source !== frame.current?.contentWindow) return;
       if (e.data && e.data.type === "tp-coach-need-screen") frame.current?.contentWindow?.postMessage({ type: "tp-coach-screen", screen: screenRef.current(), news: newsRef.current?.() }, origin);
+      // Checked by the community before it was shown, and by the editor again before it can be saved.
+      if (e.data && e.data.type === "tp-coach-strategy" && e.data.spec) onStrategyRef.current?.(e.data.spec as StrategySpec, typeof e.data.for === "string" ? e.data.for : undefined);
     };
     window.addEventListener("message", on);
     return () => window.removeEventListener("message", on);

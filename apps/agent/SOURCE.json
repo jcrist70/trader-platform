@@ -40,9 +40,11 @@
     "src/renderer/src/vite-env.d.ts": "789a82b2595927e901ab9407ba46598929ca13f0635e345e811a1ccf2af2940c"
   },
   "changedOnPlatform": {
-    "src/renderer/src/App.tsx": "0.25.0: brand reads \"Trade Agent <version>\" (was tradeAgent); badge \"Paper (later)\" (was Paper (P2)); the source line reads \"Recorded session replay \u00b7 simulator fills (order engine, sim account)\" (was \"ALPACA SIP trades \u00b7 hist-trade+model fills\"); Intra ticks and Fill delay max removed from the screen; Speed 50\u00d7 removed (the replay goes to 30\u00d7); the Load status says recorded trades (was SIP trades). 0.26.0: the Coach tab under Ind (the Tutor's CoachPanel); the chart's minimum height removed.",
-    "packages/shared/src/index.ts": "0.25.0: the deprecated window.tt alias removed from the global declaration (the platform's Tutor declares window.tt; the agent's screens use window.ta only).",
+    "src/renderer/src/App.tsx": "0.25.0: brand reads \"Trade Agent <version>\" (was tradeAgent); badge \"Paper (later)\" (was Paper (P2)); the source line reads \"Recorded session replay \u00b7 simulator fills (order engine, sim account)\" (was \"ALPACA SIP trades \u00b7 hist-trade+model fills\"); Intra ticks and Fill delay max removed from the screen; Speed 50\u00d7 removed (the replay goes to 30\u00d7); the Load status says recorded trades (was SIP trades). 0.26.0: the Coach tab under Ind (the Tutor's CoachPanel); the chart's minimum height removed. 0.28.0: My strategies in the selector; Copy and edit, New, Edit, Share, Remove; the editor.",
+    "packages/shared/src/index.ts": "0.25.0: the deprecated window.tt alias removed from the global declaration (the platform's Tutor declares window.tt; the agent's screens use window.ta only). 0.28.0: a strategy as data (spec, last test) on the agent's state; the person's own strategies on the api; average entry, entries and the last loss in StrategyContext.",
     "src/renderer/src/CandleChart.tsx": "0.26.0: no minimum height (it covered the bottom tabs on a short window); the visible time range is kept when the chart is resized.",
-    "src/renderer/src/styles.css": "0.26.0: left column for the Ind and Coach tabs, appended."
+    "src/renderer/src/styles.css": "0.26.0: left column for the Ind and Coach tabs, appended. 0.28.0: a row for the strategy buttons.",
+    "packages/strategy-runtime/src/index.ts": "0.28.0: setPositionQty also takes the average entry, the entries and the last loss, for strategies built from rules.",
+    "packages/risk-engine/src/index.ts": "0.28.0: closing a position is never refused for its size, the quote's age or the orders a minute."
   }
 }

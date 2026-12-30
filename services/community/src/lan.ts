@@ -613,7 +613,7 @@ export class Lan {
         path: /^\/api\/me\/ai$/,
         who: 'member',
         handler: ({ me, body }) => {
-          for (const k of ['own', 'community', 'trendstat', 'news'] as const) if (typeof body[k] === 'boolean') me!.ai[k] = body[k] as boolean;
+          for (const k of ['own', 'community', 'trendstat', 'news', 'chats'] as const) if (typeof body[k] === 'boolean') me!.ai[k] = body[k] as boolean;
           this.store.changed();
           return { body: { ai: me!.ai } };
         },
@@ -1044,7 +1044,7 @@ async function readBody(req: IncomingMessage): Promise<Record<string, unknown>> 
 // ---------------------------------------------------------------- the audit trail (0.23.0)
 
 /** The events that change something: who joined or left, keys, passcodes, 2-step, sign-ins, sharing, support. */
-const AUDIT = /^(owner_setup|setup_code|member_joined|member_removed|invite_made|invite_revoked|passcode_reset_link|passcode_reset|passcode_changed|signout_others|session_revoked|mfa_on|mfa_off|mfa_reset|mfa_failed|mfa_recovery_used|mfa_recovery_new|coach_key_set|coach_key_removed|coach_owner_key_use|coach_member_key_set|coach_member_key_removed|keys_set|keys_removed|keys_refused|share_on|share_off|policy_set|cell_restart|cell_stop|support_start|support_end|changes_allowed|support_change)$/;
+const AUDIT = /^(owner_setup|setup_code|member_joined|member_removed|invite_made|invite_revoked|passcode_reset_link|passcode_reset|passcode_changed|signout_others|session_revoked|mfa_on|mfa_off|mfa_reset|mfa_failed|mfa_recovery_used|mfa_recovery_new|coach_key_set|coach_key_removed|coach_owner_key_use|coach_others_set|coach_member_key_set|coach_member_key_removed|keys_set|keys_removed|keys_refused|share_on|share_off|policy_set|cell_restart|cell_stop|support_start|support_end|changes_allowed|support_change)$/;
 
 function audit(dir: string, members: Member[]): { ts: string; event: string; service: string; who?: string; detail: Record<string, unknown> }[] {
   const names = new Map(members.map((m) => [m.id, m.name] as const));

@@ -1,0 +1,30 @@
+{
+  "id": "comp.strategies",
+  "kind": "component",
+  "title": "Strategies as data",
+  "status": "is",
+  "milestone": "R3",
+  "rev": "0.28.0",
+  "home": "services/master/src/strategy/strategies.ts",
+  "summary": "A person's own strategies: rules as data, run by one interpreter on finished candles through Trade Agent's runtime and risk check; kept in the person's own cell in versions that never change; tested on stored days at recorded prices with a stated cost; named with their version on every order in the record; drafted by the coach and checked against the contract; shared in the community with results the platform measures itself. Code as a strategy, and selling, are planned (ADR-0029).",
+  "dependsOn": [
+    "svc.master",
+    "app.agent",
+    "comp.tape",
+    "comp.record"
+  ],
+  "adr": [
+    "0029"
+  ],
+  "evidence": [
+    "packages/contracts/src/strategy.ts",
+    "apps/agent/packages/strategies/src/rules.ts",
+    "apps/agent/packages/strategies/src/templates.ts",
+    "apps/agent/packages/strategies/src/daytest.ts",
+    "apps/agent/src/platform/StrategyEditor.tsx",
+    "services/master/src/strategy/strategies.ts",
+    "services/community/src/strategies.ts",
+    "tests/strategy-rules.test.ts",
+    "tests/strategies.test.ts"
+  ]
+}

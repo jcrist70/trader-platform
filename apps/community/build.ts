@@ -33,7 +33,8 @@ function newest(dir: string): number {
 let cache: { stamp: number; built: Built } | undefined;
 
 export async function buildCommunity(): Promise<Built> {
-  const stamp = Math.max(newest(SRC), statSync(PKG).mtimeMs);
+  // The strategies' words and results are Trade Agent's (0.28.0), so a change there rebuilds this too.
+  const stamp = Math.max(newest(SRC), newest(join(HERE, '..', 'agent', 'packages', 'strategies')), newest(join(HERE, '..', 'agent', 'src', 'platform')), statSync(PKG).mtimeMs);
   if (cache && cache.stamp === stamp) return cache.built;
   const esbuild = createRequire(createRequire(import.meta.url).resolve('tsx/package.json'))('esbuild') as typeof import('esbuild');
   const t0 = Date.now();

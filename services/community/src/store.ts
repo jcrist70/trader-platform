@@ -16,6 +16,8 @@ export interface AiAccess {
   community: boolean;
   trendstat: boolean;
   news: boolean;
+  /** Their other chats with the coach (0.27.0); on unless switched off. */
+  chats?: boolean;
 }
 
 export interface Member {
@@ -31,6 +33,8 @@ export interface Member {
   aiUse?: Partial<Record<'anthropic' | 'openai', boolean>>;
   /** Their own key per provider (never the key): added by themselves, or given by the owner. */
   aiKeys?: Partial<Record<'anthropic' | 'openai', { by: 'self' | 'owner'; setAt: string; end: string }>>;
+  /** How much of their other chats the coach reads with a question, in tokens (0.27.0, the owner's setting); absent: no limit. */
+  aiOthers?: number;
   /** 2-step sign-in (0.23.0): on since; the recovery codes' hashes (each used once); the last code's step. */
   mfa?: { since: string; recovery: string[]; last?: number };
 }

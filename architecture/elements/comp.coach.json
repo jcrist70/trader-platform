@@ -4,15 +4,16 @@
   "title": "Coach",
   "status": "is",
   "milestone": "R1",
-  "rev": "0.26.0",
+  "rev": "0.28.0",
   "home": "services/community/src/coach.ts",
-  "summary": "The AI coach in the community service: private conversations per person, one per practice session (current or past) and general ones; Claude by default (ai.anthropic), OpenAI or Ollama by the owner's choice, the model from the provider's own list, keys added in Settings (left menu, or from the coach itself) on the platform's Mac; no limits of the platform's own on answer length, effort, history or questions; beside each session, without leaving it; reads only what each person allows (their own record up to their clock, others' trades once revealed, their Tutor or Trade Agent screen when asked from there, their other conversations with the coach); no buy or sell calls, predictions or personal financial advice. Shown in the community and in the Coach tabs of the Tutor and Trade Agent, which share one conversation (0.26.0).",
+  "summary": "The AI coach in the community service: private chats per person, as many as they want, each with its own history, and one per practice session; Claude by default (ai.anthropic), OpenAI or Ollama by the owner's choice, the model from the provider's own list, keys added in Settings (left menu, or from the coach itself) on the platform's Mac; no limits of the platform's own on answer length, effort, history or questions; beside each session, without leaving it; reads only what each person allows (their own record up to their clock, others' trades once revealed, their Tutor or Trade Agent screen when asked from there, their other chats, as much as the owner sets per person); no buy or sell calls, predictions or personal financial advice. Shown in the community and in the Coach tabs of the Tutor and Trade Agent: the same chats everywhere. Drafts strategies as rules, checked before they are shown (0.28.0).",
   "dependsOn": [
     "svc.community",
     "comp.practice"
   ],
   "adr": [
-    "0026"
+    "0026",
+    "0029"
   ],
   "evidence": [
     "services/community/src/coach.ts",
@@ -21,6 +22,7 @@
     "tests/coach.test.ts",
     "apps/tutor/src/platform/coachScreen.ts",
     "apps/agent/src/platform/coachScreen.ts",
-    "tests/coach-screen.test.ts"
+    "tests/coach-screen.test.ts",
+    "apps/community/src/CoachPeople.tsx"
   ]
 }

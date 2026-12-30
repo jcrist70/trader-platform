@@ -167,6 +167,9 @@ export class Cells {
   }
 
   async restart(user: string): Promise<void> {
+    // A start still going on ends first (0.28.0). Stopped under it, it went on waiting for services that were gone,
+    // and the restart waited with it: 45 seconds, then "did not start in time".
+    await this.starting.get(user)?.catch(() => undefined);
     this.stop(user);
     const until = Date.now() + 10_000;
     while (Date.now() < until && CELL_SERVICES.some((s) => {

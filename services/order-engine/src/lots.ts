@@ -50,6 +50,8 @@ export interface Link {
   clientTs?: string;
   /** The screen that sent the order (0.16.7), so its fills are recorded under that screen. */
   screen?: 'desk' | 'trader' | 'tutor' | 'agent';
+  /** The strategy and version that sent it, id@version (0.28.0); absent for an order a person sent. */
+  strategy?: string;
   done: boolean;
 }
 
@@ -107,9 +109,10 @@ export class LotBook {
     return { lots: this.lots, pairs: this.pairs, links: [...this.links.values()], unmatched: this.unmatched };
   }
 
-  setScreen(clientOrderId: string, screen: 'desk' | 'trader' | 'tutor' | 'agent'): void {
+  setScreen(clientOrderId: string, screen: 'desk' | 'trader' | 'tutor' | 'agent', strategy?: string): void {
     const l = this.links.get(clientOrderId);
     if (l) l.screen = screen;
+    if (l && strategy) l.strategy = strategy;
   }
 
   /** Put the book back to an earlier copy (0.16.7: the simulator account's rewind). */

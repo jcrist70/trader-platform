@@ -35,14 +35,19 @@ class Browser {
 }
 
 /** A stand-in for the providers: records each request and answers in that provider's format. */
-async function mockAi(): Promise<{ url: string; seen: { path: string; headers: IncomingMessage['headers']; body: Record<string, unknown> }[]; status: { code: number }; close(): Promise<void> }> {
+async function mockAi(): Promise<{ url: string; seen: { path: string; headers: IncomingMessage['headers']; body: Record<string, unknown> }[]; status: { code: number; window: number }; close(): Promise<void> }> {
   const seen: { path: string; headers: IncomingMessage['headers']; body: Record<string, unknown> }[] = [];
-  const status = { code: 200 };
+  const status = { code: 200, window: Infinity };
   const srv: Server = createServer((req, res) => {
     let raw = '';
     req.on('data', (d) => (raw += d));
     req.on('end', () => {
       const body = JSON.parse(raw || '{}') as Record<string, unknown>;
+      // Anthropic's system blocks (0.27.0), kept as they came, and as one text for the checks below.
+      if (Array.isArray(body.system)) {
+        body.blocks = body.system;
+        body.system = (body.system as { text: string }[]).map((x) => x.text).join('\n\n');
+      }
       seen.push({ path: req.url ?? '', headers: req.headers, body });
       res.statusCode = status.code;
       res.setHeader('content-type', req.url === '/v1/messages' && status.code === 200 ? 'text/event-stream' : 'application/json');
@@ -59,8 +64,12 @@ async function mockAi(): Promise<{ url: string; seen: { path: string; headers: I
           res.writeHead(400, { 'content-type': 'application/json' });
           return res.end(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: `max_tokens: ${body.max_tokens} > 64000, which is the maximum allowed number of output tokens for ${body.model}` } }));
         }
+        if (String(body.system).length + JSON.stringify(body.messages).length > status.window) {
+          res.writeHead(400, { 'content-type': 'application/json' });
+          return res.end(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'prompt is too long: 1200000 tokens > 1000000 maximum' } }));
+        }
         const sse = (o: unknown) => res.write(`event: x\ndata: ${JSON.stringify(o)}\n\n`);
-        sse({ type: 'message_start', message: {} });
+        sse({ type: 'message_start', message: { usage: { input_tokens: 100, cache_creation_input_tokens: 0, cache_read_input_tokens: 900, output_tokens: 1 } } });
         sse({ type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } });
         sse({ type: 'content_block_stop', index: 0 });
         const quiet = String((body.messages as { content: string }[]).at(-1)?.content) === 'think too long';
@@ -228,10 +237,9 @@ test('coach: conversations, what it reads, providers', async () => {
     assert.equal(a2.body.thread.messages[0]!.from, 'tutor');
     assert.match(String(ai.seen.at(-1)!.body.system), /What is on their Tutor screen now[^]*RGTI on 2026-12-09/);
 
-    // One coach across the tools (0.26.0): both tabs open the same conversation; the Tutor's own from before goes on in it.
-    type Tools = { thread: Omit<Th['thread'], 'messages'> & { tools?: boolean; messages: { role: string; text: string; from?: string; at?: string }[] } };
-    const shared = (await anna.call<Tools>('POST', '/api/coach/threads', { tools: true })).body.thread;
-    assert.deepEqual([shared.id, shared.title, shared.tools, shared.messages.length], [tut.id, 'Tutor and Trade Agent', true, 2], 'the Tutor conversation she had');
+    // Chats (0.27.0): as many as she wants, each its own history, the same ones in the community, the Tutor and Trade Agent.
+    type Chat = { thread: Omit<Th['thread'], 'messages'> & { messages: { role: string; text: string; from?: string; at?: string; by?: string }[] } };
+    type Sum = { threads: { id: string; title: string; tools: boolean; at: string | null }[] };
     const seenBy = async (who: Browser) => {
       const got: { type: string; thread?: string }[] = [];
       const s = new WebSocket(`${base.replace('http', 'ws')}/api/ws`, { headers: { cookie: who.cookie, origin: base } });
@@ -240,28 +248,78 @@ test('coach: conversations, what it reads, providers', async () => {
       return { got, close: () => s.close() };
     };
     const [hers, his] = [await seenBy(anna), await seenBy(owner)];
-    const a3 = await anna.call<Tools>('POST', `/api/coach/threads/${shared.id}/messages`, { text: 'Why did it go short?', from: 'agent', screen: 'Trade Agent: RGTI on 2026-12-09, replay time 10:31 ET, strategy BB Fade.\nThe log: 09:54 ENTER SHORT' });
-    assert.equal(a3.status, 200);
-    const [line0, last] = [a3.body.thread.messages[0]!, a3.body.thread.messages.at(-2)!];
-    assert.deepEqual([line0.from, last.from, last.at], ['tutor', 'agent', 'Trade Agent: RGTI on 2026-12-09, replay time 10:31 ET, strategy BB Fade.']);
-    const req3 = ai.seen.at(-1)!.body as { system: string; messages: { role: string; content: string }[] };
-    assert.match(req3.system, /What is on their Trade Agent screen now[^]*09:54 ENTER SHORT/);
-    assert.deepEqual(req3.messages.filter((m) => m.role === 'user').map((m) => m.content), ['[Tutor: RGTI on 2026-12-09, replay time 09:45 ET.]\nWhat do you see?', '[Trade Agent: RGTI on 2026-12-09, replay time 10:31 ET, strategy BB Fade.]\nWhy did it go short?'], 'what she asked in the Tutor, and where');
-    // And her other conversations, in any of them; never anyone else's.
-    assert.match(req3.system, /Your other conversations with them[^]*Anna: How did I do\?[^]*You: Answer/);
-    await anna.call('POST', `/api/coach/threads/${t1.id}/messages`, { text: 'What did we say in Trade Agent?' });
-    assert.match(String(ai.seen.at(-1)!.body.system), /### "Tutor and Trade Agent"[^]*Why did it go short\?/);
-    const ownerThread = (await owner.call<Tools>('POST', '/api/coach/threads', { tools: true })).body.thread;
-    assert.notEqual(ownerThread.id, shared.id, 'each person their own');
-    await owner.call('POST', `/api/coach/threads/${ownerThread.id}/messages`, { text: 'Mine', from: 'agent', screen: 'Trade Agent: x' });
-    assert.doesNotMatch(String(ai.seen.at(-1)!.body.system), /Your other conversations|Why did it go short/);
-    await anna.call('PUT', '/api/me/ai', { own: false });
-    await anna.call('POST', `/api/coach/threads/${shared.id}/messages`, { text: 'Off?', from: 'agent', screen: 'Trade Agent: hidden' });
-    assert.doesNotMatch(String(ai.seen.at(-1)!.body.system), /Your other conversations|Trade Agent: hidden/, 'her record switched off');
+    const ask = (id: string, text: string, more: object = {}) => anna.call<Chat>('POST', `/api/coach/threads/${id}/messages`, { text, ...more });
+    const bb = (await anna.call<Chat>('POST', '/api/coach/threads', {})).body.thread;
+    const orb = (await anna.call<Chat>('POST', '/api/coach/threads', {})).body.thread;
+    assert.notEqual(bb.id, orb.id);
+    const a3 = await ask(bb.id, 'Why did it go short?', { from: 'agent', screen: 'Trade Agent: RGTI on 2026-12-09, replay time 10:31 ET, strategy BB Fade.\nThe log: 09:54 ENTER SHORT' });
+    assert.equal(a3.body.thread.title, 'Why did it go short?', 'named by its first question');
+    const q3 = a3.body.thread.messages[0]!;
+    assert.deepEqual([q3.from, q3.by, q3.at], ['agent', annaId, 'Trade Agent: RGTI on 2026-12-09, replay time 10:31 ET, strategy BB Fade.']);
+    assert.match(String(ai.seen.at(-1)!.body.system), /What is on their Trade Agent screen now[^]*09:54 ENTER SHORT/);
+    await ask(orb.id, 'Is the opening range too wide?', { from: 'tutor', screen: 'Tutor: NVDA on 2026-12-10, replay time 09:36 ET.' });
+    // Going on with the first one from the community: its own history only, with where each question was asked.
+    await ask(bb.id, 'And the exit there?');
+    const msgs = (ai.seen.at(-1)!.body.messages as { role: string; content: string }[]).filter((m) => m.role === 'user').map((m) => m.content);
+    assert.deepEqual(msgs, ['[Trade Agent: RGTI on 2026-12-09, replay time 10:31 ET, strategy BB Fade.]\nWhy did it go short?', 'And the exit there?']);
+    const sum = (await anna.call<Sum>('GET', '/api/coach')).body.threads;
+    assert.deepEqual(sum.slice(0, 2).map((t) => [t.id, t.tools]), [[bb.id, true], [orb.id, true]], 'the latest first; a tool’s tab opens the latest asked from a tool');
+    assert.equal(sum.find((t) => t.id === tut.id)!.tools, true, 'the Tutor’s chat from before counts too');
+    assert.equal((await anna.call<Chat>('PUT', `/api/coach/threads/${bb.id}`, { title: 'Bollinger fades' })).body.thread.title, 'Bollinger fades');
+    assert.equal((await owner.call('PUT', `/api/coach/threads/${bb.id}`, { title: 'x' })).status, 404, 'hers to name');
+    assert.equal((await anna.call('PUT', `/api/coach/threads/${bb.id}`, { title: ' ' })).status, 400);
+
+    // Her other chats go along: all of them by default; the owner sets how much, per person and for himself.
+    const chatsSent = () => /## Your other chats with them[^]*?(?=\n\n## What|$)/.exec(String(ai.seen.at(-1)!.body.system))?.[0] ?? '';
+    assert.match(chatsSent(), /### "Is the opening range too wide\?"[^]*Anna: \[Tutor: NVDA[^]*Is the opening range[^]*How did I do\?/);
+    assert.doesNotMatch(chatsSent(), /left out/, 'no limit unless the owner sets one');
+    const blocks = ai.seen.at(-1)!.body.blocks as { text: string; cache_control?: unknown }[];
+    assert.deepEqual(blocks[0]!.cache_control, { type: 'ephemeral' }, 'what stays the same is kept by Anthropic');
+    assert.match(blocks[0]!.text, /Your other chats/);
+    type People = { owner: { id: string; others: number | null }; members: { id: string; others: number | null; month: { questions: number; read: number; cached: number; written: number } }[] };
+    const people = async () => (await owner.call<People>('GET', '/api/members/ai')).body;
+    const month = (await people()).members.find((m) => m.id === annaId)!.month;
+    assert.ok(month.questions > 5 && month.read === month.questions * 1000 && month.cached === month.questions * 900 && month.written === month.questions * 42, JSON.stringify(month));
+    assert.equal((await anna.call('PUT', `/api/members/${annaId}/ai`, { others: 5 })).status, 403, 'the owner sets it');
+    assert.equal((await owner.call('PUT', `/api/members/${annaId}/ai`, { others: -1 })).status, 400);
+    await owner.call('PUT', `/api/members/${annaId}/ai`, { others: 40 });
+    await ask(bb.id, 'Limited?');
+    assert.match(chatsSent(), /older ones left out/);
+    assert.ok(chatsSent().length < 400, 'about 40 tokens of them');
+    await owner.call('PUT', `/api/members/${annaId}/ai`, { others: 0 });
+    await ask(bb.id, 'None?');
+    assert.equal(chatsSent(), '');
+    await owner.call('PUT', `/api/members/${annaId}/ai`, { others: null });
+    const me0 = (await people()).owner;
+    assert.equal(me0.others, null);
+    assert.equal((await owner.call<{ others: number }>('PUT', `/api/members/${me0.id}/ai`, { others: 200000 })).body.others, 200000, 'for himself too');
+    // Her own switch; and her whole record switched off.
+    await anna.call('PUT', '/api/me/ai', { chats: false });
+    await ask(bb.id, 'Switched off?');
+    assert.equal(chatsSent(), '');
+    await anna.call('PUT', '/api/me/ai', { chats: true, own: false });
+    await ask(bb.id, 'Off?', { from: 'agent', screen: 'Trade Agent: hidden' });
+    assert.doesNotMatch(String(ai.seen.at(-1)!.body.system), /Your other chats|Trade Agent: hidden/);
     await anna.call('PUT', '/api/me/ai', { own: true });
+    // Longer than the model reads: less of the other chats until it fits, never less of this one.
+    await ask(orb.id, `A long one ${'x'.repeat(30_000)}`);
+    const sizes = () => ai.seen.map((x) => String(x.body.system).length);
+    ai.status.window = 45_000;
+    const at0 = ai.seen.length;
+    assert.equal((await ask(bb.id, 'Does it fit?')).status, 200);
+    assert.ok(ai.seen.length - at0 >= 2 && sizes().at(-1)! < sizes()[at0]!, 'asked again with less');
+    assert.equal((ai.seen.at(-1)!.body.messages as unknown[]).length, (ai.seen[at0]!.body.messages as unknown[]).length);
+    ai.status.window = 10;
+    const tooLong = await anna.call<{ error: string }>('POST', `/api/coach/threads/${bb.id}/messages`, { text: 'Now?' });
+    assert.deepEqual([tooLong.status, /longer than the model can read/.test(tooLong.body.error)], [502, true]);
+    ai.status.window = Infinity;
+    // Never anyone else's.
+    const ownerChat = (await owner.call<Chat>('POST', '/api/coach/threads', {})).body.thread;
+    await owner.call('POST', `/api/coach/threads/${ownerChat.id}/messages`, { text: 'Mine' });
+    assert.doesNotMatch(String(ai.seen.at(-1)!.body.system), /Your other chats|opening range/);
     await new Promise((r) => setTimeout(r, 100));
-    assert.ok(hers.got.some((e) => e.type === 'coach-thread' && e.thread === shared.id), 'her other screens are told');
-    assert.ok(!his.got.some((e) => e.thread === shared.id), 'nobody else is');
+    assert.ok(hers.got.some((e) => e.type === 'coach-thread' && e.thread === bb.id), 'her other screens are told');
+    assert.ok(!his.got.some((e) => e.thread === bb.id), 'nobody else is');
     hers.close();
     his.close();
 

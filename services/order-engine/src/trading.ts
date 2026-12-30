@@ -42,6 +42,12 @@ const screenOf = (req: { headers: Record<string, string | string[] | undefined> 
   const h = String(req.headers['x-tp-screen'] ?? '').toLowerCase();
   return h === 'trader' || h === 'tutor' || h === 'agent' ? h : 'desk';
 };
+/** The strategy behind the request (0.28.0): the x-tp-strategy header, id@version; none when a person sent it. */
+const strategyNow = new AsyncLocalStorage<string | undefined>();
+const strategyOf = (req: { headers: Record<string, string | string[] | undefined> }): string | undefined => {
+  const h = String(req.headers['x-tp-strategy'] ?? '');
+  return /^[A-Za-z0-9][\w.-]{0,79}@[\w.]{1,16}$/.test(h) ? h : undefined;
+};
 import { guardProfiles, loadPolicy, loadProfiles, withSim } from './profiles.ts';
 
 /** What to do when no account is usable: on the Mac for the owner; in Settings for a family member (ADR-0027). */
@@ -358,6 +364,10 @@ export class Trading {
   private journal(kind: string, fields: Record<string, unknown>): void {
     const dir = join(this.ctx.root, 'journal');
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+    // Which strategy, by the order (its later fills too), else by the request (0.28.0).
+    const link = (fields.clientOrderId ? this.book.link(fields.clientOrderId as string) : undefined) ?? (fields.orderId ? this.book.linkByOrderId(fields.orderId as string) : undefined);
+    const strategy = link ? link.strategy : strategyNow.getStore();
+    if (strategy) fields = { ...fields, strategy };
     appendFileSync(join(dir, `${etDate()}.jsonl`), JSON.stringify({ ts: new Date().toISOString(), kind, account: this.active?.profile.id, ...(this.recording() ? {} : { unrecorded: true }), ...fields }) + '\n');
     if (!this.recording()) return;
     const request = fields.request as { symbol?: string } | undefined;
@@ -769,7 +779,7 @@ export class Trading {
     clientOrderId = newClientOrderId(),
   ): Promise<Order> {
     register(clientOrderId); // before sending: a fill can arrive on the stream before the HTTP reply
-    this.book.setScreen(clientOrderId, screenNow.getStore() ?? 'desk');
+    this.book.setScreen(clientOrderId, screenNow.getStore() ?? 'desk', strategyNow.getStore());
     const sentTs = new Date().toISOString();
     this.sentAt.set(clientOrderId, { ...(o.clientTs ? { clientTs: o.clientTs } : {}), sentTs });
     if (this.sentAt.size > 5000) this.sentAt.delete(this.sentAt.keys().next().value as string);
@@ -1135,7 +1145,7 @@ export class Accounts {
         // Trade Agent trades the simulator account only (0.25.0): a strategy never reaches a broker account from
         // here, whatever the page asks. Reading is allowed; every change is refused.
         if (screen === 'agent' && req.method !== 'GET' && t.activeId !== 'sim') throw new HttpError(403, 'Trade Agent trades only on the simulator account (sim). Nothing was sent.');
-        return screenNow.run(screen, () => this.routesOf(t)[i]!.handler(req, ctx));
+        return screenNow.run(screen, () => strategyNow.run(screen === 'agent' ? strategyOf(req) : undefined, () => this.routesOf(t)[i]!.handler(req, ctx)));
       },
     }));
   }

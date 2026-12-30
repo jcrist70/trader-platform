@@ -11,13 +11,18 @@
  *   rules, timing, risk and habits, and says so when asked for more.
  * - The Tutor's and Trade Agent's Coach tabs embed the community's coach page and may pass what is on their screen
  *   (the person's own replayed day, ledger, and the agent's strategy and log) with a message.
- * - One coach across the tools (0.26.0): both tabs open the same conversation, each question says where it was
- *   asked, and in any conversation the coach is given the person's other ones.
+ * - As many chats as the person wants (0.27.0), each with its own history: started, continued and renamed from the
+ *   community, the Tutor or Trade Agent alike. Each question says where it was asked and who asked it (so that a
+ *   chat can have more people in it later).
+ * - In a chat the coach may also read the person's other chats: the person can switch that off, and the owner sets
+ *   how much of them, per person (Admin; no limit unless the owner sets one).
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
+import type { StrategySpec } from '@tp/contracts';
+import { parseSpec } from '../../master/src/strategy/strategies.ts';
 import { ApiError, type ApiRoute, type Lan } from './lan.ts';
 import type { Practice } from './practice.ts';
 import type { Member, Store } from './store.ts';
@@ -58,10 +63,21 @@ export const onThisMac = (req: { socket: { remoteAddress?: string | undefined };
 /** The screens with a Coach tab. */
 export type Tool = 'tutor' | 'agent';
 const TOOL_NAME: Record<Tool, string> = { tutor: 'Tutor', agent: 'Trade Agent' };
-/** The one conversation the tools' Coach tabs share (0.26.0). */
-const TOOLS_TITLE = 'Tutor and Trade Agent';
-/** How much of the person's other conversations goes with a question, newest first (each question pays for it). */
-const OTHERS_CHARS = 60_000;
+/** A chat's name until its first question gives it one (or the person does). */
+const NEW_CHAT = 'New chat';
+/** About how many characters a token is, to turn the owner's limit (in tokens) into text. */
+const CHARS_PER_TOKEN = 4;
+
+/** What a person's questions cost this month (0.27.0), as the provider counted it. */
+export interface CoachUse {
+  questions: number;
+  /** Tokens read, all of them; and how many of those came from the provider's cache (much cheaper). */
+  read: number;
+  cached: number;
+  written: number;
+}
+/** The provider said that the question is longer than the model can read. */
+class TooLong extends ApiError {}
 
 export interface CoachMessage {
   role: 'user' | 'assistant';
@@ -71,13 +87,15 @@ export interface CoachMessage {
   from?: 'community' | Tool;
   /** In a tool's tab (0.26.0): the screen's first line, so a later question still knows what this one was about. */
   at?: string;
+  /** Who asked (0.27.0): the chat's owner today; more than one person once people can be invited into a chat. */
+  by?: string;
 }
 export interface Thread {
   id: string;
   memberId: string;
   title: string;
   sessionId?: string;
-  /** The conversation the Tutor's and Trade Agent's Coach tabs share (0.26.0). */
+  /** Asked from the Tutor's or Trade Agent's Coach tab: opening the tab continues the latest of these. */
   tools?: boolean;
   createdAt: string;
   updatedAt: string;
@@ -87,6 +105,8 @@ interface CoachState {
   config?: CoachConfig;
   threads: Thread[];
   asked: string[];
+  /** Per person and month (YYYY-MM). */
+  use?: Record<string, Record<string, CoachUse>>;
 }
 
 const SYSTEM = `You are the coach in a family's practice-trading community. People practise on replayed or made-up market days with nothing at stake, then talk with you about how it went.
@@ -98,8 +118,44 @@ How you coach:
 - Never give buy or sell calls on real securities, never predict where a price will go, and never give personal financial advice. If asked, say that this is not something you do and turn to what they can practise.
 - For a session or replay they have not finished, do not use or guess anything past the moment they have reached, even if another conversation covers the same day further on.
 - In Trade Agent a strategy trades a replayed day by itself. Explain its rules, what its log shows it did and why, and what each setting changes; keep the strategy's trades apart from the person's own decisions. One day is one sample: never say that a strategy works or that its results will continue.
-- You are one coach across the community, the Tutor and Trade Agent. Use what they told you elsewhere when it helps, and say where it came from.
+- You are one coach across the community, the Tutor and Trade Agent, and they may have several chats with you. Stay with what this chat is about; use another chat only when it helps here, and say which one it came from.
 - Indicators on their chart: EMA 9, 20 and 100, VWAP (session), Bollinger Bands (16, 2), MACD (12, 26, 9), and buy/sell volume by Lee–Ready. The 15-minute rule: after a losing trade, wait 15 minutes of day time before the next.`;
+
+/**
+ * Drafting a strategy (0.28.0, ADR-0029): the coach writes the rules as data in a ```strategy block; the platform
+ * checks them against the contract before anyone sees them, and asks again with what is wrong. The person reads them
+ * in plain words, changes them in the editor and saves; nothing the coach writes is saved or run by itself.
+ */
+const DRAFTING = `Drafting strategies for Trade Agent:
+- When they describe a strategy, or ask you to change one, you may write its rules. They test it on replayed days with the simulator; it never trades a real account. Ask first if an essential part is missing (when to get in, when to get out); choose sensible defaults for the rest and say which you chose.
+- Say in a few plain sentences what the rules do, then add one block, exactly in this form, with nothing in it but JSON:
+\`\`\`strategy
+{"name":"EMA pullback","description":"Long above VWAP when EMA 9 turns up through EMA 20","qty":100,"body":{"kind":"rules","rules":{"indicators":[{"id":"fast","type":"ema","period":9},{"id":"slow","type":"ema","period":20},{"id":"vwap","type":"vwap"}],"long":[[{"a":{"k":"ind","id":"fast"},"op":"crossesAbove","b":{"k":"ind","id":"slow"}},{"a":{"k":"price","field":"close"},"op":">","b":{"k":"ind","id":"vwap"}}]],"short":[],"exitLong":[[{"a":{"k":"ind","id":"fast"},"op":"crossesBelow","b":{"k":"ind","id":"slow"}}]],"exitShort":[],"onOpposite":"ignore","stop":{"unit":"usd","value":0.15},"from":"09:45","to":"15:30","flatAt":"15:55"}}}
+\`\`\`
+- Indicators: ema, sma, rsi, atr (period); bb (period, mult; out upper, mid, lower); macd (fast, slow, signal; out macd, signal, hist); vwap; range (period: high and low of the previous candles; out high, low); volavg (period). Each has an id of your choice (lower case); rules name it by that id, with "out" where there is a choice.
+- A side of a condition is {"k":"price","field":"open|high|low|close|volume"}, {"k":"ind","id":"…","out":"…"} or {"k":"num","value":30}; add "ago":1 for the candle before. op: > >= < <= crossesAbove crossesBelow, or within with "tol" in dollars.
+- long, short, exitLong, exitShort are lists of groups: any group is enough; in a group every condition must hold. onOpposite: flip or ignore. Optional: stop and target ({"unit":"usd|pct","value":…} from the entry), from, to, flatAt (HH:MM New York), maxTrades, waitAfterLossMin.
+- Everything is decided on finished 1-minute candles since the open. If they want something this cannot say (other time frames, news, quotes, position sizing by risk, several steps to remember), say so plainly and offer the nearest thing it can.
+- To change a strategy of theirs, start from its data on their screen, keep what they did not ask to change, and add "for":"<its id>" at the top of the JSON.
+- It is a draft: say that it is untested, and that Test shows what it would have done on their stored days. Never say that it works or what it will earn.`;
+
+const BLOCK = /```strategy\s*\n([\s\S]*?)```/;
+/** The draft in an answer, checked: the answer with the draft in its final form, or what is wrong with it. */
+export function checkDraft(text: string): { text: string; draft?: { spec: StrategySpec; for?: string } } | { error: string } {
+  const m = BLOCK.exec(text);
+  if (!m) return { text };
+  let j: Record<string, unknown>;
+  try {
+    j = JSON.parse(m[1]!) as Record<string, unknown>;
+  } catch (e) {
+    return { error: `it is not JSON: ${(e as Error).message}` };
+  }
+  const { for: id, ...rest } = j;
+  const p = parseSpec({ format: 1, description: '', qty: 100, ...rest });
+  if ('error' in p) return { error: p.error };
+  const own = typeof id === 'string' && /^my-[0-9a-f]{10}$/.test(id) ? { for: id } : {};
+  return { text: text.replace(BLOCK, () => `\`\`\`strategy\n${JSON.stringify({ ...own, ...p.spec })}\n\`\`\``), draft: { spec: p.spec, ...own } };
+}
 
 const r = (x: unknown) => (typeof x === 'string' ? x : '');
 
@@ -188,7 +244,10 @@ export class Coach {
    * streamed (the API's advice for long answers); if a model takes fewer output tokens than asked, the API says
    * how many and the coach asks again with exactly that. Base URLs can be pointed elsewhere for tests.
    */
-  async complete(system: string, messages: { role: 'user' | 'assistant'; content: string }[], onText?: (soFar: string) => void, key = ''): Promise<string> {
+  async complete(prompt: { fixed: string; now: string }, messages: { role: 'user' | 'assistant'; content: string }[], onText?: (soFar: string) => void, key = ''): Promise<{ text: string; use: Omit<CoachUse, 'questions'> }> {
+    // `fixed` stays the same from one question to the next, so Anthropic keeps it (prompt caching: read again within
+    // five minutes at a fraction of the price); `now` is the screen, the session and the news, new each time.
+    const system = [prompt.fixed, prompt.now].filter(Boolean).join('\n\n');
     const c = this.config();
     const base = process.env.TP_AI_BASE_URL;
     const signal = AbortSignal.timeout(15 * 60_000);
@@ -197,6 +256,7 @@ export class Coach {
     const failed = (status: number, j: Record<string, unknown>) => {
       const msg = r((j.error as { message?: unknown } | undefined)?.message) || r(j.error) || `${status}`;
       this.log('coach_provider_error', { provider: c.provider, model: c.model, status, message: msg.slice(0, 300) });
+      if (status === 400 && /prompt is too long|context_length|maximum context/i.test(`${msg} ${r((j.error as { code?: unknown } | undefined)?.code)}`)) return new TooLong(502, 'This chat is longer than the model can read. Start a new chat, or choose a model that reads more.');
       return new ApiError(502, status === 401 || status === 403 ? 'The AI provider did not accept the key. Replace it in Settings.' : status === 429 ? 'The AI provider says too many requests right now: try again in a minute.' : status === 529 ? 'The AI provider is overloaded right now: try again shortly.' : `The AI provider answered with an error: ${msg.slice(0, 300)}`);
     };
 
@@ -209,7 +269,7 @@ export class Coach {
           res = await fetch(`${base ?? 'https://api.anthropic.com'}/v1/messages`, {
             method: 'POST',
             headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-            body: JSON.stringify({ model: c.model, max_tokens: maxTokens, system, messages, stream: true, ...(effort ? { output_config: { effort } } : {}) }),
+            body: JSON.stringify({ model: c.model, max_tokens: maxTokens, system: [{ type: 'text', text: prompt.fixed, cache_control: { type: 'ephemeral' } }, ...(prompt.now ? [{ type: 'text', text: prompt.now }] : [])], messages, stream: true, ...(effort ? { output_config: { effort } } : {}) }),
             signal,
           });
         } catch (e) {
@@ -235,7 +295,7 @@ export class Coach {
         // The stream: text as it comes, the stop reason and the token use at the end.
         let text = '';
         let stop = '';
-        let usage: unknown;
+        const usage: Record<string, number> = {};
         const kinds: string[] = [];
         let buf = '';
         const dec = new TextDecoder();
@@ -248,7 +308,9 @@ export class Coach {
               buf = buf.slice(i + 2);
               const data = ev.split('\n').filter((l) => l.startsWith('data:')).map((l) => l.slice(5).trim()).join('');
               if (!data) continue;
-              const d = JSON.parse(data) as { type: string; delta?: { type?: string; text?: string; stop_reason?: string }; content_block?: { type: string }; usage?: unknown; error?: { type?: string; message?: string } };
+              const d = JSON.parse(data) as { type: string; delta?: { type?: string; text?: string; stop_reason?: string }; content_block?: { type: string }; usage?: unknown; error?: { type?: string; message?: string }; message?: { usage?: unknown } };
+              // Read at the start, written at the end: the last word on each count wins.
+              for (const [k, v] of Object.entries({ ...((d.message?.usage as object) ?? {}), ...((d.usage as object) ?? {}) })) if (typeof v === 'number') usage[k] = v;
               if (d.type === 'content_block_start' && d.content_block) kinds.push(d.content_block.type);
               else if (d.type === 'content_block_delta' && d.delta?.type === 'text_delta') {
                 text += d.delta.text ?? '';
@@ -256,7 +318,6 @@ export class Coach {
               }
               else if (d.type === 'message_delta') {
                 stop = d.delta?.stop_reason ?? stop;
-                usage = d.usage ?? usage;
               } else if (d.type === 'error') throw failed(d.error?.type === 'overloaded_error' ? 529 : 500, { error: d.error });
             }
           }
@@ -270,7 +331,8 @@ export class Coach {
           if (stop === 'refusal') throw new ApiError(502, 'Claude declined to answer that one. Try asking it another way.');
           throw new ApiError(502, `Claude sent no text (it stopped with "${stop || 'nothing'}").`);
         }
-        return said;
+        const cached = usage.cache_read_input_tokens ?? 0;
+        return { text: said, use: { read: (usage.input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0) + cached, cached, written: usage.output_tokens ?? 0 } };
       }
       throw new ApiError(502, 'Claude would not take the request; see the community log.');
     }
@@ -299,7 +361,9 @@ export class Coach {
     const text = c.provider === 'openai' ? r((j.choices as { message?: { content?: unknown } }[] | undefined)?.[0]?.message?.content) : r((j.message as { content?: unknown } | undefined)?.content);
     this.log('coach_reply', { provider: c.provider, model: c.model, usage: j.usage });
     if (!text.trim()) throw new ApiError(502, 'The AI provider sent an empty answer.');
-    return text.trim();
+    const u = (j.usage ?? {}) as Record<string, unknown>;
+    const n = (x: unknown) => (typeof x === 'number' ? x : 0);
+    return { text: text.trim(), use: c.provider === 'openai' ? { read: n(u.prompt_tokens), cached: n((u.prompt_tokens_details as { cached_tokens?: unknown } | undefined)?.cached_tokens), written: n(u.completion_tokens) } : { read: n(j.prompt_eval_count), cached: 0, written: n(j.eval_count) } };
   }
 
   /**
@@ -367,11 +431,15 @@ export class Coach {
   private said(m: CoachMessage): string {
     return m.role === 'user' && (m.from === 'tutor' || m.from === 'agent') ? `[${m.at ?? `Asked in ${TOOL_NAME[m.from]}`}]\n${m.text}` : m.text;
   }
-  /** The person's other conversations with the coach (0.26.0), the most recent first: theirs only, never anyone else's. */
-  private others(me: Member, t: Thread): string {
+  /**
+   * The person's other chats with the coach (0.26.0), the most recent first: theirs only, never anyone else's.
+   * As much as `tokens` allows (0.27.0: the owner's setting per person); null is all of it.
+   */
+  private others(me: Member, t: Thread, tokens: number | null): string {
+    if (tokens === 0) return '';
     const list = this.st.threads.filter((x) => x.memberId === me.id && x.id !== t.id && x.messages.length).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     const out: string[] = [];
-    let left = OTHERS_CHARS;
+    let left = tokens === null ? Infinity : tokens * CHARS_PER_TOKEN;
     let whole = true;
     for (const x of list) {
       const lines = x.messages.map((m) => `${m.role === 'user' ? me.name : 'You'}: ${this.said(m)}`);
@@ -386,10 +454,27 @@ export class Coach {
         break;
       }
     }
-    return out.length ? `## Your other conversations with them, most recent first${whole ? '' : ' (older ones left out)'}\n${out.join('\n\n')}` : '';
+    return out.length ? `## Your other chats with them, most recent first${whole ? '' : ' (older ones left out)'}\n${out.join('\n\n')}` : '';
   }
   private summary(t: Thread) {
-    return { id: t.id, title: t.title, sessionId: t.sessionId ?? null, createdAt: t.createdAt, updatedAt: t.updatedAt, count: t.messages.length, last: t.messages.at(-1)?.text.slice(0, 120) ?? '' };
+    return { id: t.id, title: t.title, sessionId: t.sessionId ?? null, createdAt: t.createdAt, updatedAt: t.updatedAt, count: t.messages.length, last: t.messages.at(-1)?.text.slice(0, 120) ?? '', tools: this.fromTool(t), at: t.messages.findLast((m) => m.at)?.at ?? null };
+  }
+  /** Asked from a tool's tab (also the Tutor chats from before 0.26.0, which carry no mark). */
+  private fromTool(t: Thread): boolean {
+    return t.tools === true || t.messages.some((m) => m.from === 'tutor' || m.from === 'agent');
+  }
+  private count(id: string, use: Omit<CoachUse, 'questions'>, question = true): void {
+    const month = new Date().toISOString().slice(0, 7);
+    const mine = ((this.st.use ??= {})[id] ??= {});
+    const u = (mine[month] ??= { questions: 0, read: 0, cached: 0, written: 0 });
+    if (question) u.questions += 1;
+    u.read += use.read;
+    u.cached += use.cached;
+    u.written += use.written;
+  }
+  /** How the coach is set for one person, as Admin shows it. */
+  private setting(m: Member) {
+    return { id: m.id, use: m.aiUse ?? {}, keys: m.role === 'owner' ? {} : (m.aiKeys ?? {}), others: m.aiOthers ?? null, readsOthers: m.ai.own && m.ai.chats !== false, month: this.st.use?.[m.id]?.[new Date().toISOString().slice(0, 7)] ?? null };
   }
   routes(): ApiRoute[] {
     return [
@@ -493,7 +578,9 @@ export class Coach {
         who: 'owner',
         handler: () => ({
           body: {
-            members: this.store.state.members.filter((m) => m.role !== 'owner').map((m) => ({ id: m.id, use: m.aiUse ?? {}, keys: m.aiKeys ?? {} })),
+            // The owner's own row (0.27.0: how much of their other chats, their use), then everyone else's.
+            owner: this.store.state.members.filter((m) => m.role === 'owner').map((m) => this.setting(m))[0],
+            members: this.store.state.members.filter((m) => m.role !== 'owner').map((m) => this.setting(m)),
             ownerKeys: { anthropic: !!this.secret('ai.anthropic'), openai: !!this.secret('ai.openai') },
           },
         }),
@@ -503,13 +590,24 @@ export class Coach {
         path: /^\/api\/members\/([^/]+)\/ai$/,
         who: 'owner',
         handler: ({ params, body }) => {
+          // How much of their other chats the coach reads (0.27.0), in tokens: null is no limit, 0 is none. The owner too.
+          if ('others' in body) {
+            const m = this.store.state.members.find((x) => x.id === params[0]);
+            if (!m) throw new ApiError(404, 'no such member');
+            if (body.others !== null && !(Number.isInteger(body.others) && (body.others as number) >= 0)) throw new ApiError(400, 'A whole number of tokens, 0 for none, or no limit.');
+            if (body.others === null) delete m.aiOthers;
+            else m.aiOthers = body.others as number;
+            this.store.changed();
+            this.log('coach_others_set', { member: m.id, tokens: body.others });
+            return { body: this.setting(m) };
+          }
           const m = this.member(params[0]!);
           const use = (body.use ?? {}) as Record<string, unknown>;
           m.aiUse = { ...(m.aiUse ?? {}) };
           for (const p of ['anthropic', 'openai'] as const) if (typeof use[p] === 'boolean') m.aiUse[p] = use[p] as boolean;
           this.store.changed();
           this.log('coach_owner_key_use', { member: m.id, use: m.aiUse });
-          return { body: { id: m.id, use: m.aiUse, keys: m.aiKeys ?? {} } };
+          return { body: this.setting(m) };
         },
       },
       {
@@ -553,24 +651,26 @@ export class Coach {
             this.store.changed();
             return { status: 201, body: { thread: t } };
           }
-          if (body.tools === true) {
-            // The Tutor's and Trade Agent's Coach tabs (0.26.0): one conversation. The Tutor's own from before goes on in it.
-            const own = this.st.threads.filter((t) => t.memberId === me!.id).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-            const before = own.find((t) => t.tools) ?? own.find((t) => t.title === 'Tutor' && !t.sessionId);
-            const now = new Date().toISOString();
-            const t: Thread = before ?? { id: randomUUID(), memberId: me!.id, title: TOOLS_TITLE, tools: true, createdAt: now, updatedAt: now, messages: [] };
-            if (!before) this.st.threads.push(t);
-            if (!before?.tools) {
-              Object.assign(t, { tools: true, title: TOOLS_TITLE });
-              this.store.changed();
-            }
-            return { status: before ? 200 : 201, body: { thread: t } };
-          }
-          const title = typeof body.title === 'string' && body.title.trim() ? body.title.trim().slice(0, 80) : 'A question';
+          const title = typeof body.title === 'string' && body.title.trim() ? body.title.trim().slice(0, 80) : NEW_CHAT;
           const t: Thread = { id: randomUUID(), memberId: me!.id, title, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), messages: [] };
           this.st.threads.push(t);
           this.store.changed();
           return { status: 201, body: { thread: t } };
+        },
+      },
+      {
+        // The person's own name for a chat (0.27.0).
+        method: 'PUT',
+        path: /^\/api\/coach\/threads\/([^/]+)$/,
+        who: 'member',
+        handler: ({ me, params, body }) => {
+          const t = this.mine(me!, params[0]!);
+          const title = typeof body.title === 'string' ? body.title.trim().slice(0, 80) : '';
+          if (!title) throw new ApiError(400, 'Give the chat a name.');
+          t.title = title;
+          this.store.changed();
+          this.lan.push({ type: 'coach-thread', thread: t.id }, (id) => id === me!.id);
+          return { body: { thread: t } };
         },
       },
       {
@@ -612,18 +712,23 @@ export class Coach {
           // Headlines the person's own browser fetched for the window it was given (0.20.4), if they allow news.
           const news = me!.ai.news && typeof body.news === 'string' ? body.news.trim() : '';
           const practice = this.practice.coachContext(me!.id, t.sessionId, { own: me!.ai.own, community: me!.ai.community });
-          const context = [
+          const fixed = (tokens: number | null) => [
+            SYSTEM,
+            DRAFTING,
+            '# What you may use',
             `The person is ${me!.name}${me!.role === 'owner' ? ' (the owner of this community)' : ''}. Today is ${new Date().toISOString().slice(0, 10)}.`,
             me!.ai.own ? '' : 'They have switched off access to their own record: answer in general terms only.',
-            practice,
             me!.ai.trendstat ? trendstatFindings() : '',
+            me!.ai.own && me!.ai.chats !== false ? this.others(me!, t, tokens) : '',
+          ].filter(Boolean).join('\n\n');
+          const now = [
+            practice,
             news ? `## Headlines for the day they are practising, up to where they are (Alpaca News)\nWhat was being reported then; it says nothing about what came next. Never use it to predict.\n${news}` : '',
-            me!.ai.own ? this.others(me!, t) : '',
             screen ? `## What is on their ${TOOL_NAME[tool!]} screen now (their own practice on a replayed day)\n${screen}` : '',
           ]
             .filter(Boolean)
             .join('\n\n');
-          const user: CoachMessage = { role: 'user', text, ts: new Date().toISOString(), from: tool ?? 'community', ...(screen ? { at: screen.split('\n')[0]!.slice(0, 300) } : {}) };
+          const user: CoachMessage = { role: 'user', text, ts: new Date().toISOString(), from: tool ?? 'community', by: me!.id, ...(screen ? { at: screen.split('\n')[0]!.slice(0, 300) } : {}) };
           const history = t.messages.map((m) => ({ role: m.role, content: this.said(m) }));
           // The answer as it is written (0.20.3): to this person's own screens only, at most ~7 times a second.
           let lastPush = 0;
@@ -641,16 +746,47 @@ export class Coach {
             if (wait <= 0) pushNow();
             else pending = setTimeout(pushNow, wait);
           };
+          // Longer than the model can read: half as much of the other chats, until it fits; this chat always goes whole.
           let answer: string;
+          let budget = me!.aiOthers ?? null;
           try {
-            answer = await this.complete(`${SYSTEM}\n\n# What you may use\n${context}`, [...history, { role: 'user', content: this.said(user) }], onText, key);
+            for (;;) {
+              try {
+                const asked = [...history, { role: 'user' as const, content: this.said(user) }];
+                const a = await this.complete({ fixed: fixed(budget), now }, asked, onText, key);
+                this.count(me!.id, a.use);
+                answer = a.text;
+                // A drafted strategy is checked before it is shown; what is wrong goes back, twice at most.
+                for (let tries = 0; ; tries++) {
+                  const c = checkDraft(answer);
+                  if (!('error' in c)) {
+                    answer = c.text;
+                    break;
+                  }
+                  this.log('coach_draft_wrong', { thread: t.id, error: c.error });
+                  if (tries === 2) {
+                    answer = `${answer.replace(BLOCK, '').trim()}\n\n(The rules I wrote for this do not check out: ${c.error}. Ask me to try again, or build it in the editor.)`;
+                    break;
+                  }
+                  const again = await this.complete({ fixed: fixed(budget), now }, [...asked, { role: 'assistant', content: answer }, { role: 'user', content: `[From the platform, not the person] The strategy block does not check out: ${c.error}. Send your whole answer again with the block put right, and do not mention this.` }], onText, key);
+                  this.count(me!.id, again.use, false);
+                  answer = again.text;
+                }
+                break;
+              } catch (e) {
+                const sent = e instanceof TooLong && budget !== 0 && me!.ai.own && me!.ai.chats !== false ? this.others(me!, t, budget).length / CHARS_PER_TOKEN : 0;
+                if (!sent) throw e;
+                budget = sent > 2000 ? Math.floor(sent / 2) : 0;
+              }
+            }
           } finally {
             if (pending) clearTimeout(pending);
           }
           const reply: CoachMessage = { role: 'assistant', text: answer, ts: new Date().toISOString() };
           t.messages.push(user, reply);
           t.updatedAt = reply.ts;
-          if (t.title === 'A question') t.title = text.slice(0, 60);
+          if (tool) t.tools = true;
+          if (t.title === NEW_CHAT || t.title === 'A question') t.title = text.split('\n')[0]!.slice(0, 60);
           if (!this.st.asked.includes(me!.id)) {
             this.st.asked.push(me!.id);
             this.lan.milestonesMoved();

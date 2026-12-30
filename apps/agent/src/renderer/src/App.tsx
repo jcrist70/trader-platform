@@ -39,6 +39,8 @@ import { decisionMarkersFromEvents } from "./decisionMarkers";
 import { CoachPanel } from "../../../../tutor/src/renderer/src/CoachPanel";
 import { newsWindow } from "../../../../tutor/src/platform/coachScreen";
 import { agentScreen } from "../../platform/coachScreen";
+import { emptySpec, StrategyEditor, type EditorStart } from "../../platform/StrategyEditor";
+import type { StrategySpec } from "@tp/contracts";
 
 function todayEtYmd(): string {
   return new Intl.DateTimeFormat("en-CA", {
@@ -169,6 +171,10 @@ export function App() {
   const [chartPaint, setChartPaint] = useState("none");
   const [indPanelOpen, setIndPanelOpen] = useState(false);
   const [coachOpen, setCoachOpen] = useState(false);
+  /** The strategy editor (platform 0.28.0): open on this. */
+  const [editing, setEditing] = useState<EditorStart | null>(null);
+  const [strategySpec, setStrategySpec] = useState<StrategySpec | undefined>(undefined);
+  const [strategyLast, setStrategyLast] = useState<Awaited<ReturnType<typeof window.ta.agent.getState>>["last"]>(undefined);
   const [indicatorConfig, setIndicatorConfig] = useState<IndicatorConfig>(() => loadIndicatorConfig());
   const [liveFootprint, setLiveFootprint] = useState<FootprintBar | null>(null);
   const [agentOn, setAgentOn] = useState(true);
@@ -302,6 +308,8 @@ export function App() {
       setStrategyHelp(state.help);
       setStrategyAgg(state.aggressiveness);
       setStrategyParams(state.params);
+      setStrategySpec(state.spec);
+      setStrategyLast(state.last);
       if (typeof state.params.boundaryTolUsd === "number") {
         setBbBoundaryTol(state.params.boundaryTolUsd);
       }
@@ -498,6 +506,60 @@ export function App() {
     }
   }
 
+  async function chooseStrategy(id: string) {
+    const r = await window.ta.agent.setStrategy(id);
+    if (!r.ok || !r.state) {
+      setNotice(r.error ?? "Strategy switch failed");
+      return;
+    }
+    setCatalogId(r.state.catalogId);
+    setStrategyId(r.state.strategyId);
+    setStrategyLabel(r.state.label);
+    setStrategyDesc(r.state.description);
+    setStrategyHelp(r.state.help);
+    setStrategyAgg(r.state.aggressiveness);
+    setStrategyParams(r.state.params);
+    setStrategySpec(r.state.spec);
+    setStrategyLast(r.state.last);
+    setQty(r.state.tradeControls.qty);
+    setWarmupBars(r.state.tradeControls.warmupBars);
+    setMaxPos(r.state.tradeControls.maxPositionShares);
+    saveTradeControlsPrefs({
+      qty: r.state.tradeControls.qty,
+      maxPositionShares: r.state.tradeControls.maxPositionShares,
+      warmupBars: r.state.tradeControls.warmupBars,
+      catalogId: r.state.catalogId,
+    });
+    if (typeof r.state.params.boundaryTolUsd === "number") {
+      setBbBoundaryTol(Number(r.state.params.boundaryTolUsd));
+    }
+    setAgentEvents([]);
+    setHelpOpen(true);
+    setStatus(
+      `Strategy → ${r.state.label} · warmup ${r.state.tradeControls.warmupBars} · maxPos ${r.state.tradeControls.maxPositionShares}`,
+    );
+  }
+
+  const isOwn = catalogId.startsWith("my-");
+  async function editStrategy() {
+    try {
+      if (isOwn) {
+        const s = await window.ta.strategies.get(catalogId);
+        setEditing({ spec: s.spec, id: s.id, version: s.version, origin: "" });
+      } else {
+        const spec = window.ta.strategies.copy(catalogId);
+        if (spec) setEditing({ spec, origin: `a copy of ${strategyLabel}, not saved yet` });
+      }
+    } catch (err) {
+      setNotice((err as Error).message);
+    }
+  }
+  /** What the coach drafted opens in the editor; nothing is saved until the person saves it. */
+  async function openDraft(spec: StrategySpec, forId?: string) {
+    const mine = forId ? await window.ta.strategies.get(forId).catch(() => undefined) : undefined;
+    setEditing(mine ? { spec, id: mine.id, version: mine.version, origin: "" } : { spec, origin: "drafted with the coach, not saved yet" });
+  }
+
   const posLabel = summary.posLabel;
 
   return (
@@ -611,6 +673,7 @@ export function App() {
               open={coachOpen}
               onOpenChange={setCoachOpen}
               news={() => newsWindow(symbol.trim(), simNowMs)}
+              onStrategy={(spec, forId) => void openDraft(spec, forId)}
               screen={() =>
                 agentScreen({
                   symbol: symbol.trim().toUpperCase(),
@@ -620,7 +683,7 @@ export function App() {
                   live: chartLiveBar,
                   ledger,
                   events: agentEvents,
-                  strategy: { id: strategyId, label: strategyLabel, description: strategyDesc, help: strategyHelp, params: strategyParams },
+                  strategy: { id: strategyId, label: strategyLabel, description: strategyDesc, help: strategyHelp, params: strategyParams, own: isOwn, ...(strategySpec ? { spec: strategySpec } : {}), ...(strategyLast ? { last: strategyLast } : {}) },
                   controls: { on: agentOn, qty, maxPos, tol, warmupBars },
                 })
               }
@@ -717,48 +780,56 @@ export function App() {
               <select
                 value={catalogId}
                 aria-label="Strategy selector"
-                onChange={(e) => {
-                  const id = e.target.value;
-                  void window.ta.agent.setStrategy(id).then((r) => {
-                    if (!r.ok || !r.state) {
-                      setNotice(r.error ?? "Strategy switch failed");
-                      return;
-                    }
-                    setCatalogId(r.state.catalogId);
-                    setStrategyId(r.state.strategyId);
-                    setStrategyLabel(r.state.label);
-                    setStrategyDesc(r.state.description);
-                    setStrategyHelp(r.state.help);
-                    setStrategyAgg(r.state.aggressiveness);
-                    setStrategyParams(r.state.params);
-                    setWarmupBars(r.state.tradeControls.warmupBars);
-                    setMaxPos(r.state.tradeControls.maxPositionShares);
-                    saveTradeControlsPrefs({
-                      qty: r.state.tradeControls.qty,
-                      maxPositionShares: r.state.tradeControls.maxPositionShares,
-                      warmupBars: r.state.tradeControls.warmupBars,
-                      catalogId: r.state.catalogId,
-                    });
-                    if (typeof r.state.params.boundaryTolUsd === "number") {
-                      setBbBoundaryTol(Number(r.state.params.boundaryTolUsd));
-                    }
-                    setAgentEvents([]);
-                    setHelpOpen(true);
-                    setStatus(
-                      `Strategy → ${r.state.label} · warmup ${r.state.tradeControls.warmupBars} · maxPos ${r.state.tradeControls.maxPositionShares}`,
-                    );
-                  });
-                }}
+                onChange={(e) => void chooseStrategy(e.target.value)}
               >
-                {strategies.map((s) => (
-                  <option key={s.id} value={s.id} title={s.help}>
-                    [{s.rank}] {s.label} — {s.aggressiveness}
-                  </option>
-                ))}
+                {strategies.some((s) => s.own) ? (
+                  <optgroup label="My strategies">
+                    {strategies.filter((s) => s.own).map((s) => (
+                      <option key={s.id} value={s.id} title={s.help}>
+                        {s.label} — v{s.version}
+                      </option>
+                    ))}
+                  </optgroup>
+                ) : null}
+                <optgroup label="Built-in">
+                  {strategies.filter((s) => !s.own).map((s) => (
+                    <option key={s.id} value={s.id} title={s.help}>
+                      [{s.rank}] {s.label} — {s.aggressiveness}
+                    </option>
+                  ))}
+                </optgroup>
               </select>
             </label>
+            <div className="strategyActs">
+              <button type="button" className="btnTiny" onClick={() => void editStrategy()}>
+                {isOwn ? "Edit" : "Copy and edit"}
+              </button>
+              <button type="button" className="btnTiny" onClick={() => setEditing({ spec: emptySpec(qty), origin: "new, not saved yet" })}>
+                New
+              </button>
+              {isOwn ? (
+                <>
+                  <button type="button" className="btnTiny" title="Share it in the community, with how it did on stored days" onClick={() => window.open(`/strategies/${encodeURIComponent(catalogId)}`, "_blank", "noopener")}>
+                    Share
+                  </button>
+                  <button
+                    type="button"
+                    className="btnTiny"
+                    onClick={() => {
+                      if (!confirm(`Remove "${strategyLabel}" from your list? Its versions are kept, because your record names them.`)) return;
+                      void window.ta.strategies.archive(catalogId).then(async () => {
+                        await chooseStrategy("ema-cross-9-21");
+                        setStrategies(await window.ta.agent.listStrategies());
+                      }, (e: Error) => setNotice(e.message));
+                    }}
+                  >
+                    Remove
+                  </button>
+                </>
+              ) : null}
+            </div>
             <div className={`strategyMeta strategyMeta--${strategyAgg}`}>
-              <span className="strategyMeta__badge">{strategyAgg}</span>
+              <span className="strategyMeta__badge">{isOwn ? "mine" : strategyAgg}</span>
               <span className="muted" style={{ fontSize: "0.72rem" }}>
                 {strategyId}
               </span>
@@ -1232,6 +1303,22 @@ export function App() {
           </>
         )}
       </div>
+      {editing ? (
+        <StrategyEditor
+          key={JSON.stringify(editing).length + (editing.id ?? editing.origin)}
+          start={editing}
+          symbol={symbol.trim().toUpperCase() || "RGTI"}
+          onClose={() => {
+            setEditing(null);
+            // A test made in the editor belongs to the strategy: the coach is told of the latest one.
+            if (isOwn) void window.ta.strategies.get(catalogId).then((x) => setStrategyLast(x.last), () => undefined);
+          }}
+          onSaved={(x) => void window.ta.agent.listStrategies().then(async (l) => {
+            setStrategies(l);
+            await chooseStrategy(x.id);
+          })}
+        />
+      ) : null}
     </div>
   );
 }

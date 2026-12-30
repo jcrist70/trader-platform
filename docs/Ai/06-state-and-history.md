@@ -40,6 +40,8 @@
 | 0.25.0 | **Trade Agent, R3 first slice** (`apps/agent`) |
 | 0.25.1 | `/agent` routed by the gateway; `pnpm agent`; docs moved to `docs/` |
 | 0.26.0 | One Coach across the Tutor and Trade Agent (shared conversation; it knows the person's other ones); the coach is never told past the replay's clock |
+| 0.27.0 | Coach chats: as many as wanted, the same ones in every tool; how much of the other chats is read, per person in Admin (no limit by default); prompt caching; use per month |
+| 0.28.0 | A person's own strategies as rules (ADR-0029): editor, versions in the cell, test on stored days, the coach's drafts, Strategies page with measured results; the record names id@version |
 
 ## Bugs worth remembering (and their rules)
 
@@ -49,6 +51,7 @@
 - **The catalog read every file on each request,** which ran out of heap on t4g.small. Rule: compute when the data is written, show lists without reading files, and count on request.
 - **The Alpaca connection limit:** one stream per key. Wait for the close before reconnecting.
 - **A test passed while the real path failed.** Trade Agent was tested at the master but opened through the gateway. Rule: test through the path people use.
+- **Trade Agent piled up entries** (0.25.0–0.27.0): a resting limit entry was never canceled, and the risk check refused an exit larger than one order. Rule: one working entry at most, decide from the engine's position, and never limit getting out.
 - **Time-of-day tests** fail between 16:00 and 16:05 ET and in CI. Write the test's condition to match the real gap.
 
 ## Key decisions by the owner (beyond the ADRs)

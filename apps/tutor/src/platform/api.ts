@@ -46,12 +46,17 @@ export interface Wiring {
 const SIM = 'sim';
 const NOT_YET = (what: string): PlaceOrderResult => ({ ok: false, error: `${what} is not on the platform yet (apps/tutor/REVIEW.md). Nothing was sent.` });
 
-export function platformTutor(w: Wiring): TradeTutorApi & { close(): void } {
+/** Orders sent for a strategy (0.28.0): the record names it (id@version). Trade Agent's; the Tutor's are the person's. */
+export interface StrategyOrders {
+  ordersBy(strategy: string): Pick<TradeTutorApi['orders'], 'placeLong' | 'placeShort' | 'flatten'>;
+}
+
+export function platformTutor(w: Wiring): TradeTutorApi & StrategyOrders & { close(): void } {
   const screen = w.screen ?? 'tutor';
   const master = createClient({ baseUrl: w.master.base, token: w.master.token });
   const engine = w.engine ? createClient({ baseUrl: w.engine.base, token: w.engine.token }) : undefined;
-  const call = async <T>(base: { base: string; token: string }, method: string, path: string, body?: unknown): Promise<T> => {
-    const r = await fetch(base.base + path, { method, headers: { authorization: `Bearer ${base.token}`, 'x-tp-screen': screen, ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  const call = async <T>(base: { base: string; token: string }, method: string, path: string, body?: unknown, by?: string): Promise<T> => {
+    const r = await fetch(base.base + path, { method, headers: { authorization: `Bearer ${base.token}`, 'x-tp-screen': screen, ...(by ? { 'x-tp-strategy': by } : {}), ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
     const out = (await r.json().catch(() => ({}))) as T & { detail?: string; error?: string };
     if (!r.ok) throw new Error(out.detail ?? out.error ?? `HTTP ${r.status}`);
     return out;
@@ -316,15 +321,29 @@ export function platformTutor(w: Wiring): TradeTutorApi & { close(): void } {
     }
   };
 
-  const entry = async (side: Side, req: OrderRequest): Promise<PlaceOrderResult> => {
+  const entry = async (side: Side, req: OrderRequest, by?: string): Promise<PlaceOrderResult> => {
     if (!w.engine) return { ok: false, error: 'No order engine is connected to this page. Open it with pnpm tutor.' };
     const q = lastQuote;
     if (!q || q.symbol !== req.symbol.toUpperCase()) return { ok: false, error: 'No replayed quote yet: Load and Play first. Nothing was sent.' };
-    const limitPrice = side === 'long' ? q.ask : q.bid;
+    // A strategy's entry (0.28.0) may pay up to Tol past the touch, so it fills when the price has moved a little; the
+    // simulator still fills it at the touch it finds. A person's click is at the touch, as before (Tol is shelved there).
+    const past = by ? Math.max(0, req.tol || 0) : 0;
+    const limitPrice = Math.round((side === 'long' ? q.ask + past : q.bid - past) * 100) / 100;
     try {
-      const { order } = await call<{ order: Order }>(w.engine, 'POST', sim('/v1/orders'), { symbol: q.symbol, side: side === 'long' ? 'buy' : 'sell', qty: req.qty, type: 'limit', limitPrice, intent: 'entry', allowPartialFill: req.allowPartialFill, clientTs: new Date().toISOString() });
+      const { order } = await call<{ order: Order }>(w.engine, 'POST', sim('/v1/orders'), { symbol: q.symbol, side: side === 'long' ? 'buy' : 'sell', qty: req.qty, type: 'limit', limitPrice, intent: 'entry', allowPartialFill: req.allowPartialFill, clientTs: new Date().toISOString() }, by);
       sent(order.id, side, `${side.toUpperCase()} ${req.qty} ${q.symbol} @ ${limitPrice.toFixed(2)}`);
       return { ok: true, orderId: order.id };
+    } catch (err) {
+      return { ok: false, error: (err as Error).message };
+    }
+  };
+
+  const flatten = async (by?: string): Promise<PlaceOrderResult> => {
+    if (!w.engine) return { ok: false, error: 'No order engine is connected.' };
+    try {
+      const r = await call<{ order: Order }>(w.engine, 'POST', sim('/v1/lots/flatten'), { symbol, clientTs: new Date().toISOString() }, by);
+      sent(r.order.id, r.order.side === 'sell' ? 'long' : 'short', `FLATTEN ${symbol}`);
+      return { ok: true, orderId: r.order.id };
     } catch (err) {
       return { ok: false, error: (err as Error).message };
     }
@@ -409,6 +428,7 @@ export function platformTutor(w: Wiring): TradeTutorApi & { close(): void } {
   };
 
   return {
+    ordersBy: (strategy) => ({ placeLong: (req) => entry('long', req, strategy), placeShort: (req) => entry('short', req, strategy), flatten: () => flatten(strategy) }),
     close: () => {
       marketSub.close();
       ordersSub?.close();
@@ -512,16 +532,7 @@ export function platformTutor(w: Wiring): TradeTutorApi & { close(): void } {
       placeBracketLong: async () => NOT_YET('Stop loss / take profit'),
       placeBracketShort: async () => NOT_YET('Stop loss / take profit'),
       attachProtective: async () => NOT_YET('Arming an exit'),
-      flatten: async () => {
-        if (!w.engine) return { ok: false, error: 'No order engine is connected.' };
-        try {
-          const r = await call<{ order: Order }>(w.engine, 'POST', sim('/v1/lots/flatten'), { symbol, clientTs: new Date().toISOString() });
-          sent(r.order.id, r.order.side === 'sell' ? 'long' : 'short', `FLATTEN ${symbol}`);
-          return { ok: true, orderId: r.order.id };
-        } catch (err) {
-          return { ok: false, error: (err as Error).message };
-        }
-      },
+      flatten: () => flatten(),
       cancel: async (orderId: string) => {
         if (!w.engine) return { ok: false, error: 'No order engine is connected.' };
         try {
