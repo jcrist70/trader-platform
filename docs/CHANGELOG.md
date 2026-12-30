@@ -2,6 +2,28 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.33.0] — 2026-12-30 — draw it: strategies as a picture, a playbook, a form, beside the rules
+
+### Added
+
+- **Modes in the strategy editor:** Rules, Sketch, Playbook, Form. Switching loses nothing: each strategy keeps the work of the others, and says which one runs. The rules are as they were.
+- **Sketch.** A stored day's chart to draw on: drag an arrow over a move, click a candle for a touch or a bounce, mark where to get in and out and what to expect. Each numbered mark is read from the candles under it (*touch upper band*, *walk upper band for 5 candles*, *bounce at ema 9*, *repeat 2 to 3*, *plateau for 6 candles*), with the other readings that were true there to choose from. The script it makes is run on that day at once, and each mark says whether it was found.
+- **Playbook.** The strategy as text, one line for one thing: stages in order, near bounces, repeats until the next stage, plateaus, time limits, what starts it over, stops at the pattern's high or low, targets in risk, both sides with *mirrored*. Mistakes are said at their line; its words are listed under it.
+- **Form.** The same playbook, line by line, with lists to choose from.
+- **Find.** Every time it happened on your stored days: how far it got at each stage, how often what you expect followed, against how often it follows from any candle there, and what was different when it worked, with what luck alone would show. Each time can be looked at on the chart, its stages numbered.
+- **The coach** sees the drawing, how each mark was read, and what Find found, and writes playbooks.
+- While a playbook runs, the Agent Log says which stage each setup is at and what it waits for.
+
+### Fixed
+
+- **The coach could be gone until the page was loaded again:** one failed request was taken as "not running". It now keeps trying while the panel is open, in Trade Agent and the Tutor.
+- **A page left open over an update** went on without what was new. Trade Agent now says that a newer version is running, with a button to reload.
+
+### How to see it
+
+- Tools → Trade Agent → *Copy and edit* → *Sketch*. Draw, then *Find*, then *Test*.
+- `pnpm test`: `playbook` (the same trades as the built-in; the language; stages; the drawing that finds itself; nothing claimed of random days) and `strategies` (stored with its drawing; errors by line; the coach's playbooks).
+
 ## [0.32.0] — 2026-12-30 — the walk back along the same band
 
 ### Added

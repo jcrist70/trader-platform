@@ -145,6 +145,46 @@ export const StrategyRules = z
   .meta({ id: 'StrategyRules' });
 export type StrategyRules = z.infer<typeof StrategyRules>;
 
+/**
+ * What a person drew on a real day (0.33.0): numbered marks on a chart, by time and price. It holds no market data, only
+ * where to find the day; `line` is the playbook's line the mark was read as.
+ */
+export const StrategyMark = z
+  .object({
+    id: z.string().regex(/^[a-z0-9]{1,12}$/),
+    /** move: an arrow over some candles; point: one candle; in / out: where to trade; expect: what should follow. */
+    kind: z.enum(['move', 'point', 'in', 'out', 'expect']),
+    side: z.enum(['long', 'short']).optional(),
+    t1: z.number().int(),
+    p1: z.number().finite(),
+    t2: z.number().int(),
+    p2: z.number().finite(),
+    line: z.string().max(200).optional(),
+    note: z.string().max(300).optional(),
+  })
+  .strict()
+  .meta({ id: 'StrategyMark' });
+export type StrategyMark = z.infer<typeof StrategyMark>;
+export const StrategySketch = z
+  .object({
+    symbol: z.string().regex(/^[A-Z][A-Z0-9.]{0,9}$/),
+    day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    /** The part of the day on show, epoch seconds. */
+    from: z.number().int(),
+    to: z.number().int(),
+    marks: z.array(StrategyMark).max(40),
+  })
+  .strict()
+  .meta({ id: 'StrategySketch', description: 'The example a strategy was drawn from: a stored day and numbered marks on it. No market data.' });
+export type StrategySketch = z.infer<typeof StrategySketch>;
+
+/** The other modes' work (0.33.0): kept with the strategy, never run, and allowed to be unfinished. */
+export const StrategyKept = z
+  .object({ rules: z.unknown().optional(), playbook: z.unknown().optional() })
+  .strict()
+  .refine((k) => JSON.stringify(k).length <= 60_000, { message: 'what is kept of the other modes is too long' })
+  .meta({ id: 'StrategyKept', description: 'The work done in the modes that are not the one that runs, as the editor left it. Not run, not checked, not shared.' });
+
 export const StrategySpec = z
   .object({
     format: z.literal(1),
@@ -158,11 +198,14 @@ export const StrategySpec = z
       z.object({ kind: z.literal('rules'), rules: StrategyRules }).strict(),
       // A built-in with other settings, for what rules cannot say (JC BB 2 and 3 weigh distances with a tolerance). Code is
       // planned as a third kind (ADR-0029); nothing accepts it today.
+      // The playbook (0.33.0, ADR-0030): the text is the strategy; the sketch is the example it was drawn from.
+      z.object({ kind: z.literal('playbook'), text: z.string().trim().min(1).max(20_000), sketch: StrategySketch.optional() }).strict(),
       z.object({ kind: z.literal('builtin'), base: z.string().max(80), params: z.record(z.string().max(40), z.union([z.number().finite(), z.string().max(80), z.boolean()])) }).strict(),
     ]),
+    kept: StrategyKept.optional(),
   })
   .strict()
-  .meta({ id: 'StrategySpec', description: 'A strategy as data: rules, or a built-in with other settings.' });
+  .meta({ id: 'StrategySpec', description: 'A strategy as data: rules, a playbook, or a built-in with other settings.' });
 export type StrategySpec = z.infer<typeof StrategySpec>;
 
 /**
@@ -233,3 +276,32 @@ export const StoredStrategy = z
   })
   .meta({ id: 'StoredStrategy', description: 'One of the person’s own strategies: its latest version, and which versions there are. Every save is a new version and no version ever changes.' });
 export type StoredStrategy = z.infer<typeof StoredStrategy>;
+
+const Share = z.object({ hits: z.number().int(), of: z.number().int() });
+export const PlaybookFindings = z
+  .object({
+    symbol: z.string(),
+    at: z.string(),
+    days: z.number().int(),
+    setups: z.array(
+      z.object({
+        name: z.string(),
+        side: z.enum(['long', 'short']).optional(),
+        /** How often each stage was reached: where a setup that never trades stops. */
+        funnel: z.array(z.object({ line: z.string(), reached: z.number().int() })),
+        found: z.number().int(),
+        times: z.array(z.object({ day: z.string(), steps: z.array(z.object({ stage: z.number().int(), time: z.string(), t: z.number().int() })), hit: z.boolean().nullable(), after: z.number().int().nullable(), best: z.number().nullable(), worst: z.number().nullable() })),
+        /** What was expected: how often it came, its 95% range, and how often it comes from any candle on that side of the middle band. */
+        expect: z.object({ line: z.string(), hits: z.number().int(), of: z.number().int(), range: z.tuple([z.number(), z.number()]), base: Share.extend({ side: z.enum(['above', 'below']) }) }).optional(),
+        /** What was different when it came true: found on the earlier days, counted again on the later ones. `luck`: what the best of so many reaches by chance. */
+        goesWith: z.object({
+          looked: z.number().int(),
+          luck: z.number().nullable(),
+          items: z.array(z.object({ label: z.string(), line: z.string(), score: z.number(), early: z.object({ with: Share, without: Share }), later: z.object({ with: Share, without: Share }) })),
+          why: z.string().optional(),
+        }),
+      }),
+    ),
+  })
+  .meta({ id: 'PlaybookFindings', description: 'Every time a playbook’s setups were complete on stored days, what followed, and what went with it. What happened, not what will.' });
+export type PlaybookFindings = z.infer<typeof PlaybookFindings>;

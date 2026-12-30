@@ -67,7 +67,7 @@ const PLAYING_ASKS = ['How am I doing so far?', 'What do you see on my chart rig
 const GENERAL_ASKS = ['What patterns do you see across my sessions?', 'Help me write a plan for my next session', 'How can VWAP and EMA 9 work together?'];
 const TUTOR_ASKS = ['What do you see on my chart right now?', 'How am I doing on this replay so far?', 'Was my last entry well timed?'];
 const AGENT_ASKS = ['Explain this strategy in plain words', 'Why did the agent take its last trade?', 'What do its losing trades have in common?', 'Help me build a strategy'];
-const EDITOR_ASKS = ['Explain these rules', 'Out at the middle band, in again only at the opposite one', 'Nothing in the first 15 minutes', 'What do the losing trades have in common?'];
+const EDITOR_ASKS = ['Explain this strategy', 'Out at the middle band, in again only at the opposite one', 'What goes with the times it worked?', 'What do the losing trades have in common?'];
 const PROVIDER: Record<string, string> = { anthropic: 'Claude', openai: 'OpenAI', ollama: 'Ollama' };
 
 /** Where a drafted strategy goes: the page that frames this one. */

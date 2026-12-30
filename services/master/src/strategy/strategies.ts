@@ -13,6 +13,8 @@ import type { ChartBar } from '../../../../apps/agent/packages/shared/src/index.
 import { DEFAULT_COST, type TestDay, testSpec } from '../../../../apps/agent/packages/strategies/src/daytest.ts';
 import { getStrategyBundle } from '../../../../apps/agent/packages/strategies/src/index.ts';
 import { copyOf } from '../../../../apps/agent/packages/strategies/src/templates.ts';
+import { findSpec } from '../../../../apps/agent/packages/strategies/src/playbook/find.ts';
+import { parsePlaybook } from '../../../../apps/agent/packages/strategies/src/playbook/lang.ts';
 import { dayBars } from '../market/daybars.ts';
 import { etToEpoch, replayDays } from '../market/replay.ts';
 
@@ -29,6 +31,10 @@ interface File {
 export function parseSpec(x: unknown): { spec: StrategySpec } | { error: string } {
   const r = StrategySpec.safeParse(x);
   if (!r.success) return { error: specProblems(r.error).slice(0, 6).map((i) => `${i.path.length ? `${i.path.join('.')}: ` : ''}${i.message}`).join('; ') };
+  if (r.data.body.kind === 'playbook') {
+    const { problems } = parsePlaybook(r.data.body.text);
+    if (problems.length) return { error: problems.slice(0, 6).map((p) => `line ${p.line}: ${p.message}`).join('; ') };
+  }
   if (r.data.body.kind === 'builtin' && !getStrategyBundle(r.data.body.base)) return { error: `there is no built-in strategy "${r.data.body.base}"` };
   return { spec: r.data };
 }
@@ -179,6 +185,49 @@ export function strategyRoutes(root: string, store: () => string, log: (event: s
         mine.archive(String(id));
         log('strategy_archived', { id });
         return { status: 200, body: { ok: true } };
+      },
+    },
+    {
+      // One stored day's candles, to draw on; and which days there are.
+      method: 'GET',
+      path: '/v1/strategies/day',
+      auth: true,
+      handler: async (req) => {
+        const q = queryOf(req);
+        const symbol = q.get('symbol') ?? '';
+        if (!/^[A-Z][A-Z0-9.]{0,9}$/.test(symbol)) throw new HttpError(400, 'symbol is not valid');
+        const days = testDays(store(), symbol).days;
+        if (!days.length) throw new HttpError(409, `No finished day of ${symbol} is stored yet. Load a day of it in the Tutor or Trade Agent first.`);
+        const day = q.get('day') ?? days.at(-1)!.day;
+        const d = days.find((x) => x.day === day);
+        if (!d) throw new HttpError(404, `${day} of ${symbol} is not stored, or not over yet`);
+        const bars = (await sessionBars(store(), symbol, d)) ?? [];
+        return { status: 200, body: { symbol, day, feed: d.feed, days: days.map((x) => x.day), bars: bars.map((b) => [b.time, b.open, b.high, b.low, b.close, b.volume]) } };
+      },
+    },
+    {
+      // Every time a playbook's setups were complete on the stored days, and what followed (0.33.0, ADR-0030).
+      method: 'POST',
+      path: '/v1/strategies/find',
+      auth: true,
+      handler: async (req) => {
+        const b = await readJson<{ text?: string; symbol?: string }>(req);
+        if (typeof b.text !== 'string' || b.text.length > 20_000) throw new HttpError(400, 'text is the playbook, up to 20,000 characters');
+        if (b.symbol !== undefined && !/^[A-Z][A-Z0-9.]{0,9}$/.test(b.symbol)) throw new HttpError(400, 'symbol is not valid');
+        const { book, problems } = parsePlaybook(b.text);
+        if (problems.length) throw new HttpError(400, `line ${problems[0]!.line}: ${problems[0]!.message}`);
+        const { symbol, days } = testDays(store(), b.symbol);
+        if (!days.length) throw new HttpError(409, symbol ? `No finished day of ${symbol} is stored yet. Load a day of it in the Tutor or Trade Agent first.` : 'No finished day is stored yet. Load one in the Tutor or Trade Agent first.');
+        if (testing) throw new HttpError(409, 'A test is already running: wait for it to finish.');
+        testing = true;
+        const t0 = Date.now();
+        try {
+          const r = await findSpec(book, { symbol, days, load: (d) => sessionBars(store(), symbol, d) });
+          log('playbook_found', { symbol, days: r.days, found: r.setups.map((s) => s.found), ms: Date.now() - t0 });
+          return { status: 200, body: r };
+        } finally {
+          testing = false;
+        }
       },
     },
     {

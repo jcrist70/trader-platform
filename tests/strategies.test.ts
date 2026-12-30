@@ -10,7 +10,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import type { StoredStrategy, StrategyResult, StrategySpec } from '@tp/contracts';
+import type { PlaybookFindings, StoredStrategy, StrategyResult, StrategySpec } from '@tp/contracts';
 import { copyOf } from '../apps/agent/packages/strategies/src/templates.ts';
 import { checkDraft } from '../services/community/src/coach.ts';
 import { etToEpoch } from '../services/master/src/market/replay.ts';
@@ -86,6 +86,27 @@ test('own strategies: versions, a test on stored days, traded on the replay by n
     assert.deepEqual([kept.all, kept.trades], [tested.body.all, undefined]);
     assert.equal((await m('POST', '/v1/strategies/test', { spec: { ...spec, qty: 0 } })).status, 400);
     assert.equal((await m('POST', '/v1/strategies/test', { spec, symbol: 'NVDA' })).status, 409, 'nothing stored for it');
+
+    // A playbook (0.33.0): checked by line, kept with its drawing and with the rules it was made beside; found and tested.
+    const text = 'setup turn, long\n  1 close below ema 9\n  2 close above ema 9, within 30 candles\n  exit if close below ema 9\n  expect close below ema 9 within 30 candles';
+    const drawing = { symbol: 'RGTI', day: DAYS[0]!, from: 0, to: 60, marks: [{ id: 'a', kind: 'point', t1: 0, p1: 11, t2: 0, p2: 11, line: 'close below ema 9' }] };
+    const play = { format: 1, name: 'Turn', description: '', qty: 100, body: { kind: 'playbook', text, sketch: drawing }, kept: { rules: spec.body } };
+    const badLine = await m<{ detail?: string }>('POST', '/v1/strategies', { spec: { ...play, body: { kind: 'playbook', text: text.replace('ema 9,', 'emma 9,') } } });
+    assert.equal(badLine.status, 400);
+    assert.match(JSON.stringify(badLine.body), /line 3: .*is not a level/);
+    const pb = (await m<StoredStrategy>('POST', '/v1/strategies', { spec: play })).body;
+    assert.deepEqual([pb.spec.body, pb.spec.kept], [play.body, play.kept], 'nothing is lost');
+    const seenDay = await m<{ days: string[]; day: string; bars: number[][] }>('GET', '/v1/strategies/day?symbol=RGTI');
+    assert.deepEqual([seenDay.status, seenDay.body.days, seenDay.body.day, seenDay.body.bars[0]!.length], [200, DAYS, DAYS[2], 6]);
+    assert.equal((await m('GET', '/v1/strategies/day?symbol=RGTI&day=2026-01-05')).status, 404);
+    assert.equal((await m('GET', '/v1/strategies/day?symbol=../x')).status, 400);
+    const found = await m<PlaybookFindings>('POST', '/v1/strategies/find', { text, symbol: 'RGTI' });
+    assert.equal(found.status, 200, JSON.stringify(found.body));
+    assert.ok(found.body.days === 3 && found.body.setups[0]!.found > 0);
+    assert.equal((await m('POST', '/v1/strategies/find', { text: 'setup a' })).status, 400);
+    const ran = await m<StrategyResult>('POST', '/v1/strategies/test', { id: pb.id, symbol: 'RGTI', cost: 0 });
+    assert.ok(ran.body.all.trades > 0, JSON.stringify(ran.body.all));
+    assert.equal((await m('POST', '/v1/strategies/archive', { id: pb.id })).status, 200);
 
     // Trade Agent lists it first and trades it: the same decisions, at the same candles, as the test of that day.
     ta = platformAgent({ master: { base: master.base, token: mTok }, engine: { base: engine.base, token: eTok }, version: 'test', fetchDialog: { ask: async () => false, progress: () => undefined, done: () => undefined, fail: async () => undefined } });
@@ -259,6 +280,7 @@ test('sharing: the rules with the platform’s own numbers; next versions; copie
     assert.equal(seen.length, 2);
     assert.match(seen[1]!.messages.at(-1)!.content, /does not check out: [^]*there is no indicator called "e"/);
     assert.match(seen[0]!.system[0]!.text, /In the strategy editor[^]*goes straight into the editor[^]*Never promise a better result/);
+    assert.match(seen[0]!.system[0]!.text, /Playbooks: a second way[^]*bounce at middle from above by 0\.3 atr[^]*suggest a line as an "only if" only when it scores above what luck alone reaches/);
     assert.match(seen[0]!.system[0]!.text, /Drafting strategies for Trade Agent[^]*never trades a real account/);
     const draft = checkDraft(answer);
     assert.ok('draft' in draft && draft.draft!.spec.name === 'EMA turn' && draft.draft!.spec.format === 1);
@@ -267,6 +289,12 @@ test('sharing: the rules with the platform’s own numbers; next versions; copie
     const steps = (id: string) => checkDraft(block(JSON.stringify({ name: 'Dip', body: { kind: 'rules', rules: { indicators: [], steps: [{ id: 'dip', on: [[{ a: { k: 'price', field: 'close' }, op: '<', b: { k: 'num', value: 9 } }]], off: [], lasts: 5 }], long: [[{ k: 'step', id, is: true, before: true }, { k: 'last', side: 'long', is: false }]], short: [], exitLong: [], exitShort: [], onOpposite: 'ignore', flatAt: '15:55' } } })));
     assert.ok('draft' in steps('dip'));
     assert.match((steps('dips') as { error: string }).error, /there is no step called "dips"/);
+    // A playbook is written as text with its name above it, and goes on as any draft does; a wrong line is named.
+    const book = (l: string) => checkDraft(`Here.\n\n\`\`\`playbook\nname: Dip\ndescription: Buys a dip\nqty: 1,000\n---\nsetup dip, long\n  1 ${l}\n  stop 0.10\n\`\`\`\nTry it.`);
+    const drafted = book('touch lower band') as { text: string; draft: { spec: StrategySpec } };
+    assert.deepEqual([drafted.draft.spec.name, drafted.draft.spec.qty, drafted.draft.spec.body], ['Dip', 1000, { kind: 'playbook', text: 'setup dip, long\n  1 touch lower band\n  stop 0.10' }]);
+    assert.match(drafted.text, /^Here\.\n\n```strategy\n\{.*\}\n```\nTry it\.$/s);
+    assert.match((book('touch the moon') as { error: string }).error, /line 2: "the moon" is not a level/);
     // Never right: said, and no block is shown.
     say = [block(bad), block(bad), block(bad)];
     const none = await ask('Another');

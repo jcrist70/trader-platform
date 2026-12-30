@@ -42,9 +42,16 @@ export function useCoachFrame({ tool, open, screen, news, onStrategy, onTalk }: 
   const screenRef = useRef(screen);
   screenRef.current = screen;
   const frame = useRef<HTMLIFrameElement>(null);
+  // Not there now is not the same as never there (0.33.0): one failed answer used to hide the coach until a reload.
+  const [tries, setTries] = useState(0);
+  useEffect(() => {
+    if (!open || community !== null) return;
+    const t = setTimeout(() => setTries((n) => n + 1), Math.min(15_000, 1500 * (tries + 1)));
+    return () => clearTimeout(t);
+  }, [open, community, tries]);
 
   useEffect(() => {
-    if (!open || community !== undefined) return;
+    if (!open || (community !== undefined && community !== null)) return;
     const t = sessionStorage.getItem(`tp.${tool}.t`);
     // Behind the gateway (platform 0.20.0) the community is this very address.
     if (!t) {
@@ -54,7 +61,8 @@ export function useCoachFrame({ tool, open, screen, news, onStrategy, onTalk }: 
     fetch("/v1/links", { headers: { authorization: `Bearer ${t}` } })
       .then((r) => (r.ok ? r.json() : { community: null }))
       .then((j: { community: string | null }) => setCommunity(j.community), () => setCommunity(null));
-  }, [open, community, tool]);
+    // Asked again only by the timer above; an answer of "no" does not ask by itself.
+  }, [open, tries, tool]);
 
   // Answer the coach page's question for the screen, and only that page.
   useEffect(() => {

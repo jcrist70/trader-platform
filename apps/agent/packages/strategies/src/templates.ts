@@ -8,6 +8,8 @@ import type { StrategyCompare, StrategyCondition, StrategyOperand, StrategyRules
 import type { StrategyParams } from "@ta/shared";
 import { bbWalkRules } from "./bbWalk.js";
 import { createRulesStrategy } from "./rules.js";
+import { parsePlaybook } from "./playbook/lang.js";
+import { createPlaybookStrategy } from "./playbook/run.js";
 import { getStrategyBundle, type StrategyBundle } from "./index.js";
 
 const close: StrategyOperand = { k: "price", field: "close" };
@@ -113,6 +115,11 @@ export function copyOf(id: string, params: StrategyParams = {}, qty?: number): S
 /** What runs a spec: the interpreter for rules, or the built-in with the spec's settings. */
 export function strategyFrom(spec: StrategySpec, id: string, version: string): { strategy: StrategyBundle["strategy"]; params: StrategyParams } {
   if (spec.body.kind === "rules") return { strategy: createRulesStrategy({ id, version, qty: spec.qty, rules: spec.body.rules }), params: { qty: spec.qty } };
+  if (spec.body.kind === "playbook") {
+    const { book, problems } = parsePlaybook(spec.body.text);
+    if (problems.length) throw new Error(`line ${problems[0]!.line}: ${problems[0]!.message}`);
+    return { strategy: createPlaybookStrategy({ id, version, qty: spec.qty, book }), params: { qty: spec.qty } };
+  }
   const b = getStrategyBundle(spec.body.base);
   if (!b) throw new Error(`there is no built-in strategy "${spec.body.base}"`);
   return { strategy: { ...b.strategy, id, version, mandate: { ...b.strategy.mandate, maxOrderQty: spec.qty, maxPositionShares: spec.qty } }, params: { ...b.meta.defaultParams, ...spec.body.params, qty: spec.qty, warmupBars: 0 } };

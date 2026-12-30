@@ -3,7 +3,7 @@
  * the agent's own part: the strategy with its rules and settings, and its log. Plain text, built when a question
  * is sent, never past the replay's clock (the log holds finished candles only).
  */
-import type { StrategyResult, StrategySpec, StrategyTrade } from '@tp/contracts';
+import type { PlaybookFindings, StrategyResult, StrategySketch, StrategySpec, StrategyTrade } from '@tp/contracts';
 import { describeSpec } from '../../packages/strategies/src/describe.ts';
 import type { AgentDecisionEvent, LedgerRow, StrategyParams } from '../../packages/shared/src/index.ts';
 import { candlesText, et, ledgerText, replayTime, type ScreenBar, type ScreenRow } from '../../../tutor/src/platform/coachScreen.ts';
@@ -72,6 +72,32 @@ function cuts(trades: readonly StrategyTrade[]): string[] {
   ].filter(Boolean);
 }
 
+/** The drawing, in words: what was marked where, and how it was read. */
+function sketchText(k: StrategySketch): string {
+  const hm = (t: number) => et(t * 1000).hm;
+  const kinds = { move: 'an arrow', point: 'a candle', in: 'where to get in', out: 'where to get out', expect: 'what should follow' };
+  return `They drew it on ${k.symbol}, ${k.day}:\n${[...k.marks]
+    .sort((a, b) => a.t1 - b.t1)
+    .map((m, i) => `${i + 1}. ${kinds[m.kind]}${m.side && m.kind === 'in' ? ` ${m.side}` : ''}, ${hm(m.t1)} at ${m.p1}${m.kind === 'move' ? ` to ${hm(m.t2)} at ${m.p2}` : ''}, read as "${m.line ?? 'nothing yet'}"`)
+    .join('\n')}`;
+}
+function foundText(f: PlaybookFindings): string {
+  const share = (s: { hits: number; of: number }) => `${s.hits} of ${s.of}`;
+  return f.setups
+    .map((s) =>
+      [
+        `Setup "${s.name}"${s.side ? ` (${s.side})` : ''}: complete ${s.found} times on ${f.days} days of ${f.symbol}. How often each stage was reached: ${s.funnel.map((x) => `${x.line}: ${x.reached}`).join('; ')}.`,
+        s.expect ? `${s.expect.line}: ${share(s.expect)} times (95% range ${s.expect.range.map((x) => `${Math.round(x * 100)}%`).join(' to ')}); from any candle ${s.expect.base.side} the middle band: ${share(s.expect.base)} (${s.expect.base.of ? Math.round((100 * s.expect.base.hits) / s.expect.base.of) : 0}%).` : '',
+        s.goesWith.why ?? '',
+        s.goesWith.items.length ? `What went with success, of ${s.goesWith.looked} things looked at on the earlier days (the best reaches ${s.goesWith.luck} by luck alone): ${s.goesWith.items.map((i) => `"only if ${i.line}" score ${i.score}, earlier days ${share(i.early.with)} with it and ${share(i.early.without)} without, later days ${share(i.later.with)} and ${share(i.later.without)}`).join('; ')}.` : '',
+        `The latest ones: ${s.times.slice(-15).map((t) => `${t.day} ${t.steps.map((x) => `${x.stage}@${x.time}`).join(' ')} ${t.hit === null ? 'not known' : t.hit ? `came after ${t.after} candles` : 'did not come'}`).join('; ')}.`,
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    )
+    .join('\n\n');
+}
+
 export interface EditorScreen {
   spec: StrategySpec;
   /** The version it is, if it has been saved; `dirty`: changed since. */
@@ -81,14 +107,22 @@ export interface EditorScreen {
   result: StrategyResult | null;
   /** The result is of these very rules, not of what they were before. */
   current: boolean;
+  /** Which way of working is open (0.33.0). */
+  mode?: string;
+  found?: PlaybookFindings;
+  foundCurrent?: boolean;
 }
 /** What the coach is told in the strategy editor (0.31.0): the rules as they stand there, and their test. */
 export function editorScreen(s: EditorScreen): string {
   const r = s.result;
   return [
     `Strategy editor in Trade Agent: "${s.spec.name || 'no name yet'}", ${s.version ? `version ${s.version}${s.dirty ? ', changed since and not saved' : ', saved'}` : 'not saved yet'}.`,
-    `What is in the editor now, as data:\n${JSON.stringify(s.spec)}`,
-    `The same in plain words:\n${[...describeSpec(s.spec), `${s.spec.qty} shares an entry.`].join('\n')}`,
+    ...(s.spec.body.kind === 'playbook'
+      ? [`A playbook is in the editor${s.mode ? ` (open as ${s.mode})` : ''}, ${s.spec.qty} shares an entry:\n${s.spec.body.text.trim() || '(nothing written yet)'}`, s.spec.body.sketch?.marks.length ? sketchText(s.spec.body.sketch) : '']
+      : []),
+    s.found ? `${s.foundCurrent ? 'What Find found for exactly this playbook' : 'What Find found before the last changes to it'}:\n${foundText(s.found)}` : '',
+    s.spec.body.kind === 'playbook' ? '' : `What is in the editor now, as data:\n${JSON.stringify({ ...s.spec, kept: undefined })}`,
+    s.spec.body.kind === 'playbook' ? '' : `The same in plain words:\n${[...describeSpec(s.spec), `${s.spec.qty} shares an entry.`].join('\n')}`,
     s.problems.length ? `It cannot be saved or tested yet: ${s.problems.join('; ')}.` : '',
     r
       ? [

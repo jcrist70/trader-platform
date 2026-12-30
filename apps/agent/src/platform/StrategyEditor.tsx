@@ -7,10 +7,17 @@
  * the test runs again beside the one before, and Undo takes it back.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { INDICATOR_OUTS, isCompare, specProblems, type StoredStrategy, type StrategyCompare, type StrategyCondition, type StrategyIndicator, type StrategyOperand, type StrategyResult, type StrategyRules, StrategySpec, type StrategyState, type StrategyStep, type StrategyWhen } from "@tp/contracts";
+import { INDICATOR_OUTS, isCompare, specProblems, type PlaybookFindings, type StoredStrategy, type StrategyCompare, type StrategyCondition, type StrategyIndicator, type StrategyOperand, type StrategyResult, type StrategyRules, type StrategySketch, StrategySpec, type StrategyState, type StrategyStep, type StrategyWhen } from "@tp/contracts";
 import { describeSpec, indicatorText, OP_TEXT, stepText } from "../../packages/strategies/src/describe";
 import { editorScreen } from "./coachScreen";
 import { EditorCoach } from "./EditorCoach";
+import { parsePlaybook } from "../../packages/strategies/src/playbook/lang.js";
+import { writeSketch } from "../../packages/strategies/src/playbook/read.js";
+import { Form } from "./playbook/Form";
+import { Found } from "./playbook/Found";
+import { Script } from "./playbook/Script";
+import { Sketch, type Viewing } from "./playbook/Sketch";
+import "./playbook/playbook.css";
 import { ResultView, usd } from "./ResultView";
 import "./editor.css";
 
@@ -35,6 +42,30 @@ const brief = (r: StrategyResult) => `${usd(r.all.net)} in ${r.all.trades} trade
 const norm = (s: StrategySpec) => {
   const p = StrategySpec.safeParse(s);
   return JSON.stringify(p.success ? p.data : s);
+};
+/** What runs of it: the same without what is kept of the other modes, and without the drawing. */
+const running = (s: StrategySpec) => {
+  const { kept: _k, ...rest } = s;
+  return norm(rest.body.kind === "playbook" ? { ...rest, body: { kind: "playbook", text: rest.body.text } } : rest);
+};
+type Body = StrategySpec["body"];
+/** The ways to work on one strategy (0.33.0). Rules stand by themselves; the other three are one playbook seen three ways. */
+type Mode = "rules" | "sketch" | "playbook" | "form";
+const MODES: [Mode, string, string][] = [
+  ["rules", "Rules", "Conditions and steps, as until now"],
+  ["sketch", "Sketch", "Draw it on a real day's chart: numbered arrows become a playbook"],
+  ["playbook", "Playbook", "The strategy as text: stages in order, what repeats, what cancels"],
+  ["form", "Form", "The same playbook, line by line, with lists to choose from"],
+];
+const family = (b: Body) => (b.kind === "playbook" ? "playbook" : "rules");
+const BLANK_RULES: Body = { kind: "rules", rules: { indicators: [], long: [], short: [], exitLong: [], exitShort: [], onOpposite: "ignore" } };
+/** The other family's body in front, this one's kept: switching loses nothing. */
+const turnTo = (s: StrategySpec, to: "rules" | "playbook"): StrategySpec => {
+  if (family(s.body) === to) return s;
+  const kept = { ...s.kept, [family(s.body)]: s.body };
+  const body = (kept[to] as Body | undefined) ?? (to === "rules" ? BLANK_RULES : { kind: "playbook", text: "" });
+  delete kept[to];
+  return { ...s, body, kept };
 };
 interface Before {
   spec: StrategySpec;
@@ -344,7 +375,7 @@ export function StrategyEditor({ start, symbol, onClose, onSaved }: { start: Edi
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
   const [result, setResult] = useState<StrategyResult | null>(start.last ?? null);
-  const [tested, setTested] = useState(start.last ? norm(start.spec) : "");
+  const [tested, setTested] = useState(start.last ? running(start.spec) : "");
   const [coach, setCoach] = useState(() => {
     try {
       return localStorage.getItem("tp.agent.editorCoach") !== "0";
@@ -362,10 +393,17 @@ export function StrategyEditor({ start, symbol, onClose, onSaved }: { start: Edi
   const look = useRef(false);
   const [on, setOn] = useState(symbol);
   const [cost, setCost] = useState<number | undefined>(0.01);
+  const [mode, setMode] = useState<Mode>(start.spec.body.kind !== "playbook" ? "rules" : start.spec.body.sketch?.marks.length ? "sketch" : "playbook");
+  const [found, setFound] = useState<{ r: PlaybookFindings; text: string } | null>(null);
+  const [viewing, setViewing] = useState<Viewing | null>(null);
   const now = norm(spec);
+  const runs = running(spec);
   const dirty = now !== saved;
   const checked = useMemo(() => StrategySpec.safeParse(spec), [spec]);
-  const problems = checked.success ? [] : [...new Set(specProblems(checked.error).map((i) => (i.path[0] === "name" ? "give it a name" : i.path[0] === "qty" ? "shares: a whole number from 1" : i.message)))];
+  const text = spec.body.kind === "playbook" ? spec.body.text : undefined;
+  const wrong = useMemo(() => (text?.trim() ? parsePlaybook(text).problems : []), [text]);
+  const ok = checked.success && !wrong.length;
+  const problems = text !== undefined && !text.trim() ? [...(spec.name.trim() ? [] : ["give it a name"]), "draw it, or write the playbook"] : wrong.length ? [`line ${wrong[0]!.line} of the playbook: ${wrong[0]!.message}`] : checked.success ? [] : [...new Set(specProblems(checked.error).map((i) => (i.path[0] === "name" ? "give it a name" : i.path[0] === "qty" ? "shares: a whole number from 1" : i.message)))];
   const body = spec.body;
   const rules = body.kind === "rules" ? body.rules : undefined;
   const setRules = (over: Partial<Rules>) =>
@@ -404,13 +442,44 @@ export function StrategyEditor({ start, symbol, onClose, onSaved }: { start: Edi
     run("test", async () => {
       const r = await window.ta.strategies.test(!dirty && id && version ? { id, version } : { spec: checked.success ? checked.data : spec }, { symbol: on.trim().toUpperCase(), cost: cost ?? 0 });
       setResult(r);
-      setTested(now);
+      setTested(runs);
     });
+  const go = (m: Mode) => {
+    setMode(m);
+    setViewing(null);
+    setSpec((s) => turnTo(s, m === "rules" ? "rules" : "playbook"));
+  };
+  const setText = (t: string) => setSpec((s) => (s.body.kind === "playbook" ? { ...s, body: { ...s.body, text: t } } : s));
+  const play = spec.body.kind === "playbook" ? spec.body : undefined;
+  const book = useMemo(() => parsePlaybook(play?.text ?? "").book, [play?.text]);
+  /** What the drawing says, with the bands the playbook has now. */
+  const drawn = (sketch: StrategySketch | undefined) => (sketch?.marks.some((k) => k.line) ? writeSketch(sketch.marks, { bands: `bands ${book.bands.period} ${book.bands.mult}` }) : "");
+  const byHand = !!play?.sketch && !!play.text.trim() && play.text !== drawn(play.sketch);
+  /** The script follows the drawing, until somebody has changed it by hand. */
+  const setSketch = (sketch: StrategySketch) =>
+    setSpec((s) => {
+      if (s.body.kind !== "playbook") return s;
+      const follows = !s.body.text.trim() || s.body.text === drawn(s.body.sketch);
+      return { ...s, body: { kind: "playbook", text: follows ? drawn(sketch) : s.body.text, sketch } };
+    });
+  const find = () =>
+    run("find", async () => {
+      const r = await window.ta.strategies.find(play!.text, on.trim().toUpperCase());
+      setFound({ r, text: play!.text });
+    });
+  /** One more "only if" in a setup, after its stages; the change can be undone like the coach's. */
+  const addOnly = (setup: string, line: string) => {
+    const ls = play!.text.split("\n");
+    const i = ls.findIndex((l) => l.trim().toLowerCase().replace(/,? (long|short)$/, "") === `setup ${setup}`);
+    let at = i;
+    for (let k = i + 1; k < ls.length && !/^\s*setup (?!.* is )/i.test(ls[k]!); k++) if (/^\s*(\d+[.)]? |repeat |only if )/i.test(ls[k]!)) at = k;
+    put({ ...spec, body: { ...play!, text: [...ls.slice(0, at + 1), `  only if ${line}`, ...ls.slice(at + 1)].join("\n") } });
+  };
   // After the coach's change: the test, as soon as nothing else is running.
   useEffect(() => {
     if (!again || busy) return;
     setAgain(false);
-    if (checked.success) void test();
+    if (ok) void test();
   });
   // What changed, and the test under it, into view: once the test is in, or could not be made.
   useEffect(() => {
@@ -422,18 +491,23 @@ export function StrategyEditor({ start, symbol, onClose, onSaved }: { start: Edi
   }, [again, busy]);
   const put = (s: StrategySpec) => {
     setWaiting(null);
-    const next = { ...s, ...(spec.basedOn && !s.basedOn ? { basedOn: spec.basedOn } : {}) };
+    // Written for the other family of modes: that one comes to the front, and this one's work is kept.
+    const here = turnTo(spec, family(s.body));
+    const sketch = here.body.kind === "playbook" && s.body.kind === "playbook" && !s.body.sketch ? here.body.sketch : undefined;
+    const next = { ...s, ...(here.kept ? { kept: here.kept } : {}), ...(sketch && s.body.kind === "playbook" ? { body: { ...s.body, sketch } } : {}), ...(spec.basedOn && !s.basedOn ? { basedOn: spec.basedOn } : {}) };
     if (norm(next) === now) return;
+    if (family(s.body) !== family(spec.body)) setMode(family(s.body) === "rules" ? "rules" : "playbook");
     setUndo((u) => [...u, { spec, result, tested }]);
     setSpec(next);
     setAgain(true);
     look.current = true;
   };
-  const fromCoach = (s: StrategySpec, wasAsked: boolean) => (wasAsked && asked.current !== now ? setWaiting(s) : put(s));
+  const fromCoach = (s: StrategySpec, wasAsked: boolean) => (wasAsked && asked.current !== runs ? setWaiting(s) : put(s));
   const back = () => {
     const b = undo.at(-1)!;
     setUndo(undo.slice(0, -1));
     setAgain(false);
+    if (family(b.spec.body) !== family(spec.body)) setMode(family(b.spec.body) === "rules" ? "rules" : "playbook");
     setSpec(b.spec);
     setResult(b.result);
     setTested(b.tested);
@@ -442,14 +516,14 @@ export function StrategyEditor({ start, symbol, onClose, onSaved }: { start: Edi
   const [old, cur] = [was ? words(was.spec) : [], words(spec)];
   const gone = old.filter((l) => !cur.includes(l));
   const added = was ? cur.filter((l) => !old.includes(l)) : [];
-  const comparable = was?.result && was.tested === norm(was.spec) && result && tested === now && was.result.symbol === result.symbol && was.result.cost === result.cost;
+  const comparable = was?.result && was.tested === running(was.spec) && result && tested === runs && was.result.symbol === result.symbol && was.result.cost === result.cost;
   const inds = rules?.indicators ?? [];
   const steps = rules?.steps ?? [];
   const setInd = (n: number, i: StrategyIndicator) => setRules({ indicators: inds.map((x, k) => (k === n ? i : x)) });
 
   return (
     <div className="se-back" onKeyDown={(e) => e.key === "Escape" && close()}>
-      <div className="se" role="dialog" aria-modal="true" aria-label="Strategy editor">
+      <div className={`se ${mode === "rules" ? "" : "se-big"}`} role="dialog" aria-modal="true" aria-label="Strategy editor">
         <header className="se-head">
           <input className="se-name" autoFocus={!spec.name} aria-label="Name" placeholder="Name your strategy" maxLength={60} value={spec.name} onChange={(e) => setSpec({ ...spec, name: e.target.value })} />
           <span className="se-state">{id ? `${dirty ? "changed since" : "saved as"} version ${version}` : start.origin}</span>
@@ -470,11 +544,11 @@ export function StrategyEditor({ start, symbol, onClose, onSaved }: { start: Edi
             Coach
           </button>
           {id && (
-            <button type="button" className="btn" disabled={!!busy || !checked.success} onClick={() => void save(true)}>
+            <button type="button" className="btn" disabled={!!busy || !ok} onClick={() => void save(true)}>
               Save as new
             </button>
           )}
-          <button type="button" className="btn se-save" disabled={!!busy || !checked.success || (!dirty && !!id)} onClick={() => void save(false)}>
+          <button type="button" className="btn se-save" disabled={!!busy || !ok || (!dirty && !!id)} onClick={() => void save(false)}>
             {busy === "save" ? "Saving…" : id ? `Save version ${(version ?? 0) + 1}` : "Save"}
           </button>
           <button type="button" className="btn" onClick={close} aria-label="Close the editor">
@@ -486,8 +560,8 @@ export function StrategyEditor({ start, symbol, onClose, onSaved }: { start: Edi
           <EditorCoach
             chat={start.chat}
             screen={() => {
-              asked.current = now;
-              return editorScreen({ spec, ...(id && version ? { version } : {}), dirty, problems, result, current: tested === now });
+              asked.current = runs;
+              return editorScreen({ spec, mode, ...(id && version ? { version } : {}), dirty, problems, result, current: tested === runs, ...(found ? { found: found.r, foundCurrent: found.text === play?.text } : {}) });
             }}
             onRules={fromCoach}
           />
@@ -503,13 +577,65 @@ export function StrategyEditor({ start, symbol, onClose, onSaved }: { start: Edi
             </button>
           </p>
         )}
-        <div className="se-cols">
+        <nav className="pb-modes" aria-label="Ways to work on it">
+          {MODES.map(([m, label, title]) => (
+            <button key={m} type="button" title={title} aria-pressed={mode === m} className={`btn ${mode === m ? "se-on-now" : ""}`} onClick={() => go(m)}>
+              {label}
+            </button>
+          ))}
+          <button type="button" className="btn" disabled title="Next: code in a sandbox, for what the playbook has no words for">
+            Code
+          </button>
+          <span className="se-none">
+            Runs: {family(spec.body) === "rules" ? "the rules" : "the playbook"}
+            {(family(spec.body) === "rules" ? spec.kept?.playbook : spec.kept?.rules) ? `. Your ${family(spec.body) === "rules" ? "playbook is" : "rules are"} kept with it.` : ""}
+          </span>
+        </nav>
+        <div className={`se-cols ${mode === "sketch" ? "pb-one" : ""}`}>
+          {mode === "sketch" && (
+            <div className="pb-top">
+              <Sketch
+                sketch={play?.sketch}
+                symbol={on.trim().toUpperCase()}
+                bands={book.bands}
+                text={play?.text ?? ""}
+                viewing={viewing}
+                onView={setViewing}
+                onChange={(s) => {
+                  if (play?.sketch && s.day !== play.sketch.day) setUndo((u) => [...u, { spec, result, tested }]);
+                  setSketch(s);
+                }}
+              />
+            </div>
+          )}
           <div className="se-build">
+            {play && mode !== "form" && (
+              <section>
+                <header>
+                  <h3>{mode === "sketch" ? "The script it makes" : "The playbook"}</h3>
+                  {mode === "sketch" && byHand && (
+                    <button
+                      type="button"
+                      className="btnTiny"
+                      title="Undo brings back what is there now"
+                      onClick={() => {
+                        setUndo((u) => [...u, { spec, result, tested }]);
+                        setText(drawn(play.sketch));
+                      }}
+                    >
+                      Write it from the drawing again
+                    </button>
+                  )}
+                </header>
+                <Script text={play.text} onChange={setText} rows={mode === "sketch" ? 16 : 24} words={mode === "playbook"} />
+              </section>
+            )}
+            {play && mode === "form" && <Form text={play.text} onChange={setText} />}
             <label className="se-field se-wide">
               <span>What it is for</span>
               <textarea rows={2} maxLength={2000} value={spec.description} onChange={(e) => setSpec({ ...spec, description: e.target.value })} />
             </label>
-            {body.kind === "builtin" ? (
+            {body.kind === "playbook" ? null : body.kind === "builtin" ? (
               <section>
                 <h3>Settings of {body.base}</h3>
                 <p className="se-none">With a tolerance this one weighs distances, which rules cannot say, so a copy keeps the built-in and changes its settings.</p>
@@ -599,12 +725,12 @@ export function StrategyEditor({ start, symbol, onClose, onSaved }: { start: Edi
                 </>
               )}
             </div>
-            <section className="se-said">
+            {(!play || was) && <section className="se-said">
               <header>
-                <h3>In plain words</h3>
+                <h3>{play ? "What changed" : "In plain words"}</h3>
                 {was && (
                   <button type="button" className="btnTiny" onClick={back}>
-                    Undo the coach's change
+                    Undo
                   </button>
                 )}
               </header>
@@ -614,13 +740,37 @@ export function StrategyEditor({ start, symbol, onClose, onSaved }: { start: Edi
                     <del>{l}</del>
                   </li>
                 ))}
-                {cur.map((l) => (
+                {(play ? added : cur).map((l) => (
                   <li key={l} className={added.includes(l) ? "se-new" : ""}>
                     {l}
                   </li>
                 ))}
               </ul>
-            </section>
+            </section>}
+            {play && (
+              <section className="pb-findbox">
+                <header>
+                  <h3>Find it on your stored days</h3>
+                  <button type="button" className="btn" disabled={!!busy || !ok} onClick={() => void find()}>
+                    {busy === "find" ? "Looking…" : "Find"}
+                  </button>
+                </header>
+                {found ? (
+                  <Found
+                    r={found.r}
+                    stale={found.text !== play.text}
+                    drawn={play.sketch?.marks.length ? play.sketch.day : undefined}
+                    onView={(v) => {
+                      setMode("sketch");
+                      setViewing(v);
+                    }}
+                    onAdd={addOnly}
+                  />
+                ) : (
+                  <p className="se-none">Every time it happened, what followed, and what was different when it worked.</p>
+                )}
+              </section>
+            )}
             <section>
               <header>
                 <h3>Test on your stored days</h3>
@@ -628,13 +778,13 @@ export function StrategyEditor({ start, symbol, onClose, onSaved }: { start: Edi
                 <span className="se-inline">
                   $<Num label="Cost a share, each way" value={cost} step={0.005} min={0} width={70} onChange={setCost} /> a share
                 </span>
-                <button type="button" className="btn" disabled={!!busy || !checked.success} onClick={() => void test()}>
+                <button type="button" className="btn" disabled={!!busy || !ok} onClick={() => void test()}>
                   {busy === "test" ? "Testing…" : "Test"}
                 </button>
               </header>
               {result ? (
-                <div className={tested === now ? "" : "se-old"}>
-                  {tested !== now && <p className="se-none">{busy === "test" ? "Testing the new rules…" : "The rules changed since this test."}</p>}
+                <div className={tested === runs ? "" : "se-old"}>
+                  {tested !== runs && <p className="se-none">{busy === "test" ? "Testing the new rules…" : "The rules changed since this test."}</p>}
                   {comparable && (
                     <p className="se-compare">
                       Before: {brief(was.result!)}. <b>Now: {brief(result)}</b>

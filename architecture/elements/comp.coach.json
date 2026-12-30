@@ -13,7 +13,8 @@
   ],
   "adr": [
     "0026",
-    "0029"
+    "0029",
+    "0030"
   ],
   "evidence": [
     "services/community/src/coach.ts",

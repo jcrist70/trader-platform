@@ -28,7 +28,7 @@ import type {
 } from '../../packages/shared/src/index.ts';
 import { RiskEngine } from '../../packages/risk-engine/src/index.ts';
 import { StrategyRuntime } from '../../packages/strategy-runtime/src/index.ts';
-import type { StoredStrategy, StrategyResult } from '@tp/contracts';
+import type { StoredStrategy, PlaybookFindings, StrategyResult } from '@tp/contracts';
 import { describeSpec } from '../../packages/strategies/src/describe.ts';
 import { DEFAULT_STRATEGY_ID, getStrategyBundle, listStrategyCatalog, type StrategyBundle } from '../../packages/strategies/src/index.ts';
 import { copyOf, strategyFrom } from '../../packages/strategies/src/templates.ts';
@@ -278,6 +278,11 @@ export function platformAgent(w: Omit<Wiring, 'screen'>): TradeAgentApi & { clos
       save: (spec, id) => master<StoredStrategy>('POST', '/v1/strategies', { spec, ...(id ? { id } : {}) }),
       archive: async (id) => void (await master('POST', '/v1/strategies/archive', { id })),
       test: (what, o) => master<StrategyResult>('POST', '/v1/strategies/test', { ...what, ...o }),
+      day: async (sym, day) => {
+        const r = await master<{ symbol: string; day: string; days: string[]; bars: [number, number, number, number, number, number][] }>('GET', `/v1/strategies/day?symbol=${encodeURIComponent(sym)}${day ? `&day=${day}` : ''}`);
+        return { ...r, bars: r.bars.map(([time, open, high, low, close, volume]) => ({ symbol: r.symbol, time, open, high, low, close, volume })) };
+      },
+      find: (text, sym) => master<PlaybookFindings>('POST', '/v1/strategies/find', { text, symbol: sym }),
     },
     agent: {
       setEnabled: async (on) => {

@@ -65,6 +65,7 @@ export function describeRules(r: StrategyRules): string[] {
   return out;
 }
 export function describeSpec(s: StrategySpec): string[] {
+  if (s.body.kind === "playbook") return s.body.text.split("\n").map((l) => l.replace(/#.*$/, "").trim()).filter(Boolean);
   if (s.body.kind === "rules") return describeRules(s.body.rules);
   return [`The built-in ${s.body.base} with these settings: ${Object.entries(s.body.params).map(([k, v]) => `${k} ${String(v)}`).join(", ")}.`];
 }

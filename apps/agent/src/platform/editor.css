@@ -49,3 +49,4 @@
 .se-words { margin: 0; padding-left: 18px; line-height: 1.55; }
 .se-old { opacity: 0.6; }
 @media (max-width: 860px) { .se-cond { flex-wrap: wrap; } .se-back { padding: 0; } .se { height: 100%; border-radius: 0; } .se-cols { grid-template-columns: 1fr; overflow: auto; } .se-build, .se-side { overflow: visible; } .se-side { border-left: 0; } .se-head { flex-wrap: wrap; } }
+.newerBar { position: fixed; z-index: 80; left: 50%; bottom: 14px; transform: translateX(-50%); margin: 0; padding: 8px 14px; border-radius: 8px; background: #2b2411; border: 1px solid #6b5a22; color: #f3e2ae; display: flex; gap: 8px; align-items: center; font-size: 13px; }

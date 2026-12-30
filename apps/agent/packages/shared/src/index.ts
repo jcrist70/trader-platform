@@ -2,7 +2,7 @@
 
 /** @ta/shared — modes, quotes, bars, IPC contracts, feed labels */
 
-import type { StoredStrategy, StrategyResult, StrategySpec } from "@tp/contracts";
+import type { StoredStrategy, PlaybookFindings, StrategyResult, StrategySpec } from "@tp/contracts";
 
 export type Mode = "historic" | "backtest" | "paper" | "live";
 export type Side = "long" | "short";
@@ -396,6 +396,9 @@ export interface TradeAgentApi {
     save: (spec: StrategySpec, id?: string) => Promise<StoredStrategy>;
     archive: (id: string) => Promise<void>;
     test: (what: { id: string; version: number } | { spec: StrategySpec }, o: { symbol: string; cost: number }) => Promise<StrategyResult>;
+    /** A stored day's candles from the pre-market on, and which days there are; the latest without a day (0.33.0). */
+    day: (symbol: string, day?: string) => Promise<{ symbol: string; day: string; days: string[]; bars: ChartBar[] }>;
+    find: (text: string, symbol: string) => Promise<PlaybookFindings>;
   };
   agent: {
     setEnabled: (on: boolean) => Promise<{ ok: boolean; state: AgentState }>;

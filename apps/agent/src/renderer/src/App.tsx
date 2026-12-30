@@ -561,10 +561,32 @@ export function App() {
     setEditing(mine ? { spec, id: mine.id, version: mine.version, origin: "", changed: true, ...from } : { spec, origin: "drafted with the coach, not saved yet", ...from });
   }
 
+  // A page left open over an update runs the old version, and lacks what came since (0.33.0).
+  const [newer, setNewer] = useState("");
+  useEffect(() => {
+    const look = () =>
+      void fetch("/health").then((r) => (r.ok ? r.json() : {})).then((h: { version?: string }) => setNewer(h.version && h.version !== __TP_VERSION__ ? h.version : ""), () => undefined);
+    look();
+    const t = setInterval(look, 60_000);
+    window.addEventListener("focus", look);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener("focus", look);
+    };
+  }, []);
+
   const posLabel = summary.posLabel;
 
   return (
     <div className="app">
+      {newer && (
+        <p className="newerBar" role="status">
+          This page is version {__TP_VERSION__}; {newer} is running now. Save what you are working on, then
+          <button type="button" className="btnTiny" onClick={() => location.reload()}>
+            reload
+          </button>
+        </p>
+      )}
       <header className="topbar">
         <span className="brand">Trade Agent {__TP_VERSION__}</span>
         <span className="badge">Historic</span>

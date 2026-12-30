@@ -46,6 +46,7 @@
 | 0.30.0 | Rules that remember: the last trade, the position, named steps; JC BB 3's walk as rules; its walk no longer carries over between runs |
 | 0.31.0 | The coach inside the strategy editor: describe and tune; changes marked, tested again, undone; drafts of saved strategies open as changes |
 | 0.32.0 | BB Fade + Walk (in again at the same band after a turn at the middle and a walk along it), a built-in written as rules; "has been on for N candles" |
+| 0.33.0 | Modes in the strategy editor: Rules, Sketch (draw numbered moves on a real day), Playbook (stages as text), Form; Find with base rates and a chance level; the coach comes back by itself (ADR-0030) |
 
 ## Bugs worth remembering (and their rules)
 

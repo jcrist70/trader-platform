@@ -4,9 +4,9 @@
   "title": "Strategies as data",
   "status": "is",
   "milestone": "R3",
-  "rev": "0.32.0",
+  "rev": "0.33.0",
   "home": "services/master/src/strategy/strategies.ts",
-  "summary": "A person's own strategies: rules as data, run by one interpreter on finished candles, warm from the pre-market ones, with named steps, the position and the last trade to remember, through Trade Agent's runtime and risk check; kept in the person's own cell in versions that never change; tested on stored days at recorded prices with a stated cost; named with their version on every order in the record; drafted by the coach, also from inside the editor, and checked against the contract; shared in the community with results the platform measures itself. Code as a strategy, and selling, are planned (ADR-0029).",
+  "summary": "A person's own strategies: rules as data, run by one interpreter on finished candles, warm from the pre-market ones, with named steps, the position and the last trade to remember, through Trade Agent's runtime and risk check; or a playbook, stages in order as text, drawn on a real day's chart, typed or filled in as a form, beside the rules, with every time it happened found on the stored days (0.33.0); kept in the person's own cell in versions that never change; tested on stored days at recorded prices with a stated cost; named with their version on every order in the record; drafted by the coach, also from inside the editor, and checked against the contract; shared in the community with results the platform measures itself. Code as a strategy, and selling, are planned (ADR-0029).",
   "dependsOn": [
     "svc.master",
     "app.agent",
@@ -14,7 +14,8 @@
     "comp.record"
   ],
   "adr": [
-    "0029"
+    "0029",
+    "0030"
   ],
   "evidence": [
     "packages/contracts/src/strategy.ts",
@@ -23,6 +24,9 @@
     "apps/agent/packages/strategies/src/daytest.ts",
     "apps/agent/src/platform/StrategyEditor.tsx",
     "apps/agent/src/platform/EditorCoach.tsx",
+    "apps/agent/src/platform/playbook/Sketch.tsx",
+    "apps/agent/packages/strategies/src/playbook/lang.ts",
+    "apps/agent/packages/strategies/src/playbook/find.ts",
     "services/master/src/strategy/strategies.ts",
     "services/community/src/strategies.ts",
     "tests/strategy-rules.test.ts",

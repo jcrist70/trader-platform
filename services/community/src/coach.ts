@@ -17,6 +17,7 @@
  * - In a chat the coach may also read the person's other chats: the person can switch that off, and the owner sets
  *   how much of them, per person (Admin; no limit unless the owner sets one).
  */
+import { PLAYBOOK_GUIDE } from '../../../apps/agent/packages/strategies/src/playbook/guide.ts';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -141,11 +142,28 @@ const DRAFTING = `Drafting strategies for Trade Agent:
 - In the strategy editor (their screen then begins with "Strategy editor") they describe what they want and tune it with you. A strategy block in your answer goes straight into the editor in place of what is there and is tested at once; they see what changed and can undo it. So when they ask for a change, make it: write the whole strategy as it should now be, starting from what is in the editor now (they may have changed or undone things since your last answer), different only where they asked, with the same name and qty unless they say otherwise. If a detail is open, choose and say what you chose; ask first only when you cannot tell what they want. Beside the block say in one to three short sentences what you changed and what follows from it; do not repeat the rules, which they see. If they only ask something, answer without a block.
 - When they tune by the test's numbers: name the numbers you go by, say when they rest on few trades, and that rules fitted to these days look better on them than they will on others: days added after the version was saved are the fair test. Never promise a better result.
 - To change a strategy of theirs, start from its data on their screen, keep what they did not ask to change, and add "for":"<its id>" at the top of the JSON.
+${PLAYBOOK_GUIDE}
 - It is a draft: say that it is untested, and that Test shows what it would have done on their stored days. Never say that it works or what it will earn.`;
+
+const PLAY = /```playbook\s*\n([\s\S]*?)```/;
+/** A playbook is written as text, with its name above it; it goes on as a strategy block like any other. */
+function playbookBlock(text: string): string {
+  const m = PLAY.exec(text);
+  if (!m) return text;
+  const head: Record<string, string> = {};
+  const lines = m[1]!.split('\n');
+  while (lines.length && (/^(name|description|qty|for):/i.test(lines[0]!.trim()) || !lines[0]!.trim() || lines[0]!.trim() === '---')) {
+    const h = /^(name|description|qty|for):\s*(.*)$/i.exec(lines.shift()!.trim());
+    if (h) head[h[1]!.toLowerCase()] = h[2]!;
+  }
+  const spec = { ...(head.for ? { for: head.for } : {}), name: head.name || 'Playbook', description: head.description ?? '', qty: Number((head.qty ?? '').replace(/,/g, '')) || 100, body: { kind: 'playbook', text: lines.join('\n') } };
+  return text.replace(PLAY, () => `\`\`\`strategy\n${JSON.stringify(spec)}\n\`\`\``);
+}
 
 const BLOCK = /```strategy\s*\n([\s\S]*?)```/;
 /** The draft in an answer, checked: the answer with the draft in its final form, or what is wrong with it. */
-export function checkDraft(text: string): { text: string; draft?: { spec: StrategySpec; for?: string } } | { error: string } {
+export function checkDraft(answer: string): { text: string; draft?: { spec: StrategySpec; for?: string } } | { error: string } {
+  const text = playbookBlock(answer);
   const m = BLOCK.exec(text);
   if (!m) return { text };
   let j: Record<string, unknown>;
@@ -769,7 +787,7 @@ export class Coach {
                   }
                   this.log('coach_draft_wrong', { thread: t.id, error: c.error });
                   if (tries === 2) {
-                    answer = `${answer.replace(BLOCK, '').trim()}\n\n(The rules I wrote for this do not check out: ${c.error}. Ask me to try again, or build it in the editor.)`;
+                    answer = `${answer.replace(BLOCK, '').replace(PLAY, '').trim()}\n\n(The rules I wrote for this do not check out: ${c.error}. Ask me to try again, or build it in the editor.)`;
                     break;
                   }
                   const again = await this.complete({ fixed: fixed(budget), now }, [...asked, { role: 'assistant', content: answer }, { role: 'user', content: `[From the platform, not the person] The strategy block does not check out: ${c.error}. Send your whole answer again with the block put right, and do not mention this.` }], onText, key);
