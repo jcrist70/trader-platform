@@ -555,7 +555,7 @@ export function StrategyEditor({ start, symbol, onClose, onSaved }: { start: Edi
             ✕
           </button>
         </header>
-        {(err || problems.length > 0) && <p className="se-err">{err || `To save: ${problems.join("; ")}.`}</p>}
+        {(err || problems.length > 0) && <p className={err || text === undefined || text.trim() ? "se-err" : "se-err se-todo"}>{err || `To save: ${problems.join("; ")}.`}</p>}
         {coach && (
           <EditorCoach
             chat={start.chat}
@@ -602,7 +602,7 @@ export function StrategyEditor({ start, symbol, onClose, onSaved }: { start: Edi
                 viewing={viewing}
                 onView={setViewing}
                 onChange={(s) => {
-                  if (play?.sketch && s.day !== play.sketch.day) setUndo((u) => [...u, { spec, result, tested }]);
+                  if (play?.sketch?.marks.length && s.day !== play.sketch.day) setUndo((u) => [...u, { spec, result, tested }]);
                   setSketch(s);
                 }}
               />

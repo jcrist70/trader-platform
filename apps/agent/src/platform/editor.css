@@ -10,6 +10,7 @@
 .se .se-save { background: #1d5fa8; border-color: #3b82c4; color: #fff; }
 .se .se-save:disabled { background: #16222f; border-color: #2a3542; color: #7f8fa1; }
 .se-err { margin: 0; padding: 7px 14px; background: #2a1a1d; color: #fecaca; }
+.se-err.se-todo { background: #14202b; color: #9fb0c2; }
 .se .se-on-now { border-color: #e6c66a; color: #e6c66a; }
 .se-coach { flex: none; height: 108px; border-bottom: 1px solid #22303d; background: #0b0f14; display: flex; } .se-coach.said { height: clamp(150px, 27vh, 230px); }
 .se-coach iframe { flex: 1; border: 0; } .se-coach .se-none { margin: auto; }

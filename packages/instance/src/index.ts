@@ -6,7 +6,7 @@
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
-import { chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { homedir, hostname, networkInterfaces, platform, tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -244,6 +244,40 @@ export class FileSecretStore implements SecretStore {
     if (!existsSync(this.file)) return {};
     return JSON.parse(readFileSync(this.file, 'utf8')) as Record<string, string>;
   }
+  /**
+   * One process at a time reads, changes and writes (0.33.1). Two services of a new cell make their tokens at the same
+   * moment; without this the later write put back a file without the other's token. A lock left by a process that died
+   * is taken over after two seconds: the work under it takes milliseconds.
+   */
+  private change(f: (all: Record<string, string>) => boolean): boolean {
+    const lock = `${this.file}.lock`;
+    mkdirSync(join(this.file, '..'), { recursive: true });
+    for (;;) {
+      try {
+        closeSync(openSync(lock, 'wx', 0o600));
+        break;
+      } catch (err) {
+        if (!['EEXIST', 'EPERM', 'EACCES', 'EBUSY'].includes((err as NodeJS.ErrnoException).code ?? '')) throw err;
+        const age = (() => {
+          try {
+            return Date.now() - statSync(lock).mtimeMs;
+          } catch {
+            return 0;
+          }
+        })();
+        if (age > 2000) rmSync(lock, { force: true });
+        else Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+      }
+    }
+    try {
+      const all = this.read();
+      const changed = f(all);
+      if (changed) this.write(all);
+      return changed;
+    } finally {
+      rmSync(lock, { force: true });
+    }
+  }
   private write(all: Record<string, string>): void {
     const tmp = `${this.file}.${process.pid}.tmp`;
     writeFileSync(tmp, JSON.stringify(all, null, 2), { mode: 0o600 });
@@ -254,17 +288,14 @@ export class FileSecretStore implements SecretStore {
     return this.read()[`${this.namespace}/${name}`];
   }
   set(name: string, value: string): void {
-    const all = this.read();
-    all[`${this.namespace}/${name}`] = value;
-    this.write(all);
+    this.change((all) => {
+      all[`${this.namespace}/${name}`] = value;
+      return true;
+    });
   }
   delete(name: string): boolean {
-    const all = this.read();
     const key = `${this.namespace}/${name}`;
-    if (!(key in all)) return false;
-    delete all[key];
-    this.write(all);
-    return true;
+    return this.change((all) => key in all && delete all[key]);
   }
 }
 

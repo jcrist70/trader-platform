@@ -77,3 +77,27 @@ test('replaceFile swaps a file in place', () => {
   assert.equal(readFileSync(join(dir, 'a'), 'utf8'), 'new');
   assert.equal(existsSync(join(dir, 'a.tmp')), false);
 });
+
+test('the file key store: services that write at the same moment lose nothing', async () => {
+  const { spawn } = await import('node:child_process');
+  const { FileSecretStore } = await import('@tp/instance');
+  const { mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const root = mkdtempSync(join(tmpdir(), 'tp-keys-'));
+  // Eight processes, each waiting for the same moment, each with ten names of its own.
+  const code = `import { FileSecretStore } from '@tp/instance'; const s = new FileSecretStore(process.argv[1], 'ns'); while (Date.now() < Number(process.argv[3])); for (let i = 0; i < 10; i++) s.set('token.' + process.argv[2] + '-' + i, 'v' + i);`;
+  const at = String(Date.now() + 3000);
+  const codes = await Promise.all(Array.from({ length: 8 }, (_, n) => new Promise((ok) => spawn(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', code, root, String(n), at], { cwd: join(import.meta.dirname, '..'), stdio: 'inherit' }).on('exit', ok))));
+  assert.deepEqual(codes, Array(8).fill(0));
+  const store = new FileSecretStore(root, 'ns');
+  const lost = Array.from({ length: 80 }, (_, k) => `token.${Math.floor(k / 10)}-${k % 10}`).filter((name) => store.get(name) === undefined);
+  assert.deepEqual(lost, []);
+  assert.equal(store.delete('token.0-0'), true);
+  assert.equal(store.delete('token.0-0'), false);
+  // A lock left by a process that died does not hold the next one up for good.
+  writeFileSync(join(root, 'secrets', 'store.json.lock'), '');
+  const t0 = Date.now();
+  store.set('token.after', 'x');
+  assert.equal(store.get('token.after'), 'x');
+  assert.ok(Date.now() - t0 < 5000);
+});

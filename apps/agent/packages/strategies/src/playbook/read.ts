@@ -3,7 +3,7 @@
  * candles under it and offers the ways of saying it that were true there, the closest first; the person chooses. What
  * it writes is then run on that very day, to see whether it finds what was drawn.
  */
-import type { StrategyMark } from "@tp/contracts";
+import type { StrategyMark, StrategySketch } from "@tp/contracts";
 import type { ChartBar } from "@ta/shared";
 import { condition, type Level, parsePlaybook } from "./lang.js";
 import { type Around, Market, NOTHING } from "./market.js";
@@ -33,6 +33,14 @@ export function indexAt(bars: ChartBar[], t: number): number {
   let best = 0;
   for (let i = 1; i < bars.length; i++) if (Math.abs(bars[i]!.time - t) < Math.abs(bars[best]!.time - t)) best = i;
   return best;
+}
+/** The part of a day to show: where it was drawn, as it was drawn; without a drawing, the first two hours of the session. */
+export function viewOf(bars: ChartBar[], open: number, sketch: StrategySketch | undefined): [number, number] {
+  if (sketch?.marks.length && sketch.to > sketch.from) {
+    const [a, b] = [indexAt(bars, sketch.from), indexAt(bars, sketch.to) + 1];
+    if (b - a >= 10) return [a, b];
+  }
+  return [Math.max(0, Math.min(open, bars.length - 120)), Math.min(bars.length, Math.max(open, 0) + 120)];
 }
 const best = (all: Reading[]) => {
   const seen = new Set<string>();

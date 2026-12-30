@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { StrategyMark, StrategySketch } from "@tp/contracts";
 import type { ChartBar } from "@ta/shared";
 import { Market, startsAt } from "../../../packages/strategies/src/playbook/market.js";
-import { checkSketch, indexAt, readMark } from "../../../packages/strategies/src/playbook/read.js";
+import { checkSketch, indexAt, readMark, viewOf } from "../../../packages/strategies/src/playbook/read.js";
 import { sessionOpen } from "../../../packages/strategies/src/playbook/run.js";
 
 type Tool = "draw" | "long" | "short" | "out" | "expect";
@@ -46,12 +46,15 @@ export function Sketch({ sketch, symbol, bands, text, viewing, onView, onChange 
   const [hover, setHover] = useState<number | null>(null);
   const [on, setOn] = useState("");
   const svg = useRef<SVGSVGElement>(null);
+  const asked = useRef(0);
   const want = viewing?.day ?? sketch?.day;
   const sym = sketch?.symbol ?? symbol;
 
   const load = (s: string, d?: string) => {
+    // Only the latest day asked for is shown, however the answers come in.
+    const n = ++asked.current;
     setErr("");
-    window.ta.strategies.day(s, d).then(setDay, (e: Error) => setErr(e.message));
+    window.ta.strategies.day(s, d).then((x) => n === asked.current && setDay(x), (e: Error) => n === asked.current && setErr(e.message));
   };
   useEffect(() => {
     if (day && day.symbol === sym && (!want || day.day === want)) return;
@@ -68,8 +71,7 @@ export function Sketch({ sketch, symbol, bands, text, viewing, onView, onChange 
       const n = Math.max(80, (b - a) * 2);
       const from = Math.max(0, Math.round((a + b) / 2 - n / 2));
       setWin([from, Math.min(bars.length, from + n)]);
-    } else if (sketch && sketch.day === day?.day) setWin([indexAt(bars, sketch.from), indexAt(bars, sketch.to) + 1]);
-    else setWin([market.open, Math.min(bars.length, market.open + 120)]);
+    } else setWin(viewOf(bars, market.open, sketch?.day === day?.day ? sketch : undefined));
   }, [day, viewing]);
 
   const [a, b] = win;
@@ -171,7 +173,7 @@ export function Sketch({ sketch, symbol, bands, text, viewing, onView, onChange 
         <span className="pb-gap" />
         <select
           aria-label="Day to draw on"
-          value={day?.day ?? ""}
+          value={want ?? day?.day ?? ""}
           disabled={!!viewing}
           onChange={(e) => {
             if (sketch?.marks.length && !confirm("Draw on another day? The marks on this one are cleared (Undo brings them back).")) return;
@@ -198,7 +200,7 @@ export function Sketch({ sketch, symbol, bands, text, viewing, onView, onChange 
         </button>
       </div>
       {err && <p className="se-err">{err}</p>}
-      {!err && !bars.length && <p className="se-none">Opening the day…</p>}
+      {!err && !bars.length && <p className="se-none">{day && (!want || day.day === want) ? "No candles are stored for this day. Choose another." : "Opening the day…"}</p>}
       {!!bars.length && (
         <svg
           ref={svg}

@@ -2,6 +2,18 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.33.1] — 2026-12-30 — choosing a day to draw on
+
+### Fixed
+
+- **Sketch: a day chosen from the list showed only its first candle.** It now opens on the first two hours of the session, or on the part where something is drawn. A day without stored candles says so, and choosing several days quickly shows the last one chosen.
+- An empty playbook is no longer shown as an error before anything is drawn.
+- **Two services writing the file key store at once** could lose one's token, and a new member's order engine then answered 503. Only where keys are kept in that file, which is what the tests use; the Mac's Keychain and AWS keep each key by itself.
+
+### How to see it
+
+- Trade Agent → *Copy and edit* → *Sketch* → choose another day. `pnpm test`: `playbook` (a day opens on a part one can draw on).
+
 ## [0.33.0] — 2026-12-30 — draw it: strategies as a picture, a playbook, a form, beside the rules
 
 ### Added

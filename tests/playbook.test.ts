@@ -13,7 +13,7 @@ import { findSpec } from '../apps/agent/packages/strategies/src/playbook/find.ts
 import { WORDS } from '../apps/agent/packages/strategies/src/playbook/guide.ts';
 import { condition, condText, parsePlaybook } from '../apps/agent/packages/strategies/src/playbook/lang.ts';
 import { Market, NOTHING } from '../apps/agent/packages/strategies/src/playbook/market.ts';
-import { checkSketch, readMark, writeSketch } from '../apps/agent/packages/strategies/src/playbook/read.ts';
+import { checkSketch, readMark, viewOf, writeSketch } from '../apps/agent/packages/strategies/src/playbook/read.ts';
 import { strategyFrom } from '../apps/agent/packages/strategies/src/templates.ts';
 import { etToEpoch } from '../services/master/src/market/replay.ts';
 
@@ -171,6 +171,21 @@ test('a drawing of five numbered moves becomes a playbook that finds the drawing
   const [t] = run(text, bars);
   assert.equal(t!.side, 'short');
   assert.equal(t!.exitWhy, 'touch lower band');
+});
+
+test('a day opens on a part one can draw on: the first two hours, or where it was drawn', () => {
+  const t0 = etToEpoch('2026-12-09', '04:00') / 1000;
+  const bars = Array.from({ length: 720 }, (_, i) => ({ symbol: 'RGTI', time: t0 + i * 60, open: 10, high: 10, low: 10, close: 10, volume: 1 }));
+  const sketch = { symbol: 'RGTI', day: '2026-12-09', from: 0, to: 0, marks: [] as StrategyMark[] };
+  // Just chosen, nothing drawn yet: it used to show the one candle of 04:00.
+  assert.deepEqual(viewOf(bars, 330, sketch), [330, 450]);
+  assert.deepEqual(viewOf(bars, 330, undefined), [330, 450]);
+  const mark: StrategyMark = { id: 'a', kind: 'point', t1: bars[400]!.time, p1: 10, t2: bars[400]!.time, p2: 10 };
+  assert.deepEqual(viewOf(bars, 330, { ...sketch, from: bars[380]!.time, to: bars[499]!.time, marks: [mark] }), [380, 500]);
+  assert.deepEqual(viewOf(bars, 330, { ...sketch, marks: [mark] }), [330, 450], 'marks without a part to show');
+  // A day that began late, or was cut short, is shown as far as it goes.
+  assert.deepEqual(viewOf(bars.slice(0, 340), 330, undefined), [220, 340]);
+  assert.deepEqual(viewOf(bars.slice(330, 350), 0, undefined), [0, 20]);
 });
 
 test('Find: every stage counted once, the expectation beside what happens anyway, and nothing claimed of random days', async () => {

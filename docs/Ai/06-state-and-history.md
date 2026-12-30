@@ -47,6 +47,7 @@
 | 0.31.0 | The coach inside the strategy editor: describe and tune; changes marked, tested again, undone; drafts of saved strategies open as changes |
 | 0.32.0 | BB Fade + Walk (in again at the same band after a turn at the middle and a walk along it), a built-in written as rules; "has been on for N candles" |
 | 0.33.0 | Modes in the strategy editor: Rules, Sketch (draw numbered moves on a real day), Playbook (stages as text), Form; Find with base rates and a chance level; the coach comes back by itself (ADR-0030) |
+| 0.33.1 | Sketch: a chosen day opens on its first two hours, not on one candle |
 
 ## Bugs worth remembering (and their rules)
 
