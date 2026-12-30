@@ -48,6 +48,7 @@
 | 0.32.0 | BB Fade + Walk (in again at the same band after a turn at the middle and a walk along it), a built-in written as rules; "has been on for N candles" |
 | 0.33.0 | Modes in the strategy editor: Rules, Sketch (draw numbered moves on a real day), Playbook (stages as text), Form; Find with base rates and a chance level; the coach comes back by itself (ADR-0030) |
 | 0.33.1 | Sketch: a chosen day opens on its first two hours, not on one candle |
+| 0.34.0 | Sketch on the TradingView chart (scroll, zoom, axes); marks can be moved, stretched, restyled, noted, deleted, undone |
 
 ## Bugs worth remembering (and their rules)
 

@@ -6,7 +6,7 @@
 import type { StrategyMark, StrategySketch } from "@tp/contracts";
 import type { ChartBar } from "@ta/shared";
 import { condition, type Level, parsePlaybook } from "./lang.js";
-import { type Around, Market, NOTHING } from "./market.js";
+import { type Around, Market, NOTHING, startsAt } from "./market.js";
 import { sessionOpen, Tracker, warmupOfBook } from "./run.js";
 
 export interface Reading {
@@ -34,13 +34,17 @@ export function indexAt(bars: ChartBar[], t: number): number {
   for (let i = 1; i < bars.length; i++) if (Math.abs(bars[i]!.time - t) < Math.abs(bars[best]!.time - t)) best = i;
   return best;
 }
-/** The part of a day to show: where it was drawn, as it was drawn; without a drawing, the first two hours of the session. */
+/** The part of a day to show: where it was drawn, as it was drawn; without a drawing, the session from open to close. */
 export function viewOf(bars: ChartBar[], open: number, sketch: StrategySketch | undefined): [number, number] {
   if (sketch?.marks.length && sketch.to > sketch.from) {
     const [a, b] = [indexAt(bars, sketch.from), indexAt(bars, sketch.to) + 1];
     if (b - a >= 10) return [a, b];
   }
-  return [Math.max(0, Math.min(open, bars.length - 120)), Math.min(bars.length, Math.max(open, 0) + 120)];
+  const from = Math.max(0, open);
+  const close = bars.findIndex((b, i) => i > from && startsAt(b.time) >= "16:00");
+  const to = close < 0 ? bars.length : close;
+  // A day that has hardly begun: what there is of it, with what came before.
+  return [Math.max(0, Math.min(from, to - 60)), to];
 }
 const best = (all: Reading[]) => {
   const seen = new Set<string>();

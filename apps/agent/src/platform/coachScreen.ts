@@ -78,7 +78,7 @@ function sketchText(k: StrategySketch): string {
   const kinds = { move: 'an arrow', point: 'a candle', in: 'where to get in', out: 'where to get out', expect: 'what should follow' };
   return `They drew it on ${k.symbol}, ${k.day}:\n${[...k.marks]
     .sort((a, b) => a.t1 - b.t1)
-    .map((m, i) => `${i + 1}. ${kinds[m.kind]}${m.side && m.kind === 'in' ? ` ${m.side}` : ''}, ${hm(m.t1)} at ${m.p1}${m.kind === 'move' ? ` to ${hm(m.t2)} at ${m.p2}` : ''}, read as "${m.line ?? 'nothing yet'}"`)
+    .map((m, i) => `${i + 1}. ${kinds[m.kind]}${m.side && m.kind === 'in' ? ` ${m.side}` : ''}, ${hm(m.t1)} at ${m.p1}${m.kind === 'move' ? ` to ${hm(m.t2)} at ${m.p2}` : ''}, read as "${m.line ?? 'nothing yet'}"${m.note ? `, their note on it: "${m.note}"` : ''}`)
     .join('\n')}`;
 }
 function foundText(f: PlaybookFindings): string {

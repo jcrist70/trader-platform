@@ -1,0 +1,39 @@
+/** Changing what is drawn (0.34.0): moving a mark, or one of its ends, by candles and by price. */
+import type { StrategyMark } from "@tp/contracts";
+import type { ChartBar } from "@ta/shared";
+import type { Market } from "../../../packages/strategies/src/playbook/market.js";
+import { indexAt, readMark } from "../../../packages/strategies/src/playbook/read.js";
+
+export type Part = "body" | "from" | "to";
+const cents = (p: number) => Number(p.toFixed(4));
+
+/** The mark with that part of it moved by so many candles and so much in price. It stays on the day; an arrow stays an arrow. */
+export function moved(m: StrategyMark, part: Part, di: number, dp: number, bars: ChartBar[]): StrategyMark {
+  const last = bars.length - 1;
+  let [i1, i2] = [indexAt(bars, m.t1), indexAt(bars, m.t2)];
+  let [p1, p2] = [m.p1, m.p2];
+  if (m.kind !== "move" || part === "body") {
+    const d = Math.max(-Math.min(i1, i2), Math.min(last - Math.max(i1, i2), di));
+    [i1, i2, p1, p2] = [i1 + d, i2 + d, p1 + dp, p2 + dp];
+  } else {
+    // Two candles apart at least, on whichever side of the other end it was brought to.
+    const apart = (to: number, other: number, was: number) => {
+      const at = Math.max(0, Math.min(last, to));
+      if (Math.abs(at - other) >= 2) return at;
+      const side = at === other ? Math.sign(was - other) || 1 : Math.sign(at - other);
+      const want = other + 2 * side;
+      return want < 0 || want > last ? other - 2 * side : want;
+    };
+    if (part === "from") [i1, p1] = [apart(i1 + di, i2, i1), p1 + dp];
+    else [i2, p2] = [apart(i2 + di, i1, i2), p2 + dp];
+  }
+  return { ...m, t1: bars[i1]!.time, t2: bars[i2]!.time, p1: cents(p1), p2: cents(p2) };
+}
+
+/** Read again where it now is: the words chosen for it stay if they are still true there. */
+export function reread(market: Market, m: StrategyMark, before: string[]): StrategyMark {
+  const reads = readMark(market, m, before);
+  const line = reads.some((r) => r.line === m.line) ? m.line : reads[0]?.line;
+  const { line: _old, ...rest } = m;
+  return line ? { ...rest, line } : rest;
+}

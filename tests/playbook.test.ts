@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { StrategySpec, type StrategyMark } from '@tp/contracts';
+import { StrategyMark as StrategyMarkSchema, StrategySpec, type StrategyMark } from '@tp/contracts';
 import type { ChartBar } from '../apps/agent/packages/shared/src/index.ts';
 import { testDay } from '../apps/agent/packages/strategies/src/daytest.ts';
 import { getStrategyBundle } from '../apps/agent/packages/strategies/src/index.ts';
@@ -15,6 +15,7 @@ import { condition, condText, parsePlaybook } from '../apps/agent/packages/strat
 import { Market, NOTHING } from '../apps/agent/packages/strategies/src/playbook/market.ts';
 import { checkSketch, readMark, viewOf, writeSketch } from '../apps/agent/packages/strategies/src/playbook/read.ts';
 import { strategyFrom } from '../apps/agent/packages/strategies/src/templates.ts';
+import { moved, reread } from '../apps/agent/src/platform/playbook/marks.ts';
 import { etToEpoch } from '../services/master/src/market/replay.ts';
 
 /** A made-up day: a seeded walk in cents, trending and turning. */
@@ -173,19 +174,48 @@ test('a drawing of five numbered moves becomes a playbook that finds the drawing
   assert.equal(t!.exitWhy, 'touch lower band');
 });
 
-test('a day opens on a part one can draw on: the first two hours, or where it was drawn', () => {
+test('a day opens on a part one can draw on: the session, or where it was drawn', () => {
   const t0 = etToEpoch('2026-12-09', '04:00') / 1000;
   const bars = Array.from({ length: 720 }, (_, i) => ({ symbol: 'RGTI', time: t0 + i * 60, open: 10, high: 10, low: 10, close: 10, volume: 1 }));
   const sketch = { symbol: 'RGTI', day: '2026-12-09', from: 0, to: 0, marks: [] as StrategyMark[] };
   // Just chosen, nothing drawn yet: it used to show the one candle of 04:00.
-  assert.deepEqual(viewOf(bars, 330, sketch), [330, 450]);
-  assert.deepEqual(viewOf(bars, 330, undefined), [330, 450]);
+  assert.deepEqual(viewOf(bars, 330, sketch), [330, 720]);
+  assert.deepEqual(viewOf([...bars, ...bars.map((b) => ({ ...b, time: b.time + 720 * 60 }))], 330, undefined), [330, 720], 'after hours are left out');
   const mark: StrategyMark = { id: 'a', kind: 'point', t1: bars[400]!.time, p1: 10, t2: bars[400]!.time, p2: 10 };
   assert.deepEqual(viewOf(bars, 330, { ...sketch, from: bars[380]!.time, to: bars[499]!.time, marks: [mark] }), [380, 500]);
-  assert.deepEqual(viewOf(bars, 330, { ...sketch, marks: [mark] }), [330, 450], 'marks without a part to show');
+  assert.deepEqual(viewOf(bars, 330, { ...sketch, marks: [mark] }), [330, 720], 'marks without a part to show');
   // A day that began late, or was cut short, is shown as far as it goes.
-  assert.deepEqual(viewOf(bars.slice(0, 340), 330, undefined), [220, 340]);
+  assert.deepEqual(viewOf(bars.slice(0, 340), 330, undefined), [280, 340]);
   assert.deepEqual(viewOf(bars.slice(330, 350), 0, undefined), [0, 20]);
+});
+
+test('what is drawn can be moved, stretched and restyled, and is read again where it then is', () => {
+  const bars = day(3, '2026-12-09');
+  const last = bars.length - 1;
+  const m = new Market({ period: 20, mult: 2 }).see(bars, 0);
+  const arrow: StrategyMark = { id: 'a', kind: 'move', t1: bars[40]!.time, p1: 10, t2: bars[50]!.time, p2: 10.5, color: '#ff00aa', width: 4, style: 'dotted', note: 'the walk' };
+  const at = (x: StrategyMark) => [bars.findIndex((b) => b.time === x.t1), x.p1, bars.findIndex((b) => b.time === x.t2), x.p2];
+  assert.deepEqual(at(moved(arrow, 'body', 5, 0.1, bars)), [45, 10.1, 55, 10.6]);
+  assert.deepEqual(at(moved(arrow, 'to', 5, 0.1, bars)), [40, 10, 55, 10.6]);
+  assert.deepEqual(at(moved(arrow, 'from', -5, -0.1, bars)), [35, 9.9, 50, 10.5]);
+  // It keeps its length at the ends of the day, and an end brought onto the other stays two candles off.
+  assert.deepEqual(at(moved(arrow, 'body', -999, 0, bars)), [0, 10, 10, 10.5]);
+  assert.deepEqual(at(moved(arrow, 'body', 9999, 0, bars)), [last - 10, 10, last, 10.5]);
+  assert.deepEqual(at(moved(arrow, 'to', -10, 0, bars)), [40, 10, 42, 10.5]);
+  assert.deepEqual(at(moved(arrow, 'to', -11, 0, bars)), [40, 10, 38, 10.5]);
+  const point: StrategyMark = { id: 'b', kind: 'point', t1: bars[60]!.time, p1: 10, t2: bars[60]!.time, p2: 10 };
+  assert.deepEqual(at(moved(point, 'body', 3, 0.02, bars)), [63, 10.02, 63, 10.02]);
+  // The words chosen for it stay where they are still true, and are replaced where they are not.
+  const second = readMark(m, arrow)[1]!.line;
+  assert.equal(reread(m, { ...arrow, line: second }, []).line, second);
+  const there = moved(arrow, 'body', 100, 0, bars);
+  assert.equal(reread(m, { ...there, line: 'touch premarket low' }, []).line, readMark(m, there)[0]?.line);
+  // How it looks is kept with it, and changes nothing in what it says.
+  const { color, width, style, note, ...plain } = { ...arrow, line: second };
+  assert.equal(writeSketch([{ ...arrow, line: second }]), writeSketch([plain]));
+  assert.deepEqual(StrategyMarkSchema.parse(arrow), arrow);
+  assert.throws(() => StrategyMarkSchema.parse({ ...arrow, color: 'url(x)' }));
+  assert.throws(() => StrategyMarkSchema.parse({ ...arrow, width: 9 }));
 });
 
 test('Find: every stage counted once, the expectation beside what happens anyway, and nothing claimed of random days', async () => {

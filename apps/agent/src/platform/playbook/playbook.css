@@ -8,11 +8,21 @@
 .pb-one > .se-build, .pb-one > .se-side { overflow: visible; }
 .pb-tools { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
 .pb-gap { flex: 1; }
-.pb-chart { width: 100%; display: block; background: #0b0f14; border: 1px solid #22303d; border-radius: 8px; touch-action: none; user-select: none; }
-.pb-draws { cursor: crosshair; }
-.pb-tick { font-size: 11px; fill: #8a9bad; }
-.pb-num { font-size: 22px; font-weight: 500; pointer-events: none; paint-order: stroke; stroke: #0b0f14; stroke-width: 4px; }
-.pb-mark { cursor: pointer; }
+.pb-chart { position: relative; isolation: isolate; height: clamp(320px, 52vh, 620px); min-height: 220px; resize: vertical; overflow: hidden; background: #0f1419; border: 1px solid #22303d; border-radius: 8px; user-select: none; outline: none; }
+.pb-chart:focus-visible { border-color: #3b5870; }
+.pb-plot { position: absolute; inset: 0; }
+.pb-layer { position: absolute; left: 0; top: 0; z-index: 4; overflow: hidden; pointer-events: none; touch-action: none; }
+.pb-layer .pb-mark { pointer-events: auto; } .pb-layer.pb-pen .pb-mark { pointer-events: none; } .pb-draws { touch-action: none; } .pb-draws .pb-plot td { cursor: crosshair; }
+.pb-end { fill: #0f1419; stroke-width: 2; cursor: grab; }
+.pb-legend { position: absolute; z-index: 5; left: 8px; right: 74px; top: 6px; display: flex; justify-content: space-between; gap: 12px; font-size: 11px; color: #c5d0dc; pointer-events: none; } .pb-legend i { font-style: normal; }
+.pb-edit { position: absolute; z-index: 6; left: 8px; top: 26px; display: flex; align-items: center; gap: 5px; padding: 4px 8px; background: #16212ce8; border: 1px solid #2f4558; border-radius: 8px; flex-wrap: wrap; max-width: calc(100% - 90px); }
+.pb-edit b { font-size: 12px; font-weight: 600; margin-right: 3px; white-space: nowrap; }
+.pb-swatch { width: 17px; height: 17px; padding: 0; border-radius: 50%; border: 2px solid transparent; background-clip: padding-box !important; cursor: pointer; } .pb-swatch[aria-pressed="true"] { border-color: #e5edf7; }
+.pb-edit input[type="color"] { width: 26px; height: 22px; padding: 0; border: 0; background: none; cursor: pointer; }
+.pb-edit select { padding: 2px 4px; font-size: 12px; } .se .pb-edit .pb-note { width: 150px; padding: 2px 6px; font-size: 12px; }
+.pb-keep { display: flex; align-items: center; gap: 4px; font-size: 12px; color: #9fb0c2; margin: 0 6px; white-space: nowrap; }
+.pb-num { font-size: 22px; font-weight: 500; pointer-events: none; paint-order: stroke; stroke: #0f1419; stroke-width: 4px; } .pb-said { font-size: 12px; font-weight: 400; }
+.pb-mark { cursor: move; }
 .pb-marks { display: grid; gap: 4px; margin-top: 8px; }
 .pb-row { display: flex; align-items: center; gap: 8px; padding: 3px 8px; border: 1px solid transparent; border-radius: 6px; }
 .pb-row.on { border-color: #2f4558; background: #121d28; }

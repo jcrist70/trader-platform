@@ -2,6 +2,24 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.34.0] — 2026-12-30 — Sketch: a TradingView chart, and marks that can be changed
+
+### Added
+
+- **The chart in Sketch is the TradingView chart of the other pages.** Drag to scroll, wheel or pinch to zoom, two fingers sideways to scroll, drag an axis to stretch it, double-click an axis to reset it. The wheel and the axes work while drawing too. *Session* and *All day* fit the day; its lower corner makes the chart taller.
+- **Marks can be changed.** Click one: drag it to move it, drag an end to stretch or turn it, and set its color, size, line and a note in the bar that opens. ⌫ deletes it, the arrow keys nudge it by a candle or a cent (ten with ⇧), ⌘Z and ⇧⌘Z undo and redo. A mark that was moved is read again where it now is; the words chosen for it stay if they are still true there.
+- *✥ Move* is the tool one starts with and returns to after a mark, as in Live Trader; *keep drawing* stays with the pen.
+- The coach is told the notes.
+
+### Changed
+
+- A day opens on the whole session, 09:30 to 16:00, instead of its first two hours.
+- Contracts 0.17.0: a mark may have a `color`, a `width` and a `style`. Drawings saved before are as they were.
+
+### How to see it
+
+- Trade Agent → *Copy and edit* → *Sketch*. `pnpm test`: `playbook` (what is drawn can be moved, stretched and restyled).
+
 ## [0.33.1] — 2026-12-30 — choosing a day to draw on
 
 ### Fixed

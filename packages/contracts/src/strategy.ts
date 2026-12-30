@@ -161,6 +161,10 @@ export const StrategyMark = z
     p2: z.number().finite(),
     line: z.string().max(200).optional(),
     note: z.string().max(300).optional(),
+    /** How it looks; without them, the color of its kind, 2 wide, solid (0.34.0). */
+    color: z.string().regex(/^#[0-9a-f]{6}$/).optional(),
+    width: z.number().int().min(1).max(4).optional(),
+    style: z.enum(['solid', 'dashed', 'dotted']).optional(),
   })
   .strict()
   .meta({ id: 'StrategyMark' });
