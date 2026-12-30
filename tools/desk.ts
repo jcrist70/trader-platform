@@ -4,6 +4,7 @@
  *   pnpm desk [--mode dev|prod] [--print]
  *   pnpm trader [--mode dev|prod] [--print]     Live Trader: Trader v01's screens on the platform (0.15.0)
  *   pnpm tutor  [--mode dev] [--print]          Tutor: tradeTutor v01's screens on the replay and the simulator (0.16.1)
+ *   pnpm agent  [--mode dev] [--print]          Trade Agent: tradeAgent v01's screens and agent on the replay and the simulator (0.25.1)
  *   pnpm stat   [--mode dev|prod] [--print]     tradeStat: the stored days, the record's trades, trendstat's studies (0.17.0)
  *
  * Reads the master's token from the instance's credential store and opens
@@ -45,7 +46,7 @@ const statsToken = stats ? openSecretStore(mode, root, process.env).get('token.s
 const app0 = argv.includes('--app') ? argv[argv.indexOf('--app') + 1] : undefined;
 const frag = new URLSearchParams({ t: token, ...(engine && engineToken ? { op: String(engine.port), ot: engineToken } : {}), ...(app0 === 'stat' && stats && statsToken ? { sp: String(stats.port), st: statsToken } : {}) });
 const app = argv.includes('--app') ? argv[argv.indexOf('--app') + 1] : undefined;
-const page = app === 'trader' || app === 'tutor' || app === 'stat' ? app : 'desk';
+const page = app === 'trader' || app === 'tutor' || app === 'stat' || app === 'agent' ? app : 'desk';
 if (page === 'tutor' && mode === 'prod') {
   console.error('The tutor practises on replayed sessions, which run in DEV only: pnpm tutor (without --mode prod).');
   process.exit(2);
@@ -65,4 +66,4 @@ child.on('error', () => {
 });
 child.unref();
 const missing = page === 'stat' ? (stats ? '' : '  (the stats service is not running, so Studies are off: pnpm dev starts it)') : engine ? '' : '  (the order engine is not running, so the account and ledger are empty)';
-console.log(`Opened the ${mode.toUpperCase()} ${page === 'trader' ? 'Live Trader' : page === 'tutor' ? 'Tutor' : page === 'stat' ? 'tradeStat' : 'desk'} at http://127.0.0.1:${rec.port}/${page}${missing}`);
+console.log(`Opened the ${mode.toUpperCase()} ${page === 'trader' ? 'Live Trader' : page === 'tutor' ? 'Tutor' : page === 'stat' ? 'Trade Stats' : page === 'agent' ? 'Trade Agent' : 'desk'} at http://127.0.0.1:${rec.port}/${page}${missing}`);

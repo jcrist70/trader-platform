@@ -37,7 +37,8 @@ interface Support {
 }
 
 /** Paths served by a person's own master: the tools' pages, their API and their stream. */
-const MASTER_PATHS = /^\/(trader|tutor|stat)(\/.*)?$|^\/desk$|^\/v1\/|^\/ws$/;
+// The pages and API a person's cell serves (Trade Agent, 0.25.1). Any other path is the community's.
+const MASTER_PATHS = /^\/(trader|tutor|stat|agent)(\/.*)?$|^\/desk$|^\/v1\/|^\/ws$/;
 const CELL_PREFIX = /^\/c\/(order-engine|stats)(\/.*)$/;
 
 export interface TlsSetup {

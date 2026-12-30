@@ -2,6 +2,22 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.25.1] — 2026-12-30 — Trade Agent opens
+
+### Fixed
+
+- **Trade Agent's tile opened another Community tab.** The gateway sends a short list of paths to a person's own cell: the tools' pages and the API. Everything else goes to the community. `/agent` was not on the list, so it got the Community page. It is now on the list.
+- In DEV, `/signin` knows `agent`, and `pnpm agent` opens Trade Agent as `pnpm tutor` opens the Tutor.
+
+### Changed
+
+- **The project's documents live in `docs/`** (moved by the owner): `docs/CHANGELOG.md`, `docs/REVS.md`, `docs/ROADMAP.md`, `docs/WINDOWS.md`, and the to-do lists in `docs/ToDos/`. `pnpm rev` reads the change log from there; the README, ADR-0006 and the registry point there.
+
+### How to see it
+
+- Tools → Trade Agent opens Trade Agent, with its own tab icon.
+- `pnpm test`: through the gateway, a member's `/tutor`, `/stat` and `/agent` are each their own page.
+
 ## [0.25.0] — 2026-12-29 — Trade Agent, first slice (R3)
 
 ### Added

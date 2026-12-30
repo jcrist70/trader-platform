@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * `pnpm rev` — record a rev (ADR-0006, REVS.md).
+ * `pnpm rev` — record a rev (ADR-0006, docs/REVS.md).
  *
  * Steps, in order; any failure fails the rev:
  *   1. version   root package.json version is valid, not behind the manifest, and has a CHANGELOG section
@@ -77,7 +77,7 @@ const cmp = (a, b) => {
 };
 
 const manifest = existsSync(MANIFEST) ? JSON.parse(readFileSync(MANIFEST, 'utf8')) : { runs: [] };
-const changelog = readFileSync(join(ROOT, 'CHANGELOG.md'), 'utf8').replace(/\r\n/g, '\n'); // CRLF-safe
+const changelog = readFileSync(join(ROOT, 'docs', 'CHANGELOG.md'), 'utf8').replace(/\r\n/g, '\n'); // CRLF-safe
 const section = (() => {
   const start = changelog.indexOf(`## [${version}]`);
   if (start < 0) return '';
@@ -91,7 +91,7 @@ const passed = [
     if (!/^\d+\.\d+\.\d+$/.test(version)) return { ok: false, note: `"${version}" is not x.y.z` };
     const highest = manifest.runs.map((r) => r.version).sort(cmp).at(-1);
     if (highest && cmp(version, highest) < 0) return { ok: false, note: `${version} is behind ${highest}; versions never go backwards` };
-    if (!section) return { ok: false, note: `CHANGELOG.md has no "## [${version}]" section` };
+    if (!section) return { ok: false, note: `docs/CHANGELOG.md has no "## [${version}]" section` };
     writeFileSync(join(OUT, 'CHANGELOG-section.md'), section + '\n');
     const rerun = manifest.runs.some((r) => r.version === version);
     return { ok: true, note: rerun ? `re-run of ${version}` : `new rev ${version}` };

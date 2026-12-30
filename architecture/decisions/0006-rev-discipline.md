@@ -5,7 +5,7 @@
 
 ## Decision
 
-A rev is a version bump in the root `package.json` with a matching `## [x.y.z]` section in `CHANGELOG.md`. That section lists what the rev delivers and how each item is observed.
+A rev is a version bump in the root `package.json` with a matching `## [x.y.z]` section in `docs/CHANGELOG.md`. That section lists what the rev delivers and how each item is observed.
 
 `pnpm rev` is the only way a rev is recorded. It runs, in order:
 
@@ -18,7 +18,7 @@ A rev is a version bump in the root `package.json` with a matching `## [x.y.z]` 
 
 then writes `proofs/revs/<version>/` with every output, a `SUMMARY.md`, and the generated specs, and appends a run entry with file hashes, Node version, platform, and git commit to `proofs/manifest.json`. Any failed step fails the rev, and the summary records which step failed.
 
-Rules (details in `REVS.md`):
+Rules (details in `docs/REVS.md`):
 
 - A rev does one thing that can be seen working.
 - The version never goes backwards; re-running the same version adds a run to the manifest and replaces that version's folder.

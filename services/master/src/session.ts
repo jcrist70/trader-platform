@@ -24,7 +24,7 @@ import { iconLink } from '@tp/service-kit/icons';
 const COOKIE = 'tpm';
 const MAX_AGE_S = 30 * 86_400;
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
-const APPS = ['desk', 'trader', 'tutor', 'stat'] as const;
+const APPS = ['desk', 'trader', 'tutor', 'stat', 'agent'] as const;
 
 function cookieOf(req: IncomingMessage): string | undefined {
   for (const part of (req.headers.cookie ?? '').split(';')) {

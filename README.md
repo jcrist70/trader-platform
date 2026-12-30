@@ -2,7 +2,7 @@
 
 Rev2 of the Trader platform: Trader, tradeTutor, and tradeAgent on one order engine, one master, and one set of contracts.
 
-What each stage delivers and where it stands: [ROADMAP.md](ROADMAP.md).
+What each stage delivers and where it stands: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Shape
 
@@ -22,7 +22,7 @@ apps (later)  ──REST · WSS · web URLs · callbacks──▶  order engine 
 
 ## First run
 
-Requires Node 22.4 or later and pnpm 10, on macOS or Windows (ADR-0009). On Windows, follow [WINDOWS.md](WINDOWS.md). The stats service also needs Python 3.10 or later with numpy, pandas, and scikit-learn (`pip install -r python/stats/requirements.txt`); without it, everything else runs and the stats service says what is missing.
+Requires Node 22.4 or later and pnpm 10, on macOS or Windows (ADR-0009). On Windows, follow [docs/WINDOWS.md](docs/WINDOWS.md). The stats service also needs Python 3.10 or later with numpy, pandas, and scikit-learn (`pip install -r python/stats/requirements.txt`); without it, everything else runs and the stats service says what is missing.
 
 ```sh
 pnpm install
@@ -239,7 +239,7 @@ The family's platform runs on AWS at https://trader.coindrivendev.com (ADR-0028)
 | `pnpm stats` | The stats service: status, build trendstat bars from recordings, list bars, run trendstat modules, smoke proof |
 | `pnpm secrets` | List, import, set, or delete credentials (never prints a value) |
 | `pnpm profiles` | List, add, or remove broker profiles |
-| `pnpm rev` | Record a rev (see `REVS.md`) |
+| `pnpm rev` | Record a rev (see `docs/REVS.md`) |
 
 ## Layout
 

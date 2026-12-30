@@ -110,6 +110,16 @@ test('gateway (0.20.0): everyone their own tools, nobody else’s', { timeout: 2
     // Anna's tools are hers: her cell starts on first use, with its own root, namespace and token.
     const first = await anna.call('GET', '/trader', undefined, { accept: 'text/html' });
     assert.equal(first.status, 200);
+    // Every tool page is her cell's, Trade Agent too (0.25.1: it used to fall through to the community's page).
+    for (const [path, title] of [['/tutor', 'Tutor'], ['/stat', 'Trade Stats'], ['/agent', 'Trade Agent']] as const) {
+      let r = await anna.call<{ text: string }>('GET', path, undefined, { accept: 'text/html' });
+      for (let i = 0; i < 100 && /Starting/.test(r.body.text); i++) {
+        await new Promise((ok) => setTimeout(ok, 150));
+        r = await anna.call<{ text: string }>('GET', path, undefined, { accept: 'text/html' });
+      }
+      assert.equal(r.status, 200, path);
+      assert.match(r.body.text, new RegExp(`<title>${title} `), `${path} is ${title}'s page`);
+    }
     const inst = (await anna.call<{ root: string; credentials: { namespace: string } }>('GET', '/v1/instance')).body;
     assert.equal(inst.root, annaRoot);
     assert.notEqual(inst.credentials.namespace, openSecretStore('test', root, { TP_SECRET_STORE: 'file' }).namespace);

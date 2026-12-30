@@ -18,6 +18,6 @@
     "tests/portability.test.ts",
     "tests/instance.test.ts",
     "tools/run.mjs",
-    "WINDOWS.md"
+    "docs/WINDOWS.md"
   ]
 }
