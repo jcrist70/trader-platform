@@ -45,6 +45,7 @@
 | 0.29.0 | Strategies start warm from the day's pre-market candles (live and in Test); VWAP and average volume from the open |
 | 0.30.0 | Rules that remember: the last trade, the position, named steps; JC BB 3's walk as rules; its walk no longer carries over between runs |
 | 0.31.0 | The coach inside the strategy editor: describe and tune; changes marked, tested again, undone; drafts of saved strategies open as changes |
+| 0.32.0 | BB Fade + Walk (in again at the same band after a turn at the middle and a walk along it), a built-in written as rules; "has been on for N candles" |
 
 ## Bugs worth remembering (and their rules)
 

@@ -54,7 +54,7 @@ const StrategyCompare = z
 export type StrategyCompare = z.infer<typeof StrategyCompare>;
 /** What a rule may ask besides prices (0.30.0): a step it remembers, what it holds, which way the last trade went. */
 const StrategyState = z.discriminatedUnion('k', [
-  z.object({ k: z.literal('step'), id: IndicatorId, is: z.boolean(), before: z.literal(true).optional() }).strict().meta({ description: 'A remembered step is on (is: true) or off. before: as it was before this candle.' }),
+  z.object({ k: z.literal('step'), id: IndicatorId, is: z.boolean(), before: z.literal(true).optional(), for: z.number().int().min(2).max(389).optional() }).strict().meta({ description: 'A remembered step is on (is: true) or off. before: as it was before this candle. for: it has been on for at least so many candles, this one and the one it went on with included.' }),
   z.object({ k: z.literal('holding'), side: z.enum(['long', 'short', 'nothing']), is: z.boolean() }).strict().meta({ description: 'What the strategy holds as the candle finishes.' }),
   z.object({ k: z.literal('last'), side: z.enum(['long', 'short']), is: z.boolean() }).strict().meta({ description: 'Which way today’s last trade went, the open one included. Before the first trade it was neither.' }),
 ]);
@@ -125,6 +125,7 @@ export const StrategyRules = z
         g.forEach((c, j) => {
           if (!isCompare(c)) {
             if (c.k === 'step' && !steps.has(c.id)) ctx.addIssue({ code: 'custom', path: [...where, i, j], message: `there is no step called "${c.id}"` });
+            if (c.k === 'step' && c.for && (!c.is || c.before)) ctx.addIssue({ code: 'custom', path: [...where, i, j, 'for'], message: 'how long it has been on can only be asked of a step that is on now' });
             return;
           }
           for (const s of ['a', 'b'] as const) {

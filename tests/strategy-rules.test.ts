@@ -10,6 +10,7 @@ import type { ChartBar } from '../apps/agent/packages/shared/src/index.ts';
 import { testDay, testSpec } from '../apps/agent/packages/strategies/src/daytest.ts';
 import { describeSpec } from '../apps/agent/packages/strategies/src/describe.ts';
 import { getStrategyBundle, STRATEGY_CATALOG } from '../apps/agent/packages/strategies/src/index.ts';
+import { bollingerAt } from '../apps/agent/packages/strategies/src/indicators.ts';
 import { createRulesStrategy } from '../apps/agent/packages/strategies/src/rules.ts';
 import { copyOf, strategyFrom } from '../apps/agent/packages/strategies/src/templates.ts';
 import { editorScreen } from '../apps/agent/src/platform/coachScreen.ts';
@@ -171,6 +172,45 @@ test('out at the middle, and not in again until the other band: the last trade',
   assert.ok(describeSpec({ format: 1, name: 'x', description: '', qty: 1, body: { kind: 'rules', rules: other } }).includes('Go long when close at or below 9 and the last trade was not a long.'));
 });
 
+test('BB Fade + Walk: at the same band again only after a turn at the middle and three candles along it', () => {
+  const { meta, strategy } = getStrategyBundle('bb-fade-walk-10')!;
+  const kinds = { first: 0, walk: 0 };
+  for (let seed = 1; seed <= 60; seed++) {
+    const bars = day(seed);
+    // The candle that decided: the one before the candle it was filled on.
+    const at = (t: string) => bars.findIndex((b) => new Date(b.time * 1000).toLocaleTimeString('en-GB', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit' }) === t) - 1;
+    const closes = bars.map((b) => b.close);
+    const bb = bars.map((_, i) => bollingerAt(closes, i, 10, 1.5));
+    const trades = testDay(strategy, { ...meta.defaultParams, qty: 100 }, 100, 0, 'd', bars);
+    trades.forEach((t, n) => {
+      const long = t.side === 'long';
+      const i = at(t.in);
+      const near = (j: number) => (long ? bars[j]!.low <= bb[j]!.lower : bars[j]!.high >= bb[j]!.upper);
+      const far = (j: number) => (long ? bars[j]!.high >= bb[j]!.upper : bars[j]!.low <= bb[j]!.lower);
+      const mid = (j: number) => (long ? bars[j]!.high >= bb[j]!.mid : bars[j]!.low <= bb[j]!.mid);
+      assert.ok(near(i), `${seed} ${t.in}: at its band`);
+      if (!/has been on for 3 candles/.test(t.why)) {
+        kinds.first += 1;
+        assert.notEqual(trades[n - 1]?.side, t.side, `${seed} ${t.in}: by turns, unless it walked`);
+        return;
+      }
+      kinds.walk += 1;
+      // Checked from the candles alone: back to the last candle that saw the middle, three or more along the band since,
+      // never two away from it running, and before that the same band, with the other one not reached in between.
+      let j = i;
+      while (!mid(j)) j--;
+      let from = i;
+      while (from > j && (near(from) || near(from - 1))) from--;
+      const since = Array.from({ length: i - from + 1 }, (_, k) => from + k).filter((k) => k >= j);
+      assert.ok(since.length >= 3 && !mid(i) && since.filter(near).length >= 2, `${seed} ${t.in}: walked`);
+      let b = j - 1;
+      while (b >= 11 && !near(b) && !far(b)) b--;
+      assert.ok(b < 11 || near(b), `${seed} ${t.in}: from this band, not the other`);
+    });
+  }
+  assert.ok(kinds.first > 100 && kinds.walk > 100, JSON.stringify(kinds));
+});
+
 test('a step: on, off, how long it lasts, before this candle, and off again at every start', () => {
   const asked = (r: StrategyRules, bars: ChartBar[], held = 0) => {
     const s = createRulesStrategy({ id: 't', version: '1', qty: 1, rules: r });
@@ -182,6 +222,10 @@ test('a step: on, off, how long it lasts, before this candle, and off again at e
   assert.equal(asked(rules({ long: never, steps: [dip] }), b), '01110011111');
   assert.equal(asked(rules({ long: never, steps: [{ ...dip, off: [], lasts: 2 }] }), b), '01110011110', 'two candles after it last held');
   assert.equal(asked(rules({ long: never, steps: [{ ...dip, on: [[px('close', '<', 9), { k: 'holding', side: 'nothing', is: true }]] }] }), b, 100), '00000000000', 'not while holding');
+  // Since when: three candles, counted from the one it went on with, and from the start again once it was off.
+  const long3 = rules({ steps: [dip], long: [[{ k: 'step', id: 'dip', is: true, for: 3 }]], exitLong: [[px('close', '>', 11)]] });
+  assert.deepEqual(run(long3, closes(10, 8, 10, 12, 8, 8, 10, 10, 12, 12)).map((t) => t.in), ['09:39'], 'two candles were not enough the first time');
+  assert.ok(describeSpec({ format: 1, name: 'x', description: '', qty: 1, body: { kind: 'rules', rules: long3 } }).includes('Go long when “dip” has been on for 3 candles or more.'));
   // In two moves: a dip, then a candle above 10.5 that was not the dip itself.
   const two = rules({ steps: [dip], long: [[{ k: 'step', id: 'dip', is: true, before: true }, px('close', '>', 10.5)]], exitLong: [[px('close', '<', 9)]] });
   assert.deepEqual(run(two, closes(10.6, 10, 8, 10, 10.6, 10.7, 10.7)).map((t) => t.in), ['09:37'], 'the first 10.6 had no dip before it');
@@ -209,6 +253,7 @@ test('what a spec may not be is said in words', () => {
   assert.match(bad({ kind: 'rules', rules: rules({ steps: [{ ...step, on: [], name: 'the dip' }] }) }), /say when the step "the dip" goes on/);
   assert.match(bad({ kind: 'rules', rules: rules({ long: [[{ k: 'step', id: 'nope', is: true }]] }) }), /there is no step called "nope"/);
   assert.match(bad({ kind: 'rules', rules: rules({ steps: [{ ...step, on: [[{ a: { k: 'ind', id: 'ema9' }, op: '>', b: { k: 'num', value: 1 } }]] }] }) }), /there is no indicator called "ema9"/);
+  assert.match(bad({ kind: 'rules', rules: rules({ steps: [step], long: [[{ k: 'step', id: 'dip', is: false, for: 3 }]] }) }), /can only be asked of a step that is on now/);
   // A condition is one of two shapes; what is said is about the one that was meant.
   const says = (cond: unknown) => {
     const r = StrategySpec.safeParse({ format: 1, name: 'x', description: '', qty: 1, body: { kind: 'rules', rules: { ...rules({}), long: [[cond]] } } });

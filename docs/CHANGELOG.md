@@ -2,6 +2,18 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.32.0] — 2026-12-30 — the walk back along the same band
+
+### Added
+
+- **BB Fade + Walk 10×1.5σ,** a new built-in, written as rules. It fades the outer bands and gets out when a candle touches the middle one. Then it waits for the opposite band, with one exception: turned away at the middle, back at the band it came from, and walking along it for three candles, it gets in there again. Each stage comes on a later candle than the one before; a close through the middle, or the opposite band, cancels it. *Copy and edit* opens all of it.
+- **How long a step has been on,** as a condition: *has been on for … candles*. The count starts again when the step goes off. The coach can draft it.
+
+### How to see it
+
+- Tools → Trade Agent → strategy *BB Fade + Walk 10×1.5σ (L/S)*; the walk's length is in *Go long* and *Go short*.
+- `pnpm test`: `strategy-rules` (every entry on 60 made-up days checked again from the candles alone; how long a step has been on).
+
 ## [0.31.0] — 2026-12-30 — describe it, and tune it, in the strategy editor
 
 ### Added

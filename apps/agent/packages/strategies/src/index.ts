@@ -6,6 +6,7 @@
 import type { RiskMandate, Strategy, StrategyCatalogItem, StrategyParams } from "@ta/shared";
 import { createBbBoundaryStrategy } from "./bbBoundary.js";
 import { createBbFadeStrategy } from "./bbFade.js";
+import { createBbWalkStrategy } from "./bbWalk.js";
 import { createBreakoutStrategy } from "./breakout.js";
 import { createEmaCrossStrategy } from "./emaCross.js";
 import { createJcBbStrategy } from "./jcBb.js";
@@ -56,6 +57,8 @@ const STRATEGY_HELP: Record<string, string> = {
     "JC BB 3 — JC BB 2 outer flip + optional mid-walk.\nBase: same outer pierce / wick-tol / close flip as JC BB 2.\nmidWalk OFF (default): pure BB2 flip.\nmidWalk ON — LONG: mid→lower arms mid-exit; re-LONG @ lower; upper resets.\nmidWalk ON — SHORT: mid→upper arms mid-exit; re-SHORT @ upper; lower resets.\nBB(20, 2σ).",
   "bb-fade-10-1.5":
     "Classic band-to-band fade (your original rule).\nSHORT when close ≥ BB upper; exit/flip LONG when close ≤ BB lower.\nLONG when close ≤ BB lower; exit/flip SHORT when close ≥ BB upper.\nUses BB(10, 1.5σ). Does NOT exit at mid. Losses can still occur if bands collapse against an open trade.",
+  "bb-fade-walk-10":
+    "BB Fade, out at the middle, with the walk back.\nLONG when close ≤ BB lower · SHORT when close ≥ BB upper · OUT when a candle touches BB mid.\nThen it waits for the OPPOSITE band, except after a turn at the middle:\nturned away at mid → back at the band it came from → walking it for 3 candles → in again there.\nWalking = a wick at or past the band; one candle off it is allowed, two in a row, or one back at mid, end it. A close through mid cancels the turn.\nBB(10, 1.5σ), no stop. Copy and edit to change any of it.",
   "bb-boundary-tol-10":
     "Strict boundary fade.\nEnter/exit ONLY when |close − band| ≤ BB boundary tol ($).\nSHORT near upper → exit/flip near lower (and vice versa).\nInside the channel = HOLD. Set tol in the rail (0.02–0.2).",
   "bb-mid-exit-10":
@@ -184,6 +187,16 @@ const bbTight = createBbFadeStrategy({
   id: "bb-fade-10-1.5",
   period: 10,
   mult: 1.5,
+  qty: 400,
+  mandate: mandate({ maxPositionShares: 500, maxOrderQty: 500, maxDailyLossUsd: 4000 }),
+});
+
+/** Platform 0.32.0: the fade, out at the middle, in again at the same band only after a walk along it */
+const bbWalk = createBbWalkStrategy({
+  id: "bb-fade-walk-10",
+  period: 10,
+  mult: 1.5,
+  walk: 3,
   qty: 400,
   mandate: mandate({ maxPositionShares: 500, maxOrderQty: 500, maxDailyLossUsd: 4000 }),
 });
@@ -407,6 +420,18 @@ export const STRATEGY_CATALOG: StrategyBundle[] = [
       mandate: bbTight.mandate,
     },
     bbTight,
+  ),
+  bundle(
+    {
+      id: "bb-fade-walk-10",
+      label: "BB Fade + Walk 10×1.5σ (L/S)",
+      description: "Fade the outer bands, out at mid · turned away at mid and walking the same band for 3 candles → in again",
+      aggressiveness: "aggressive",
+      rank: 7,
+      defaultParams: { period: 10, mult: 1.5, walk: 3, qty: 400 },
+      mandate: bbWalk.mandate,
+    },
+    bbWalk,
   ),
   bundle(
     {

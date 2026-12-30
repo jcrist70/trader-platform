@@ -102,8 +102,8 @@ export function createRulesStrategy(opts: { id: string; version: string; qty: nu
   const need = warmupOf(rules);
   const byId = new Map(rules.indicators.map((i) => [i.id, i]));
   const steps = rules.steps ?? [];
-  /** The steps that are on, with the candle on which that last held; and which candles they have seen. */
-  let on = new Map<string, number>();
+  /** The steps that are on, with the candle on which that last held and the one they went on with; and which candles they have seen. */
+  let on = new Map<string, { held: number; since: number }>();
   let was = new Set<string>();
   let seen = { first: 0, last: 0 };
   return {
@@ -133,7 +133,7 @@ export function createRulesStrategy(opts: { id: string; version: string; qty: nu
       };
       const holds = (c: StrategyCondition, now = i, held = pos, last = ctx.lastSide): boolean => {
         if (!isCompare(c)) {
-          if (c.k === "step") return (c.before ? was : on).has(c.id) === c.is;
+          if (c.k === "step") return (c.before ? was : on).has(c.id) === c.is && (!c.for || now - (on.get(c.id)?.since ?? now) + 1 >= c.for);
           if (c.k === "holding") return (c.side === "long" ? held > 0 : c.side === "short" ? held < 0 : held === 0) === c.is;
           return (last === c.side) === c.is;
         }
@@ -172,9 +172,9 @@ export function createRulesStrategy(opts: { id: string; version: string; qty: nu
           const hit = (w: StrategyWhen) => w.some((g) => g.every((c) => holds(c, j, held, last)));
           for (const s of steps) {
             const at = on.get(s.id);
-            if (at !== undefined && s.lasts && j - at > s.lasts) on.delete(s.id);
+            if (at && s.lasts && j - at.held > s.lasts) on.delete(s.id);
             if (on.has(s.id) && hit(s.off)) on.delete(s.id);
-            else if (hit(s.on)) on.set(s.id, j);
+            else if (hit(s.on)) on.set(s.id, { held: j, since: on.get(s.id)?.since ?? j });
           }
         }
         seen.last = bar.time;

@@ -4,7 +4,7 @@
   "title": "Strategies as data",
   "status": "is",
   "milestone": "R3",
-  "rev": "0.31.0",
+  "rev": "0.32.0",
   "home": "services/master/src/strategy/strategies.ts",
   "summary": "A person's own strategies: rules as data, run by one interpreter on finished candles, warm from the pre-market ones, with named steps, the position and the last trade to remember, through Trade Agent's runtime and risk check; kept in the person's own cell in versions that never change; tested on stored days at recorded prices with a stated cost; named with their version on every order in the record; drafted by the coach, also from inside the editor, and checked against the contract; shared in the community with results the platform measures itself. Code as a strategy, and selling, are planned (ADR-0029).",
   "dependsOn": [

@@ -46,6 +46,7 @@
     "src/renderer/src/styles.css": "0.26.0: left column for the Ind and Coach tabs, appended. 0.28.0: a row for the strategy buttons.",
     "packages/strategy-runtime/src/index.ts": "0.28.0: setPositionQty also takes the average entry, the entries and the last loss, for strategies built from rules. 0.29.0: setBefore, the day's pre-market candles to start from. 0.30.0: which way the last entry went.",
     "packages/risk-engine/src/index.ts": "0.28.0: closing a position is never refused for its size, the quote's age or the orders a minute.",
+    "packages/strategies/src/index.ts": "0.32.0: BB Fade + Walk in the catalog (bbWalk.ts, the platform's own).",
     "packages/strategies/src/jcBb3.ts": "0.30.0: the walk is forgotten when a run starts again or on another day (v01 kept it for as long as the program ran)."
   }
 }

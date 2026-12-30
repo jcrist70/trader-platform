@@ -38,7 +38,7 @@ export function conditionText(c: StrategyCondition, byId: Map<string, StrategyIn
     if (c.k === "holding") return c.side === "nothing" ? (c.is ? "holding nothing" : "holding a position") : `${c.is ? "" : "not "}holding a ${c.side}`;
     if (c.k === "last") return `the last trade was ${c.is ? "" : "not "}a ${c.side}`;
     const s = steps.find((x) => x.id === c.id);
-    return `${s ? stepText(s) : `“${c.id}”`} ${c.before ? `was ${c.is ? "on" : "off"} before this candle` : `is ${c.is ? "on" : "off"}`}`;
+    return `${s ? stepText(s) : `“${c.id}”`} ${c.for ? `has been on for ${c.for} candles or more` : c.before ? `was ${c.is ? "on" : "off"} before this candle` : `is ${c.is ? "on" : "off"}`}`;
   }
   const [a, b] = [operandText(c.a, byId), operandText(c.b, byId)];
   return c.op === "within" ? `${a} within ${c.tol ?? 0} of ${b}` : `${a} ${OP_TEXT[c.op]} ${b}`;

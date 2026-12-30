@@ -6,6 +6,7 @@
  */
 import type { StrategyCompare, StrategyCondition, StrategyOperand, StrategyRules, StrategySpec } from "@tp/contracts";
 import type { StrategyParams } from "@ta/shared";
+import { bbWalkRules } from "./bbWalk.js";
 import { createRulesStrategy } from "./rules.js";
 import { getStrategyBundle, type StrategyBundle } from "./index.js";
 
@@ -69,6 +70,7 @@ export function rulesFor(id: string, p: StrategyParams): StrategyRules | undefin
   const bb = { id: "bb", type: "bb" as const, period: n("period"), mult: n("mult") };
   const [upper, mid, lower] = [ind("bb", "upper"), ind("bb", "mid"), ind("bb", "lower")];
   const tol = Math.max(0, n("boundaryTolUsd") || 0);
+  if (id === "bb-fade-walk-10") return bbWalkRules({ period: n("period"), mult: n("mult"), walk: n("walk") });
   if (id.startsWith("bb-fade")) return { ...none, indicators: [bb], short: [[c(close, ">=", upper)]], long: [[c(close, "<=", lower)]], onOpposite: "flip", warmup: bb.period + 1 };
   const crossMidUp = [c(price("close", 1), "<", ind("bb", "mid", 1)), c(close, ">=", mid)];
   const crossMidDown = [c(price("close", 1), ">", ind("bb", "mid", 1)), c(close, "<=", mid)];

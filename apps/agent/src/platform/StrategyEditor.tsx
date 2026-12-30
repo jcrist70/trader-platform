@@ -191,12 +191,21 @@ function State({ c, inds, steps, side, onChange }: { c: StrategyState; inds: Str
         </optgroup>
       </select>
       {c.k === "step" ? (
-        <select aria-label="on or off" className="se-what" value={`${c.is ? "on" : "off"}${c.before ? "-before" : ""}`} onChange={(e) => onChange({ k: "step", id: c.id, is: e.target.value.startsWith("on"), ...(e.target.value.endsWith("before") ? { before: true as const } : {}) })}>
+        <>
+        <select aria-label="on or off" className="se-what" value={c.for ? "on-for" : `${c.is ? "on" : "off"}${c.before ? "-before" : ""}`} onChange={(e) => onChange({ k: "step", id: c.id, is: e.target.value.startsWith("on"), ...(e.target.value.endsWith("before") ? { before: true as const } : {}), ...(e.target.value === "on-for" ? { for: 3 } : {}) })}>
           <option value="on">is on</option>
+          <option value="on-for">has been on for…</option>
           <option value="off">is off</option>
           <option value="on-before">was on before this candle</option>
           <option value="off-before">was off before this candle</option>
         </select>
+        {c.for !== undefined && (
+          <span className="se-for">
+            <Num label="candles it has been on" min={2} width={48} value={c.for} onChange={(v) => onChange({ ...c, for: Math.max(2, Math.round(v ?? 2)) })} />
+            candles
+          </span>
+        )}
+        </>
       ) : (
         <>
           <select aria-label="is or is not" value={String(c.is)} onChange={(e) => onChange({ ...c, is: e.target.value === "true" })}>
