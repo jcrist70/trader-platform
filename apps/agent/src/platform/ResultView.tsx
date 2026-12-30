@@ -187,6 +187,7 @@ export function ResultView({ r, savedWord = "saved" }: { r: StrategyResult; save
         </div>
       </details>
       <p className="sr-note">
+        {r.cold === undefined ? "Tested before 0.29.0, when every day began without the pre-market candles: test it again. " : r.cold ? `${r.cold} of ${r.all.days} days have no pre-market candles stored, so it warmed up after the open there. ` : ""}
         Recorded days, decided on finished candles and filled at the next candle's open, less ${r.cost} a share each way. The day's end closes what is open. This is what would have happened on those days; it says nothing certain about others
         {r.after ? "" : `, and less than it seems when the rules were written with these days in view`}.
       </p>

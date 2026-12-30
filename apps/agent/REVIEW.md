@@ -9,7 +9,7 @@ Trade Agent's screens and agent on the platform (0.25.0, R3 first slice) are tra
 | 3 | v01's in-memory ledger | Replaced: the sim account's lots and pairs, shown with the replayed day's times; orders named `agent` in the record | open |
 | 4 | Fill delay max | Removed from the screen | Left out (as the Tutor, owner 0.16.7) |
 | 5 | Speed 50× | Removed: the master's replay goes to 30× | open |
-| 6 | Strategy warm-up from revealed candles only (Warmup input, default from the strategy) | As v01: the strategy sees the candles revealed since Load, so a 23-bar warm-up means no trade before about 09:53 | open: seed it with the pre-market candles at Load |
+| 6 | Strategy warm-up from revealed candles only (Warmup input, default from the strategy) | As v01: the strategy sees the candles revealed since Load, so a 23-bar warm-up means no trade before about 09:53 | Done differently (owner, 0.29.0): seeded with the day's pre-market candles at Load, so it decides from the 09:30 candle on; Warmup counts them |
 | 7 | Risk limits from the environment (max position 500, staleness 60 s, 30 orders a minute) | Fixed at v01's defaults | open |
 | 8 | Mode badge "Paper (P2)" | "Paper (later)": the agent trades the simulator account only; the order engine refuses an `agent` order on any other account | Later (R3, after batch tests) |
 | 13 | Tol ($) — fills | Applies to the agent's entries since 0.28.0: the limit is the touch plus or minus Tol; manual Long and Short stay at the touch, as in the Tutor | Re-added for the agent (0.28.0) |

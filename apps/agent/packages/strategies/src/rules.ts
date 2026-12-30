@@ -2,6 +2,9 @@
  * Runs a strategy that is data (0.28.0, ADR-0029): the rules in a StrategySpec, on finished candles only, through the
  * same Strategy interface as the built-in ones. Each candle it says which condition held and which did not.
  *
+ * Indicators start from the day's pre-market candles (0.29.0); VWAP and average volume count from the open, as on the
+ * chart: the pre-market's thin volume says nothing about the session's.
+ *
  * On a finished candle, in this order: the way out (stop, target, time, exit rules), then the signal the other way
  * (turn round, if the strategy flips), then an entry when flat. With both a long and a short signal when flat, it waits.
  */
@@ -32,7 +35,7 @@ export function warmupOf(r: StrategyRules): number {
   return Math.max(2, ...r.indicators.map(needs)) + back;
 }
 
-function series(ind: StrategyIndicator, bars: ChartBar[], closes: number[]): Series {
+function series(ind: StrategyIndicator, bars: ChartBar[], closes: number[], open: number): Series {
   switch (ind.type) {
     case "ema": {
       const s = emaSeries(closes, ind.period);
@@ -56,7 +59,8 @@ function series(ind: StrategyIndicator, bars: ChartBar[], closes: number[]): Ser
     case "vwap": {
       let pv = 0;
       let v = 0;
-      const s = bars.map((b) => {
+      const s = bars.map((b, i) => {
+        if (i < open) return NaN;
         pv += ((b.high + b.low + b.close) / 3) * b.volume;
         v += b.volume;
         return v ? pv / v : NaN;
@@ -72,13 +76,22 @@ function series(ind: StrategyIndicator, bars: ChartBar[], closes: number[]): Ser
     case "range":
       return { high: (i) => (i < ind.period ? NaN : highestHigh(bars, i - ind.period, i - 1)), low: (i) => (i < ind.period ? NaN : lowestLow(bars, i - ind.period, i - 1)) };
     case "volavg":
-      return { value: (i) => (i < ind.period ? NaN : bars.slice(i - ind.period, i).reduce((a, b) => a + b.volume, 0) / ind.period) };
+      return { value: (i) => (i - open < ind.period ? NaN : bars.slice(i - ind.period, i).reduce((a, b) => a + b.volume, 0) / ind.period) };
   }
 }
 
 const ny = new Intl.DateTimeFormat("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 /** New York time at which a one-minute candle is finished, HH:MM. */
 export const finishedAt = (bar: { time: number }): string => ny.format(new Date((bar.time + 60) * 1000));
+
+/** Where the regular session begins in a day's candles; 0 when they all belong to it. */
+function openIndex(bars: ChartBar[]): number {
+  const last = bars.at(-1)!;
+  const [h, m] = finishedAt(last).split(":").map(Number);
+  const open = last.time + 60 - (h! * 60 + m! - 570) * 60;
+  const i = bars.findIndex((b) => b.time >= open);
+  return i < 0 ? 0 : i;
+}
 
 export function createRulesStrategy(opts: { id: string; version: string; qty: number; rules: StrategyRules }): Strategy {
   const { rules } = opts;
@@ -99,7 +112,8 @@ export function createRulesStrategy(opts: { id: string; version: string; qty: nu
       const say = (verdict: StrategyBarFeedback["verdict"], summary: string, detailLines: string[], intents: OrderIntent[] = [], ind = base): StrategyBarResult => ({ intents, feedback: { verdict, summary, detailLines, indicators: ind } });
 
       const closes = bars.map((b) => b.close);
-      const all = new Map(rules.indicators.map((x) => [x.id, series(x, bars, closes)]));
+      const open = openIndex(bars);
+      const all = new Map(rules.indicators.map((x) => [x.id, series(x, bars, closes, open)]));
       const value = (o: StrategyOperand, back = 0): number => {
         if (o.k === "num") return o.value;
         const at = i - (o.ago ?? 0) - back;

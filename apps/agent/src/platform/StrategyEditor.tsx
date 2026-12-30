@@ -113,7 +113,7 @@ function Operand({ o, inds, onChange, label }: { o: StrategyOperand; inds: Strat
       {o.k === "num" ? (
         <Num label="number" value={o.value} step={0.01} width={84} onChange={(v) => v !== undefined && onChange({ k: "num", value: v })} />
       ) : (
-        <Num label="candles ago (empty: this one)" placeholder="now" value={o.ago || undefined} min={0} width={56} onChange={(v) => {
+        <Num label="candles ago (empty: this one)" placeholder="now" value={o.ago || undefined} min={0} width={50} onChange={(v) => {
           const { ago: _a, ...rest } = o;
           onChange(v ? { ...rest, ago: Math.max(0, Math.round(v)) } : rest);
         }} />

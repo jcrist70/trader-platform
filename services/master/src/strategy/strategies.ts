@@ -99,11 +99,11 @@ export class StrategyStore {
   }
 }
 
-/** A stored day's regular-session candles, as the strategies take them. */
+/** A stored day's candles from the pre-market (04:00) to the close, as the strategies take them. */
 export async function sessionBars(store: string, symbol: string, d: TestDay): Promise<ChartBar[] | undefined> {
   const got = await dayBars(store, d.day, symbol, d.feed);
   if (!got) return undefined;
-  const [from, to] = [etToEpoch(d.day, '09:30'), etToEpoch(d.day, '16:00')];
+  const [from, to] = [etToEpoch(d.day, '04:00'), etToEpoch(d.day, '16:00')];
   return got.bars
     .map((b) => ({ symbol, time: Math.floor(Date.parse(b.t) / 1000), open: b.o, high: b.h, low: b.l, close: b.c, volume: b.v }) as ChartBar)
     .filter((b) => b.time * 1000 >= from && b.time * 1000 < to)

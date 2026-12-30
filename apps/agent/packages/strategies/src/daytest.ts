@@ -1,5 +1,6 @@
 /**
- * A strategy on stored days (0.28.0): it decides on each finished candle, exactly as in Trade Agent; its order is
+ * A strategy on stored days (0.28.0): it starts from the day's pre-market candles where there are any (0.29.0) and
+ * decides on each finished candle of the regular session, exactly as in Trade Agent; its order is
  * filled at the next recorded candle's open; what is still open at the end goes at the last candle's close. No price
  * is made up. The cost (dollars a share, each way) stands for the spread and is always stated with the result.
  */
@@ -14,9 +15,9 @@ const cents = (x: number) => Math.round(x * 100) / 100;
 
 type Done = StrategyTrade & { heldMin: number };
 
-/** One day's regular-session candles, in order. */
-export function testDay(strategy: Strategy, params: StrategyParams, qty: number, cost: number, day: string, bars: ChartBar[]): Done[] {
-  const seen: ChartBar[] = [];
+/** One day's regular-session candles, in order; `before`: the ones from before the open, seen but not decided on. */
+export function testDay(strategy: Strategy, params: StrategyParams, qty: number, cost: number, day: string, bars: ChartBar[], before: ChartBar[] = []): Done[] {
+  const seen: ChartBar[] = [...before];
   const done: Done[] = [];
   let pos: { side: "long" | "short"; qty: number; entry: number; at: number; why: string } | undefined;
   let entries = 0;
@@ -99,23 +100,27 @@ export interface TestDay {
   feed: string;
 }
 /**
- * A spec over days, one at a time (each day's candles are read, used and let go). `load` answers undefined for a day
- * it has nothing for. `savedOn`: the day the version was saved; later days are also counted on their own.
+ * A spec over days, one at a time (each day's candles are read, used and let go). `load` gives a day's candles from
+ * the pre-market on, or undefined for a day it has nothing for. `savedOn`: the day the version was saved; later days are also counted on their own.
  */
 export async function testSpec(spec: StrategySpec, o: { symbol: string; days: TestDay[]; load: (d: TestDay) => Promise<ChartBar[] | undefined>; cost?: number; savedOn?: string | null; trades?: boolean }): Promise<StrategyResult> {
   const cost = o.cost ?? DEFAULT_COST;
   const trades: Done[] = [];
   const daily: StrategyResult["daily"] = [];
   const skipped: StrategyResult["skipped"] = [];
+  let cold = 0;
   for (const d of [...o.days].sort((a, b) => a.day.localeCompare(b.day))) {
-    const bars = await o.load(d).catch(() => undefined);
-    if (!bars?.length) {
+    const all = (await o.load(d).catch(() => undefined)) ?? [];
+    const bars = all.filter((b) => hm(b.time) >= "09:30" && hm(b.time) < "16:00");
+    const before = all.filter((b) => hm(b.time) < "09:30");
+    if (!bars.length) {
       skipped.push({ day: d.day, why: "no candles stored" });
       continue;
     }
     // A new one a day: nothing is carried over.
     const { strategy, params } = strategyFrom(spec, "test", "0");
-    const got = testDay(strategy, params, spec.qty, cost, d.day, bars);
+    if (!before.length) cold += 1;
+    const got = testDay(strategy, params, spec.qty, cost, d.day, bars, before);
     trades.push(...got);
     daily.push({ day: d.day, feed: d.feed, trades: got.length, pl: cents(got.reduce((s, t) => s + t.pl, 0)) });
     await new Promise((r) => setTimeout(r, 0));
@@ -136,6 +141,7 @@ export async function testSpec(spec: StrategySpec, o: { symbol: string; days: Te
     all: summarize(trades, daily, spec.qty),
     after: later.length ? summarize(trades.filter((t) => t.day > savedOn!), later, spec.qty) : null,
     savedOn,
+    cold,
     daily,
     skipped,
     examples,

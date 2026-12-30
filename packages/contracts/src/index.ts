@@ -8,7 +8,7 @@ import { StoredStrategy, StrategyCondition, StrategyIndicator, StrategyOperand, 
 import { z } from 'zod/v4';
 
 /** Version of the contract set. Bumped when any schema changes shape. */
-export const CONTRACTS_VERSION = '0.13.0';
+export const CONTRACTS_VERSION = '0.13.1';
 
 // ---------------------------------------------------------------- identity
 

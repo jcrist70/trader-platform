@@ -44,7 +44,7 @@
     "packages/shared/src/index.ts": "0.25.0: the deprecated window.tt alias removed from the global declaration (the platform's Tutor declares window.tt; the agent's screens use window.ta only). 0.28.0: a strategy as data (spec, last test) on the agent's state; the person's own strategies on the api; average entry, entries and the last loss in StrategyContext.",
     "src/renderer/src/CandleChart.tsx": "0.26.0: no minimum height (it covered the bottom tabs on a short window); the visible time range is kept when the chart is resized.",
     "src/renderer/src/styles.css": "0.26.0: left column for the Ind and Coach tabs, appended. 0.28.0: a row for the strategy buttons.",
-    "packages/strategy-runtime/src/index.ts": "0.28.0: setPositionQty also takes the average entry, the entries and the last loss, for strategies built from rules.",
+    "packages/strategy-runtime/src/index.ts": "0.28.0: setPositionQty also takes the average entry, the entries and the last loss, for strategies built from rules. 0.29.0: setBefore, the day's pre-market candles to start from.",
     "packages/risk-engine/src/index.ts": "0.28.0: closing a position is never refused for its size, the quote's age or the orders a minute."
   }
 }

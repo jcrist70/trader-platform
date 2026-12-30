@@ -95,6 +95,8 @@ test('Trade Agent: a strategy trades a replayed day on the simulator account, on
     assert.deepEqual(times, [...times].sort((a, b) => a - b), 'in candle order');
     assert.equal(new Set(times).size, times.length, 'one decision per candle');
     assert.ok(times.every((t) => finished.includes(t)), 'only finished candles reach the strategy');
+    // Warm from the pre-market candles (0.29.0): the 09:30 candle, the first of the session, is decided on.
+    assert.deepEqual([times[0], decisions[0]!.verdict !== 'warmup'], [etToEpoch(DAY, '09:30') / 1000, true]);
     assert.ok(decisions.some((d) => d.intents > 0 && d.ok.every(Boolean)), 'an entry passed the risk check and was sent');
 
     // Every order line in the record names the agent, on the simulator account.

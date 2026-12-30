@@ -21,7 +21,7 @@ export const StrategyIndicator = z
     z.object({ id: IndicatorId, type: z.literal('range'), period: Period }).strict(),
     z.object({ id: IndicatorId, type: z.literal('volavg'), period: Period }).strict(),
   ])
-  .meta({ id: 'StrategyIndicator', description: 'An indicator the rules use, on 1-minute candles since the open. bb: upper, mid, lower. macd: macd, signal, hist. range: high and low of the previous N candles (this one not counted). volavg: average volume of the previous N candles. vwap: since the open.' });
+  .meta({ id: 'StrategyIndicator', description: 'An indicator the rules use, on 1-minute candles, started from the day’s pre-market ones (vwap and volavg count from the open). bb: upper, mid, lower. macd: macd, signal, hist. range: high and low of the previous N candles (this one not counted). volavg: average volume of the previous N candles. vwap: since the open.' });
 export type StrategyIndicator = z.infer<typeof StrategyIndicator>;
 
 /** What each indicator gives; the first one is meant when a rule names none. */
@@ -156,6 +156,8 @@ export const StrategyResult = z
     /** Only the days after this version was saved: days its author could not have looked at. */
     after: Stat.nullable(),
     savedOn: z.string().nullable(),
+    /** Days without pre-market candles, on which it had to warm up after the open; absent before 0.29.0, when every day did. */
+    cold: z.number().int().optional(),
     daily: z.array(z.object({ day: z.string(), feed: z.string(), trades: z.number().int(), pl: z.number() })),
     skipped: z.array(z.object({ day: z.string(), why: z.string() })),
     examples: z.array(z.object({ label: z.string(), trade: StrategyTrade })),

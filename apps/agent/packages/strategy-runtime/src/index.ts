@@ -23,6 +23,8 @@ export type StrategyRuntimeHooks = {
 export class StrategyRuntime {
   private enabled = false;
   private revealed: ChartBar[] = [];
+  /** The day's candles from before the open (platform 0.29.0): the strategy starts from them, decides on none of them. */
+  private before: ChartBar[] = [];
   private positionQty = 0;
   /** What a strategy built from rules also asks about (platform 0.28.0). */
   private more: Pick<StrategyContext, "avgEntry" | "entries" | "lastLossMs"> = {};
@@ -91,7 +93,13 @@ export class StrategyRuntime {
   }
 
   resetReveal(): void {
-    this.revealed = [];
+    this.revealed = [...this.before];
+  }
+
+  /** Start warm: these candles count as seen, now and after every reset of this session. */
+  setBefore(bars: ChartBar[]): void {
+    this.before = [...bars];
+    this.resetReveal();
   }
 
   /**
@@ -132,7 +140,7 @@ export class StrategyRuntime {
         summary: `Warmup — ${this.revealed.length}/${warmupBars} bars (desk Warmup input)`,
         detailLines: [
           `Agent Warmup requires ${warmupBars} finalized bars before ${this.getStrategyId()} runs.`,
-          `Revealed ${this.revealed.length}. Remaining ${warmupBars - this.revealed.length}.`,
+          `Seen ${this.revealed.length} (${this.before.length} from before the open). Remaining ${warmupBars - this.revealed.length}.`,
           `Qty/tol from trading controls apply after warmup.`,
         ],
         indicators: {

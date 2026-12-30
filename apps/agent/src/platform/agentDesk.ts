@@ -129,8 +129,12 @@ export function platformAgent(w: Omit<Wiring, 'screen'>): TradeAgentApi & { clos
    * it stayed, the strategy sent another each candle, and several could fill together.
    */
   let working: string | undefined;
+  /** Orders already over: a fill can be told before the order's own answer is back. */
+  const over = new Set<string>();
   tt.onOrderState((e) => {
-    if (e.orderId === working && ['filled', 'canceled', 'cancelled', 'rejected', 'expired'].includes(String(e.state))) working = undefined;
+    if (!['filled', 'canceled', 'rejected', 'fill_failed'].includes(e.state)) return;
+    over.add(e.orderId);
+    if (e.orderId === working) working = undefined;
   });
   const settle = async (): Promise<void> => {
     if (working) {
@@ -168,7 +172,7 @@ export function platformAgent(w: Omit<Wiring, 'screen'>): TradeAgentApi & { clos
       notify('error', `Order not sent: ${sent.error ?? 'refused'}`);
       return { ...decision, ok: false, reason: `order engine: ${sent.error ?? 'refused'}` };
     }
-    if (intent.action === 'enter' || intent.action === 'add') working = sent.orderId;
+    if (intent.action === 'enter' || intent.action === 'add') working = sent.orderId && !over.has(sent.orderId) ? sent.orderId : undefined;
     return decision;
   };
 
@@ -243,7 +247,8 @@ export function platformAgent(w: Omit<Wiring, 'screen'>): TradeAgentApi & { clos
         if (r.ok) {
           symbol = (r.symbol ?? req.symbol).toUpperCase();
           before = new Set(rows.map((x) => x.id));
-          runtime.resetReveal();
+          // Warm from the pre-market candles (0.29.0), the same ones the chart's indicators start from.
+          runtime.setBefore((r.sessionBars ?? []).slice(0, r.warmupCount ?? 0) as ChartBar[]);
         }
         return r as Awaited<ReturnType<TradeAgentApi['replay']['load']>>;
       },

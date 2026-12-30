@@ -42,6 +42,7 @@
 | 0.26.0 | One Coach across the Tutor and Trade Agent (shared conversation; it knows the person's other ones); the coach is never told past the replay's clock |
 | 0.27.0 | Coach chats: as many as wanted, the same ones in every tool; how much of the other chats is read, per person in Admin (no limit by default); prompt caching; use per month |
 | 0.28.0 | A person's own strategies as rules (ADR-0029): editor, versions in the cell, test on stored days, the coach's drafts, Strategies page with measured results; the record names id@version |
+| 0.29.0 | Strategies start warm from the day's pre-market candles (live and in Test); VWAP and average volume from the open |
 
 ## Bugs worth remembering (and their rules)
 

@@ -15,7 +15,7 @@ import { copyOf, strategyFrom } from '../apps/agent/packages/strategies/src/temp
 import { etToEpoch } from '../services/master/src/market/replay.ts';
 
 /** A made-up day for tests: a seeded walk in cents, trending and turning, with gaps in the minutes. */
-function day(seed: number, ymd = '2026-12-09'): ChartBar[] {
+function day(seed: number, ymd = '2026-12-09', from = '09:30', minutes = 390): ChartBar[] {
   let a = seed * 7919 + 1;
   const rnd = () => {
     a = (a + 0x6d2b79f5) | 0;
@@ -24,11 +24,11 @@ function day(seed: number, ymd = '2026-12-09'): ChartBar[] {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
   const c = (x: number) => Math.round(x * 100) / 100;
-  const t0 = etToEpoch(ymd, '09:30') / 1000;
+  const t0 = etToEpoch(ymd, from) / 1000;
   let px = 11 + seed / 10;
   let drift = 0;
   const out: ChartBar[] = [];
-  for (let i = 0; i < 390; i++) {
+  for (let i = 0; i < minutes; i++) {
     if (i % 30 === 0) drift = (rnd() - 0.5) * 0.03;
     if (rnd() < 0.02) continue;
     const open = c(px);
@@ -55,6 +55,10 @@ test('each built-in copied as rules decides exactly as the built-in does, on eve
       const key = (t: (typeof mine)[number]) => `${t.side} ${t.in} ${t.entry} → ${t.out} ${t.exit}`;
       assert.deepEqual(mine.map(key), v01.map(key), `${meta.id}, day ${seed}`);
       trades += mine.length;
+      // Warm from the pre-market candles (0.29.0): still the same, and never later than cold.
+      const pre = day(seed + 50, '2026-12-09', '08:00', 90);
+      const warm = testDay(strategy, params, 100, 0, 'd', bars, pre);
+      assert.deepEqual(warm.map(key), testDay(built, { ...meta.defaultParams, qty: 100 }, 100, 0, 'd', bars, pre).map(key), `${meta.id}, day ${seed}, warm`);
     }
   }
   assert.ok(trades > 3000, `${trades} trades compared`);
@@ -156,4 +160,30 @@ test('tested on days: the next recorded price, less the cost; later days on thei
   const cut = whole.slice(0, 200);
   const early = testDay(strategy, params, 100, 0, 'd', cut).slice(0, -1);
   assert.deepEqual(testDay(strategy, params, 100, 0, 'd', whole).slice(0, early.length).map((t) => [t.in, t.out, t.pl]), early.map((t) => [t.in, t.out, t.pl]));
+});
+
+test('warm from the pre-market candles: decides on the first candle of the session, with the bands the whole series gives', async () => {
+  const all = [...day(4, '2026-12-09', '08:00', 90), ...day(5)];
+  const [pre, bars] = [all.filter((b) => b.time < etToEpoch('2026-12-09', '09:30') / 1000), all.filter((b) => b.time >= etToEpoch('2026-12-09', '09:30') / 1000)];
+  const ask = (r: StrategyRules, seen: ChartBar[]) => createRulesStrategy({ id: 't', version: '1', qty: 100, rules: r }).onBar({ nowMs: 0, bars: seen, positionQty: 0, cash: 0, params: {}, log: () => undefined })!.feedback;
+  const bb: StrategyRules = { ...rules({}), indicators: [{ id: 'bb', type: 'bb', period: 20, mult: 2 }] };
+  delete bb.warmup;
+  assert.equal(ask(bb, bars.slice(0, 1)).verdict, 'warmup', 'cold: not yet');
+  const first = ask(bb, [...pre, bars[0]!]);
+  assert.notEqual(first.verdict, 'warmup');
+  const last20 = [...pre, bars[0]!].slice(-20).map((b) => b.close);
+  assert.ok(Math.abs(Number(first.indicators['bb.mid']) - last20.reduce((a, b) => a + b, 0) / 20) < 1e-4);
+  // VWAP and average volume are the session's own.
+  const v: StrategyRules = { ...rules({}), indicators: [{ id: 'vwap', type: 'vwap' }, { id: 'vol', type: 'volavg', period: 3 }] };
+  const b0 = bars[0]!;
+  const f = ask(v, [...pre, b0]).indicators;
+  assert.ok(Math.abs(Number(f.vwap) - (b0.high + b0.low + b0.close) / 3) < 1e-4 && f.vol === null, 'the first candle alone');
+  assert.ok(Math.abs(Number(ask(v, [...pre, ...bars.slice(0, 4)]).indicators.vol) - bars.slice(0, 3).reduce((a, b) => a + b.volume, 0) / 3) < 1e-4);
+  // A test starts the same way, and says which days had nothing to start from.
+  const spec = copyOf('bb-fade-20-2', {}, 100)!;
+  const r = await testSpec(spec, { symbol: 'RGTI', days: [{ day: '2026-12-09', feed: 'sip' }, { day: '2026-12-10', feed: 'sip' }], load: async (d) => (d.day === '2026-12-09' ? all : day(6, d.day)), trades: true });
+  assert.equal(r.cold, 1);
+  assert.ok(r.trades!.every((t) => t.in >= '09:31'), 'nothing is traded before the session');
+  const { strategy, params } = strategyFrom(spec, 'x', '1');
+  assert.deepEqual(r.trades!.filter((t) => t.day === '2026-12-09').map((t) => t.in), testDay(strategy, params, 100, 0, 'd', bars, pre).map((t) => t.in));
 });

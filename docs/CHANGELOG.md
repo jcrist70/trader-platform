@@ -2,6 +2,24 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.29.0] — 2026-12-30 — strategies start warm, from the pre-market candles
+
+### Changed
+
+- **Every strategy in Trade Agent decides from the first candle of the session** (the 09:30 one, so the first entry is at 09:31), built-in ones and your own. It starts from the day's pre-market candles, the same ones the chart's indicators start from, so its bands and averages are the ones on the chart. Before, a 23-candle warm-up meant nothing before about 09:53.
+  - *Warmup* on the desk counts the pre-market candles. A day without any still warms up after the open.
+  - VWAP and average volume count from the open: the pre-market's thin volume says nothing about the session's.
+- **Test starts warm too,** and says on how many days there were no pre-market candles. Results from before this are marked: test again, because the numbers change.
+
+### Fixed
+
+- The strategy editor's ✕ stays on its condition's line in a narrower window.
+
+### How to see it
+
+- Tools → Trade Agent: load a day and play. The Agent Log's first line, 09:30, is a decision, not a warm-up.
+- `pnpm test`: `strategy-rules` (built-ins and their copies still agree when warm; VWAP from the open; a cold day is counted) and `agent-app` (the first finished candle is decided on).
+
 ## [0.28.0] — 2026-12-30 — your own strategies: built, tested, drafted with the coach, shared
 
 ### Added

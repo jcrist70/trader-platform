@@ -1019,7 +1019,7 @@ export function App() {
                 }}
               />
               <span className="muted" style={{ fontSize: "0.68rem" }}>
-                Exact value (0 = no desk warmup gate). Survives strategy switch. Reset replay after change.
+                Candles needed before it decides. The day's pre-market candles count, so it usually starts at the open.
               </span>
             </div>
           </div>
