@@ -902,7 +902,7 @@ export function CandleChart({
       style={{
         width: "100%",
         height: "100%",
-        minHeight: 360,
+        minHeight: 0,
         /* canvas children are px-sized by the ResizeObserver — clip so they
            can never become the min-content width of the layout column */
         minWidth: 0,

@@ -28,8 +28,8 @@ function newest(dir: string): number {
 let cache: { stamp: number; built: Built } | undefined;
 
 export async function buildAgent(): Promise<Built> {
-  // The agent runs on the Tutor's platform wiring, so a change there rebuilds it too.
-  const stamp = Math.max(newest(SRC), newest(PACKAGES), newest(join(TUTOR, 'src', 'platform')), newest(join(TUTOR, 'packages')), statSync(PKG).mtimeMs);
+  // The agent runs on the Tutor's platform wiring and shows its Coach panel (0.26.0), so a change there rebuilds it too.
+  const stamp = Math.max(newest(SRC), newest(PACKAGES), newest(join(TUTOR, 'src', 'platform')), statSync(join(TUTOR, 'src', 'renderer', 'src', 'CoachPanel.tsx')).mtimeMs, newest(join(TUTOR, 'packages')), statSync(PKG).mtimeMs);
   if (cache && cache.stamp === stamp) return cache.built;
   const esbuild = createRequire(createRequire(import.meta.url).resolve('tsx/package.json'))('esbuild') as typeof import('esbuild');
   const t0 = Date.now();

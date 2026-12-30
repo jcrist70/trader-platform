@@ -228,6 +228,43 @@ test('coach: conversations, what it reads, providers', async () => {
     assert.equal(a2.body.thread.messages[0]!.from, 'tutor');
     assert.match(String(ai.seen.at(-1)!.body.system), /What is on their Tutor screen now[^]*RGTI on 2026-12-09/);
 
+    // One coach across the tools (0.26.0): both tabs open the same conversation; the Tutor's own from before goes on in it.
+    type Tools = { thread: Omit<Th['thread'], 'messages'> & { tools?: boolean; messages: { role: string; text: string; from?: string; at?: string }[] } };
+    const shared = (await anna.call<Tools>('POST', '/api/coach/threads', { tools: true })).body.thread;
+    assert.deepEqual([shared.id, shared.title, shared.tools, shared.messages.length], [tut.id, 'Tutor and Trade Agent', true, 2], 'the Tutor conversation she had');
+    const seenBy = async (who: Browser) => {
+      const got: { type: string; thread?: string }[] = [];
+      const s = new WebSocket(`${base.replace('http', 'ws')}/api/ws`, { headers: { cookie: who.cookie, origin: base } });
+      s.on('message', (d) => got.push(JSON.parse(String(d)) as { type: string }));
+      await new Promise((r) => s.on('open', r));
+      return { got, close: () => s.close() };
+    };
+    const [hers, his] = [await seenBy(anna), await seenBy(owner)];
+    const a3 = await anna.call<Tools>('POST', `/api/coach/threads/${shared.id}/messages`, { text: 'Why did it go short?', from: 'agent', screen: 'Trade Agent: RGTI on 2026-12-09, replay time 10:31 ET, strategy BB Fade.\nThe log: 09:54 ENTER SHORT' });
+    assert.equal(a3.status, 200);
+    const [line0, last] = [a3.body.thread.messages[0]!, a3.body.thread.messages.at(-2)!];
+    assert.deepEqual([line0.from, last.from, last.at], ['tutor', 'agent', 'Trade Agent: RGTI on 2026-12-09, replay time 10:31 ET, strategy BB Fade.']);
+    const req3 = ai.seen.at(-1)!.body as { system: string; messages: { role: string; content: string }[] };
+    assert.match(req3.system, /What is on their Trade Agent screen now[^]*09:54 ENTER SHORT/);
+    assert.deepEqual(req3.messages.filter((m) => m.role === 'user').map((m) => m.content), ['[Tutor: RGTI on 2026-12-09, replay time 09:45 ET.]\nWhat do you see?', '[Trade Agent: RGTI on 2026-12-09, replay time 10:31 ET, strategy BB Fade.]\nWhy did it go short?'], 'what she asked in the Tutor, and where');
+    // And her other conversations, in any of them; never anyone else's.
+    assert.match(req3.system, /Your other conversations with them[^]*Anna: How did I do\?[^]*You: Answer/);
+    await anna.call('POST', `/api/coach/threads/${t1.id}/messages`, { text: 'What did we say in Trade Agent?' });
+    assert.match(String(ai.seen.at(-1)!.body.system), /### "Tutor and Trade Agent"[^]*Why did it go short\?/);
+    const ownerThread = (await owner.call<Tools>('POST', '/api/coach/threads', { tools: true })).body.thread;
+    assert.notEqual(ownerThread.id, shared.id, 'each person their own');
+    await owner.call('POST', `/api/coach/threads/${ownerThread.id}/messages`, { text: 'Mine', from: 'agent', screen: 'Trade Agent: x' });
+    assert.doesNotMatch(String(ai.seen.at(-1)!.body.system), /Your other conversations|Why did it go short/);
+    await anna.call('PUT', '/api/me/ai', { own: false });
+    await anna.call('POST', `/api/coach/threads/${shared.id}/messages`, { text: 'Off?', from: 'agent', screen: 'Trade Agent: hidden' });
+    assert.doesNotMatch(String(ai.seen.at(-1)!.body.system), /Your other conversations|Trade Agent: hidden/, 'her record switched off');
+    await anna.call('PUT', '/api/me/ai', { own: true });
+    await new Promise((r) => setTimeout(r, 100));
+    assert.ok(hers.got.some((e) => e.type === 'coach-thread' && e.thread === shared.id), 'her other screens are told');
+    assert.ok(!his.got.some((e) => e.thread === shared.id), 'nobody else is');
+    hers.close();
+    his.close();
+
     // The owner chooses the AI; the format follows.
     assert.equal((await anna.call('PUT', '/api/coach/config', { provider: 'openai' })).status, 403);
     assert.equal((await owner.call<{ ready: { ok: boolean } }>('PUT', '/api/coach/config', { provider: 'openai', model: 'gpt-test' })).body.ready.ok, false, 'no OpenAI key yet');

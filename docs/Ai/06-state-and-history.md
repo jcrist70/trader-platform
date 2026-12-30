@@ -1,0 +1,62 @@
+# State and history
+
+## Where things stand (2026-12-30)
+
+- **Platform 0.25.1:** rev PASS (155 tests), written to the Mac.
+- **Last ship the owner confirmed:** 0.24.6 (c0117c5). He has since committed "naming" (0.24.8) and "adding agent" (0.25.0), and was shipping 0.25.1 when these docs were written. Check `git log` on the Mac and the version in a screen title rather than assuming.
+- **Accounts:** paper-1 and paper-2 (Alpaca paper, the owner's). The `sim` account is built in. Members add their own paper keys in My account.
+- **Members:** the owner, plus a test member on a test MacBook, "JC-TestMac-1" in the README's example. 2-step is required on AWS, and everyone enrols at their next sign-in.
+- **Market data:** the owner's Alpaca data key, SIP when subscribed. Members share the owner's data or use their own key, with IEX when they have no SIP subscription.
+
+### On the owner's side
+
+- Confirm the GitHub `prod` environment and watch the first GitHub ship. The OIDC trust has been fixed but not yet seen working.
+- Test the Tutor's Pause on the test MacBook. The lag was fixed in 0.22.3 and is unconfirmed by him.
+- Reload old tabs after each ship.
+- Open WEB1:443 beyond the LAN when he chooses.
+
+## Milestones by version (full detail in `docs/CHANGELOG.md`)
+
+| Versions | What arrived |
+|---|---|
+| 0.1–0.8 | A0 architecture: two services, modes, contracts, credential store, order engine, paper trading, lots, pairs, reconciliation |
+| 0.9–0.13 | R0 harness: stats service (trendstat), golden tapes, history fills, MDX import, drift matrices, data folder, Parquet compaction |
+| 0.14–0.17 | R1: the record; Trader's screens (0.15); the simulator and the Tutor (0.16); tradeStat v0 (0.17) |
+| 0.18–0.19 | Community on the home network: practice together, the coach (AI), Tools hub |
+| 0.20 | Cells per member (ADR-0027), gateway, TLS, shared market data |
+| 0.21 | AWS: trader.coindrivendev.com (ADR-0028); practice in PROD; TP_PUBLIC_URL |
+| 0.22 | My account (multi paper accounts, passcode, devices); coach keys per person; SIP/IEX per person; Tutor pause and lag fixes; `pnpm core1`; SSM key cache 5 min |
+| 0.23.0 | 2-step (TOTP, QR, recovery codes, re-asked after 12 h or after the market open); the owner's Admin page (members, sessions, audit, certificate) |
+| 0.23.1 | Catalog memory fix; a crashed service is restarted (dev.mjs backoff); `pnpm core1 journal` |
+| 0.24.0 | Catalog redesign: summaries written with the data under `<store>/index/`, the list opens at once, counting on request, Parquet counts from the footer |
+| 0.24.1 | Replay events marked `replay:true`; the Tutor takes only those for its day; a master restart stops the session; Reveal All at the tape's end |
+| 0.24.2 | Root devDependencies `esbuild` and `ws` (CI typecheck) |
+| 0.24.3 | Feed switch waits for the old Alpaca connection to close; a 406 on handover is retried after 1 s |
+| 0.24.4 | OIDC trust accepts GitHub's id-based subject |
+| 0.24.5 | Tab icons for every page |
+| 0.24.6 | **Live stays live**: a replay goes out beside the live market, never in place of it; routes are live unless `?replay=1`; ADR-0013 amended |
+| 0.24.7 | Tool tiles restyled: icon, name, one line, one row |
+| 0.24.8 | Names: Trade Stats and Trend Stats; Trade Agent tile (greyed); Desk owner-only |
+| 0.25.0 | **Trade Agent, R3 first slice** (`apps/agent`) |
+| 0.25.1 | `/agent` routed by the gateway; `pnpm agent`; docs moved to `docs/` |
+| 0.26.0 | One Coach across the Tutor and Trade Agent (shared conversation; it knows the person's other ones); the coach is never told past the replay's clock |
+
+## Bugs worth remembering (and their rules)
+
+- **The replay used to replace the live market** for every screen (before 0.24.6), and a Tutor session left loaded put Live Trader on a past day. Rule: live and replay always travel separately marked. Live Trader takes only live data; the Tutor and Agent take only their replay day.
+- **A master restart killed the replay**, but an open Tutor tab drew whatever came next (before 0.24.1). Rule: watch the client's `onReset` (`new-boot`) and stop the session.
+- **The Bollinger Bands and MACD looked like straight lines.** The cause was mixed data, not the maths. Check the inputs before "fixing" an indicator.
+- **The catalog read every file on each request,** which ran out of heap on t4g.small. Rule: compute when the data is written, show lists without reading files, and count on request.
+- **The Alpaca connection limit:** one stream per key. Wait for the close before reconnecting.
+- **A test passed while the real path failed.** Trade Agent was tested at the master but opened through the gateway. Rule: test through the path people use.
+- **Time-of-day tests** fail between 16:00 and 16:05 ET and in CI. Write the test's condition to match the real gap.
+
+## Key decisions by the owner (beyond the ADRs)
+
+- **"Tutor must be available to all from AWS."** Practice runs in PROD.
+- **The Tutor and Trade Agent are never live.** Live trading is Live Trader's, and only when the person elects it.
+- **The desk is the owner's only.**
+- **Naming:** Live Trader, Tutor, Trade Stats, Trend Stats, Trade Agent, Desk.
+- **AWS:** cost-minimal. A single CORE1 runs on a schedule, WEB1 forwards CORE1's traffic (no NAT Gateway), and 2-step is required. Not at order time (sign-in only).
+- **Paper first, live later,** per person, with the policy in each cell.
+- **The H1 hosted work went ahead of R1/R2 parity.** R3 Agent's first slice was approved before R2 because it needs only the replay, sim and record.

@@ -4,23 +4,28 @@
  * in always in view. The coach reads only what you allow in Settings, and gives no buy or sell calls or
  * predictions.
  *
- * Also shown inside the Tutor's Coach tab (/embed/coach): there it can add what is on the Tutor's screen
- * (asked of the Tutor page with postMessage, from the platform's own address only) to your message.
+ * Also shown inside the Tutor's and Trade Agent's Coach tabs (/embed/coach?tool=): there it can add what is on that
+ * screen (asked of its page with postMessage, from the platform's own address only) to your message. Both tabs open
+ * the same conversation (0.26.0).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, del, get, post, put, when } from './api';
 import type { Ctx } from './App';
 
+type Tool = 'tutor' | 'agent';
+const TOOL_NAME: Record<Tool, string> = { tutor: 'Tutor', agent: 'Trade Agent' };
+
 interface Msg {
   role: 'user' | 'assistant';
   text: string;
   ts: string;
-  from?: 'community' | 'tutor';
+  from?: 'community' | Tool;
 }
 interface Thread {
   id: string;
   title: string;
   sessionId?: string | null;
+  tools?: boolean;
   createdAt: string;
   updatedAt: string;
   messages: Msg[];
@@ -54,6 +59,7 @@ const SESSION_ASKS = ['How did I do in this session?', 'Which trade was my best 
 const PLAYING_ASKS = ['How am I doing so far?', 'What do you see on my chart right now?', 'Was my last entry well timed?', 'Am I keeping my rules?'];
 const GENERAL_ASKS = ['What patterns do you see across my sessions?', 'Help me write a plan for my next session', 'How can VWAP and EMA 9 work together?'];
 const TUTOR_ASKS = ['What do you see on my chart right now?', 'How am I doing on this replay so far?', 'Was my last entry well timed?'];
+const AGENT_ASKS = ['Explain this strategy in plain words', 'Why did the agent take its last trade?', 'What do its losing trades have in common?'];
 const PROVIDER: Record<string, string> = { anthropic: 'Claude', openai: 'OpenAI', ollama: 'Ollama' };
 
 /** Light formatting of an answer: paragraphs, bullet lines and **bold**; everything else is plain text. */
@@ -87,11 +93,10 @@ function Rich({ text }: { text: string }) {
   );
 }
 
-/** Inside the Tutor: ask the Tutor page (the platform's own address only) for what is on its screen. */
 type NewsWindow = { symbol: string; start: string; end: string };
 
-/** What is on the Tutor's screen, asked of the Tutor page that frames this one (same address behind the gateway). */
-function tutorScreen(): Promise<{ screen: string; news?: NewsWindow }> {
+/** What is on the tool's screen, asked of the page that frames this one (same address behind the gateway). */
+function toolScreen(): Promise<{ screen: string; news?: NewsWindow }> {
   const parentOrigin = new URLSearchParams(location.search).get('parent') ?? '';
   if (window.parent === window || !(parentOrigin === location.origin || /^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(parentOrigin))) return Promise.resolve({ screen: '' });
   return new Promise((resolve) => {
@@ -126,7 +131,7 @@ async function headlines(w: NewsWindow | undefined): Promise<string> {
 }
 
 /**
- * embed: inside the Tutor's tab. dock (0.19.1): beside a practice session, on that session's conversation, so you
+ * embed: inside the Tutor's or Trade Agent's tab. dock (0.19.1): beside a practice session, on that session's conversation, so you
  * can talk while you play or look over the day without leaving it.
  */
 export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: { ctx: Ctx; embed?: boolean; dock?: boolean; sessionId?: string; onClose?: () => void }) {
@@ -139,6 +144,7 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
   const [err, setErr] = useState('');
   const [list, setList] = useState(!embed && !dock);
   const [setup, setSetup] = useState(false);
+  const tool: Tool | undefined = embed ? (new URLSearchParams(location.search).get('tool') === 'agent' ? 'agent' : 'tutor') : undefined;
   const target = sessionId ?? (dock ? undefined : ctx.arg);
   const end = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -177,16 +183,14 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
   useEffect(() => {
     if (target) void openSession(target);
   }, [target, openSession]);
-  // Otherwise the most recent conversation (or the Tutor one inside the Tutor).
+  // Otherwise the most recent conversation (or, inside a tool, the one the tools share).
   useEffect(() => {
     if (!ov || thread || target || dock) return;
     if (embed) {
-      const t = ov.threads.find((x) => x.title === 'Tutor');
-      if (t) void open(t.id);
-      else void post<{ thread: Thread }>('/api/coach/threads', { title: 'Tutor' }).then((r) => {
+      void post<{ thread: Thread }>('/api/coach/threads', { tools: true }).then((r) => {
         setThread(r.thread);
         load();
-      });
+      }, (e: Error) => setErr(e.message));
     } else if (ov.threads[0]) void open(ov.threads[0].id);
   }, [ov, thread, ctx.arg, embed, open, load]);
   useEffect(() => {
@@ -202,6 +206,17 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
     [ctx, threadId],
   );
 
+  // Asked from another of this person's screens (0.26.0): the same conversation, up to date here too.
+  useEffect(
+    () =>
+      ctx.on((e) => {
+        if (e.type !== 'coach-thread') return;
+        load();
+        if (e.thread === threadId && !busy) void get<{ thread: Thread }>(`/api/coach/threads/${threadId}`).then((r) => setThread((t) => (t?.id === r.thread.id ? r.thread : t)), () => undefined);
+      }),
+    [ctx, threadId, busy, load],
+  );
+
   const send = async (q?: string) => {
     const msg = (q ?? text).trim();
     if (!msg || busy) return;
@@ -215,13 +230,13 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
     setErr('');
     setText('');
     // Shown at once; the coach's answer follows.
-    setThread({ ...t, messages: [...t.messages, { role: 'user', text: msg, ts: new Date().toISOString(), ...(embed ? { from: 'tutor' as const } : {}) }] });
+    setThread({ ...t, messages: [...t.messages, { role: 'user', text: msg, ts: new Date().toISOString(), ...(tool ? { from: tool } : {}) }] });
     try {
-      const tut = embed ? await tutorScreen() : { screen: '' };
-      // The news window: the Tutor's replay, or the session's day up to where this person is (asked fresh now).
+      const tut = tool ? await toolScreen() : { screen: '' };
+      // The news window: the tool's replay, or the session's day up to where this person is (asked fresh now).
       const win = ctx.ai.news ? (embed ? tut.news : (await get<{ news?: NewsWindow }>(`/api/coach/threads/${t.id}`).catch(() => ({}) as { news?: NewsWindow })).news) : undefined;
       const news = await headlines(win);
-      const r = await post<{ thread: Thread }>(`/api/coach/threads/${t.id}/messages`, { text: msg, ...(embed ? { from: 'tutor', screen: tut.screen } : {}), ...(news ? { news } : {}) });
+      const r = await post<{ thread: Thread }>(`/api/coach/threads/${t.id}/messages`, { text: msg, ...(tool ? { from: tool, screen: tut.screen } : {}), ...(news ? { news } : {}) });
       setThread(r.thread);
       load();
     } catch (e) {
@@ -244,7 +259,7 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
   const session = thread?.sessionId ? ov.sessions.find((s) => s.id === thread.sessionId) : undefined;
   const withSession = new Set(ov.threads.map((t) => t.sessionId).filter(Boolean));
   const playing = session && session.myState !== 'done' && session.state !== 'done' && session.state !== 'closed';
-  const asks = embed && thread?.title === 'Tutor' ? TUTOR_ASKS : thread?.sessionId ? (playing ? PLAYING_ASKS : SESSION_ASKS) : GENERAL_ASKS;
+  const asks = tool && thread?.tools ? (tool === 'agent' ? AGENT_ASKS : TUTOR_ASKS) : thread?.sessionId ? (playing ? PLAYING_ASKS : SESSION_ASKS) : GENERAL_ASKS;
 
   return (
     <div className={`coach ${embed ? 'embed' : dock ? 'dock' : 'page wide'}`}>
@@ -315,7 +330,7 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
                 )}
                 {' · reads '}
                 {[ov.access.own && 'your record', ov.access.community && 'shared results'].filter(Boolean).join(' and ') || 'nothing of yours (Settings)'}
-                {embed ? ' and your Tutor screen' : ''}
+                {tool ? ` and your ${TOOL_NAME[tool]} screen` : ''}
               </div>
             </div>
             {session && !embed && !dock && (
@@ -337,7 +352,7 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
           <div className="coach-msgs">
             {!thread || thread.messages.length === 0 ? (
               <div className="coach-empty">
-                <p className="muted">{thread?.sessionId ? (playing ? 'Ask while you play: the coach sees your trades and the candles up to where your clock stands, nothing beyond.' : `Ask about "${thread.title}": your trades, your timing, the rules.`) : embed ? 'Ask about what you are practising in the Tutor. The coach sees what is on your Tutor screen when you send.' : 'Ask anything about your practice, your habits or an idea. It never gives buy or sell calls or predictions.'}</p>
+                <p className="muted">{thread?.sessionId ? (playing ? 'Ask while you play: the coach sees your trades and the candles up to where your clock stands, nothing beyond.' : `Ask about "${thread.title}": your trades, your timing, the rules.`) : tool ? `Ask about what is on your ${TOOL_NAME[tool]} screen: the coach sees it when you send. It is one conversation across the Tutor and Trade Agent.` : 'Ask anything about your practice, your habits or an idea. It never gives buy or sell calls or predictions.'}</p>
                 <div className="row wrap">
                   {asks.map((a) => (
                     <button key={a} className="chip" disabled={!ov.ready.ok || busy} onClick={() => void send(a)}>
@@ -352,7 +367,7 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
                   {m.role === 'assistant' ? <Rich text={m.text} /> : <p>{m.text}</p>}
                   <span className="muted tiny">
                     {m.role === 'assistant' ? 'Coach' : 'You'}
-                    {m.from === 'tutor' ? ' · from the Tutor' : ''} · {when(m.ts)}
+                    {m.from === 'tutor' || m.from === 'agent' ? ` · from ${m.from === 'tutor' ? 'the Tutor' : 'Trade Agent'}` : ''} · {when(m.ts)}
                   </span>
                 </div>
               ))

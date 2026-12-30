@@ -62,7 +62,7 @@ export function App() {
 }
 
 function pageFromPath(): { page: Page; arg?: string } {
-  // The Tutor's Coach tab (0.19.0): /embed/coach[/<session id>].
+  // The Tutor's (0.19.0) and Trade Agent's (0.26.0) Coach tabs: /embed/coach[/<session id>].
   if (location.pathname.startsWith('/embed/coach')) {
     const id = location.pathname.split('/')[3];
     return { page: 'coach', ...(id ? { arg: decodeURIComponent(id) } : {}) };
@@ -179,7 +179,7 @@ function Shell({ onOut }: { onOut: () => void }) {
       return <div className="center muted">Opening…</div>;
     }
   }
-  // Inside the Tutor: the coach alone, no menu; links that would leave it open the community in a new tab.
+  // Inside the Tutor or Trade Agent: the coach alone, no menu; links that would leave it open the community in a new tab.
   if (location.pathname.startsWith('/embed/')) {
     const embedCtx: Ctx = { ...ctx, go: (page, arg) => void window.open(`/${page === 'home' ? '' : page}${arg ? `/${encodeURIComponent(arg)}` : ''}`, '_blank', 'noopener') };
     return (

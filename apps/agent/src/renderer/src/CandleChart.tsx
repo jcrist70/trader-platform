@@ -324,6 +324,8 @@ export function CandleChart({
         timeVisible: true,
         secondsVisible: false,
         rightOffset: DEFAULT_RIGHT_OFFSET,
+        // Opening the Coach or Ind panel narrows the chart: the same candles stay in view (platform 0.26.0).
+        lockVisibleTimeRangeOnResize: true,
         barSpacing: DEFAULT_BAR_SPACING,
         minBarSpacing: 2,
         shiftVisibleRangeOnNewBar: false,
@@ -560,7 +562,7 @@ export function CandleChart({
       style={{
         width: "100%",
         height: "100%",
-        minHeight: 360,
+        minHeight: 0,
         flex: 1,
         position: "relative",
       }}

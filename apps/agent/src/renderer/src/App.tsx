@@ -36,6 +36,9 @@ import {
   saveRailWidthPx,
 } from "./railWidthPrefs";
 import { decisionMarkersFromEvents } from "./decisionMarkers";
+import { CoachPanel } from "../../../../tutor/src/renderer/src/CoachPanel";
+import { newsWindow } from "../../../../tutor/src/platform/coachScreen";
+import { agentScreen } from "../../platform/coachScreen";
 
 function todayEtYmd(): string {
   return new Intl.DateTimeFormat("en-CA", {
@@ -165,6 +168,7 @@ export function App() {
   const [barRecvCount, setBarRecvCount] = useState(0);
   const [chartPaint, setChartPaint] = useState("none");
   const [indPanelOpen, setIndPanelOpen] = useState(false);
+  const [coachOpen, setCoachOpen] = useState(false);
   const [indicatorConfig, setIndicatorConfig] = useState<IndicatorConfig>(() => loadIndicatorConfig());
   const [liveFootprint, setLiveFootprint] = useState<FootprintBar | null>(null);
   const [agentOn, setAgentOn] = useState(true);
@@ -589,15 +593,40 @@ export function App() {
         className="main"
         style={{ gridTemplateColumns: `auto minmax(0, 1fr) 8px ${railW}px` }}
       >
-        <IndicatorPanel
-          open={indPanelOpen}
-          onOpenChange={setIndPanelOpen}
-          config={indicatorConfig}
-          onConfigChange={(cfg) => {
-            setIndicatorConfig(cfg);
-            saveIndicatorConfig(cfg);
-          }}
-        />
+        <div className="leftTabs">
+          {!coachOpen ? (
+            <IndicatorPanel
+              open={indPanelOpen}
+              onOpenChange={setIndPanelOpen}
+              config={indicatorConfig}
+              onConfigChange={(cfg) => {
+                setIndicatorConfig(cfg);
+                saveIndicatorConfig(cfg);
+              }}
+            />
+          ) : null}
+          {!indPanelOpen ? (
+            <CoachPanel
+              tool="agent"
+              open={coachOpen}
+              onOpenChange={setCoachOpen}
+              news={() => newsWindow(symbol.trim(), simNowMs)}
+              screen={() =>
+                agentScreen({
+                  symbol: symbol.trim().toUpperCase(),
+                  date,
+                  simNowMs,
+                  bars: sessionBars,
+                  live: chartLiveBar,
+                  ledger,
+                  events: agentEvents,
+                  strategy: { id: strategyId, label: strategyLabel, description: strategyDesc, help: strategyHelp, params: strategyParams },
+                  controls: { on: agentOn, qty, maxPos, tol, warmupBars },
+                })
+              }
+            />
+          ) : null}
+        </div>
         <div className="chart-wrap">
           <div className="ohlc-strip">
             <span>
@@ -619,7 +648,7 @@ export function App() {
                 : ""}
             </span>
           </div>
-          <div style={{ flex: 1, minHeight: 360, position: "relative" }}>
+          <div style={{ flex: 1, minHeight: 0, minWidth: 0, overflow: "hidden", position: "relative" }}>
             <CandleChart
               sessionBars={sessionBars}
               resetBars={resetBars}

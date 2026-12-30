@@ -2,6 +2,26 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.26.0] — 2026-12-30 — one Coach across the Tutor and Trade Agent
+
+### Added
+
+- **The Coach in Trade Agent:** the *Coach* tab under *Ind*, as in the Tutor. When you send, it sees what is on the screen: the symbol, day and replay time; the strategy with its rules and settings; the ledger; the Agent Log (every trade and every refusal, and the latest 30 candles without a trade); and the candles so far. It keeps the agent's trades apart from yours, and never says that a strategy works.
+- **One conversation across the tools.** The Tutor's and Trade Agent's Coach tabs open the same conversation, *Tutor and Trade Agent*; your Tutor conversation goes on in it. Each question keeps the screen it was asked on (tool, day, replay time, strategy). With both open, a question asked in one shows in the other.
+- **The coach knows your other conversations,** wherever you talk with it: yours only, the most recent first, up to about 60,000 characters with each question. My account → *My own record*, switched off, leaves them out.
+
+### Fixed
+
+- **The Tutor told the coach the end of the current minute.** The candle being formed was sent as recorded, with its final high, low and close. It is now sent as it stands on the screen, marked *still forming*.
+- **The coach saw the oldest 20 trades, labelled "newest last", without their times.** It now gets every trade, oldest first, with entry and exit times of the replayed day, so it can check the 15-minute rule.
+- **The coach saw only the last 60 candles;** it now gets every candle since the open.
+- **Smaller windows:** in the Coach tabs the question box stays in view; in Trade Agent the chart no longer covers the Ledger and Agent Log tabs, and opening Coach or Ind keeps the same candles in view.
+
+### How to see it
+
+- Tools → Trade Agent: load a day, play, open *Coach* and ask "Why did the agent take its last trade?". Open the Tutor's Coach: the same conversation.
+- `pnpm test`: `coach-screen` (nothing past the replay's clock, every trade in order with its times, trades and refusals in the log) and `coach` (one conversation for both tools, the other conversations go along, nobody else's do).
+
 ## [0.25.1] — 2026-12-30 — Trade Agent opens
 
 ### Fixed

@@ -9,8 +9,10 @@
  *   they are revealed to this person. Nothing a person could not see themselves; never another member's chat.
  * - It never gives buy or sell calls on real securities and never predicts prices; it talks about process,
  *   rules, timing, risk and habits, and says so when asked for more.
- * - The Tutor's Coach tab embeds the community's coach page and may pass what is on the Tutor's screen (the
- *   person's own replayed day and ledger) with a message.
+ * - The Tutor's and Trade Agent's Coach tabs embed the community's coach page and may pass what is on their screen
+ *   (the person's own replayed day, ledger, and the agent's strategy and log) with a message.
+ * - One coach across the tools (0.26.0): both tabs open the same conversation, each question says where it was
+ *   asked, and in any conversation the coach is given the person's other ones.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -53,18 +55,30 @@ export const onThisMac = (req: { socket: { remoteAddress?: string | undefined };
   return /^(127\.|::1$|::ffff:127\.)/.test(from) || req.headers?.['x-tp-tls'] === '1';
 };
 
+/** The screens with a Coach tab. */
+export type Tool = 'tutor' | 'agent';
+const TOOL_NAME: Record<Tool, string> = { tutor: 'Tutor', agent: 'Trade Agent' };
+/** The one conversation the tools' Coach tabs share (0.26.0). */
+const TOOLS_TITLE = 'Tutor and Trade Agent';
+/** How much of the person's other conversations goes with a question, newest first (each question pays for it). */
+const OTHERS_CHARS = 60_000;
+
 export interface CoachMessage {
   role: 'user' | 'assistant';
   text: string;
   ts: string;
-  /** Where a message came from: the community, or the Tutor's tab (with what was on its screen). */
-  from?: 'community' | 'tutor';
+  /** Where a message came from: the community, or a tool's Coach tab (with what was on its screen). */
+  from?: 'community' | Tool;
+  /** In a tool's tab (0.26.0): the screen's first line, so a later question still knows what this one was about. */
+  at?: string;
 }
 export interface Thread {
   id: string;
   memberId: string;
   title: string;
   sessionId?: string;
+  /** The conversation the Tutor's and Trade Agent's Coach tabs share (0.26.0). */
+  tools?: boolean;
   createdAt: string;
   updatedAt: string;
   messages: CoachMessage[];
@@ -82,7 +96,9 @@ How you coach:
 - Be warm, direct and brief: short paragraphs, a few bullet points at most, plain words. Ask one good question back when it helps them think.
 - Say what you cannot know. If the data does not show something, say so instead of guessing.
 - Never give buy or sell calls on real securities, never predict where a price will go, and never give personal financial advice. If asked, say that this is not something you do and turn to what they can practise.
-- For a session they have not finished, do not use or guess anything past the moment they have reached.
+- For a session or replay they have not finished, do not use or guess anything past the moment they have reached, even if another conversation covers the same day further on.
+- In Trade Agent a strategy trades a replayed day by itself. Explain its rules, what its log shows it did and why, and what each setting changes; keep the strategy's trades apart from the person's own decisions. One day is one sample: never say that a strategy works or that its results will continue.
+- You are one coach across the community, the Tutor and Trade Agent. Use what they told you elsewhere when it helps, and say where it came from.
 - Indicators on their chart: EMA 9, 20 and 100, VWAP (session), Bollinger Bands (16, 2), MACD (12, 26, 9), and buy/sell volume by Lee–Ready. The 15-minute rule: after a losing trade, wait 15 minutes of day time before the next.`;
 
 const r = (x: unknown) => (typeof x === 'string' ? x : '');
@@ -347,6 +363,31 @@ export class Coach {
     if (!t) throw new ApiError(404, 'no such conversation');
     return t;
   }
+  /** What was said, for the provider: a question asked in a tool says which screen it was asked on. */
+  private said(m: CoachMessage): string {
+    return m.role === 'user' && (m.from === 'tutor' || m.from === 'agent') ? `[${m.at ?? `Asked in ${TOOL_NAME[m.from]}`}]\n${m.text}` : m.text;
+  }
+  /** The person's other conversations with the coach (0.26.0), the most recent first: theirs only, never anyone else's. */
+  private others(me: Member, t: Thread): string {
+    const list = this.st.threads.filter((x) => x.memberId === me.id && x.id !== t.id && x.messages.length).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    const out: string[] = [];
+    let left = OTHERS_CHARS;
+    let whole = true;
+    for (const x of list) {
+      const lines = x.messages.map((m) => `${m.role === 'user' ? me.name : 'You'}: ${this.said(m)}`);
+      const kept: string[] = [];
+      while (lines.length && left >= lines.at(-1)!.length) {
+        left -= lines.at(-1)!.length;
+        kept.unshift(lines.pop()!);
+      }
+      if (kept.length) out.push(`### "${x.title}", last ${x.updatedAt.slice(0, 16).replace('T', ' ')} UTC${lines.length ? ' (its latest part)' : ''}\n${kept.join('\n')}`);
+      if (lines.length) {
+        whole = false;
+        break;
+      }
+    }
+    return out.length ? `## Your other conversations with them, most recent first${whole ? '' : ' (older ones left out)'}\n${out.join('\n\n')}` : '';
+  }
   private summary(t: Thread) {
     return { id: t.id, title: t.title, sessionId: t.sessionId ?? null, createdAt: t.createdAt, updatedAt: t.updatedAt, count: t.messages.length, last: t.messages.at(-1)?.text.slice(0, 120) ?? '' };
   }
@@ -512,6 +553,19 @@ export class Coach {
             this.store.changed();
             return { status: 201, body: { thread: t } };
           }
+          if (body.tools === true) {
+            // The Tutor's and Trade Agent's Coach tabs (0.26.0): one conversation. The Tutor's own from before goes on in it.
+            const own = this.st.threads.filter((t) => t.memberId === me!.id).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+            const before = own.find((t) => t.tools) ?? own.find((t) => t.title === 'Tutor' && !t.sessionId);
+            const now = new Date().toISOString();
+            const t: Thread = before ?? { id: randomUUID(), memberId: me!.id, title: TOOLS_TITLE, tools: true, createdAt: now, updatedAt: now, messages: [] };
+            if (!before) this.st.threads.push(t);
+            if (!before?.tools) {
+              Object.assign(t, { tools: true, title: TOOLS_TITLE });
+              this.store.changed();
+            }
+            return { status: before ? 200 : 201, body: { thread: t } };
+          }
           const title = typeof body.title === 'string' && body.title.trim() ? body.title.trim().slice(0, 80) : 'A question';
           const t: Thread = { id: randomUUID(), memberId: me!.id, title, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), messages: [] };
           this.st.threads.push(t);
@@ -553,8 +607,8 @@ export class Coach {
           if (!ready.ok) throw new ApiError(409, ready.why!);
           const provider = this.config().provider;
           const key = provider === 'ollama' ? '' : (this.keyFor(me, provider).key ?? '');
-          const fromTutor = body.from === 'tutor';
-          const screen = fromTutor && me!.ai.own && typeof body.screen === 'string' ? body.screen : '';
+          const tool = (['tutor', 'agent'] as const).find((x) => x === body.from);
+          const screen = tool && me!.ai.own && typeof body.screen === 'string' ? body.screen : '';
           // Headlines the person's own browser fetched for the window it was given (0.20.4), if they allow news.
           const news = me!.ai.news && typeof body.news === 'string' ? body.news.trim() : '';
           const practice = this.practice.coachContext(me!.id, t.sessionId, { own: me!.ai.own, community: me!.ai.community });
@@ -564,12 +618,13 @@ export class Coach {
             practice,
             me!.ai.trendstat ? trendstatFindings() : '',
             news ? `## Headlines for the day they are practising, up to where they are (Alpaca News)\nWhat was being reported then; it says nothing about what came next. Never use it to predict.\n${news}` : '',
-            screen ? `## What is on their Tutor screen now (their own practice on a replayed day)\n${screen}` : '',
+            me!.ai.own ? this.others(me!, t) : '',
+            screen ? `## What is on their ${TOOL_NAME[tool!]} screen now (their own practice on a replayed day)\n${screen}` : '',
           ]
             .filter(Boolean)
             .join('\n\n');
-          const user: CoachMessage = { role: 'user', text, ts: new Date().toISOString(), from: fromTutor ? 'tutor' : 'community' };
-          const history = t.messages.map((m) => ({ role: m.role, content: m.text }));
+          const user: CoachMessage = { role: 'user', text, ts: new Date().toISOString(), from: tool ?? 'community', ...(screen ? { at: screen.split('\n')[0]!.slice(0, 300) } : {}) };
+          const history = t.messages.map((m) => ({ role: m.role, content: this.said(m) }));
           // The answer as it is written (0.20.3): to this person's own screens only, at most ~7 times a second.
           let lastPush = 0;
           let pending: NodeJS.Timeout | undefined;
@@ -588,7 +643,7 @@ export class Coach {
           };
           let answer: string;
           try {
-            answer = await this.complete(`${SYSTEM}\n\n# What you may use\n${context}`, [...history, { role: 'user', content: text }], onText, key);
+            answer = await this.complete(`${SYSTEM}\n\n# What you may use\n${context}`, [...history, { role: 'user', content: this.said(user) }], onText, key);
           } finally {
             if (pending) clearTimeout(pending);
           }
@@ -601,6 +656,8 @@ export class Coach {
             this.lan.milestonesMoved();
           }
           this.store.changed();
+          // The same conversation open on another of their screens (0.26.0) shows it too.
+          this.lan.push({ type: 'coach-thread', thread: t.id }, (id) => id === me!.id);
           this.log('coach_answered', { member: me!.id, thread: t.id, chars: answer.length, provider: this.config().provider });
           return { body: { thread: t, reply } };
         },

@@ -2,11 +2,14 @@
  * The Coach tab (platform 0.19.0), next to the Ind tab: the community's coach inside the Tutor. The chat itself is
  * the community's page (/embed/coach), framed here; you are signed in there as yourself. When you send a
  * question, the coach page asks this page what is on the Tutor's screen (symbol, day, the replay's time, your
- * ledger, the last candles), and this page answers only that page, at the community's own address.
+ * ledger, the candles so far), and this page answers only that page, at the community's own address.
+ * Trade Agent shows the same panel (0.26.0): one coach and one conversation across both.
  */
 import { useEffect, useRef, useState } from "react";
 
 export type CoachPanelProps = {
+  /** Which screen this is (0.26.0): the coach is told, and keeps one conversation across them. */
+  tool?: "tutor" | "agent";
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** What is on the screen now, as plain text, built when the coach asks for it. */
@@ -15,7 +18,7 @@ export type CoachPanelProps = {
   news?: () => { symbol: string; start: string; end: string } | undefined;
 };
 
-export function CoachPanel({ open, onOpenChange, screen, news }: CoachPanelProps) {
+export function CoachPanel({ tool = "tutor", open, onOpenChange, screen, news }: CoachPanelProps) {
   const newsRef = useRef(news);
   newsRef.current = news;
   const [community, setCommunity] = useState<string | null | undefined>(undefined);
@@ -25,7 +28,7 @@ export function CoachPanel({ open, onOpenChange, screen, news }: CoachPanelProps
 
   useEffect(() => {
     if (!open || community !== undefined) return;
-    const t = sessionStorage.getItem("tp.tutor.t");
+    const t = sessionStorage.getItem(`tp.${tool}.t`);
     // Behind the gateway (platform 0.20.0) the community is this very address.
     if (!t) {
       fetch("/c/me").then((r) => setCommunity(r.ok ? `${location.origin}/` : null), () => setCommunity(null));
@@ -34,7 +37,7 @@ export function CoachPanel({ open, onOpenChange, screen, news }: CoachPanelProps
     fetch("/v1/links", { headers: { authorization: `Bearer ${t}` } })
       .then((r) => (r.ok ? r.json() : { community: null }))
       .then((j: { community: string | null }) => setCommunity(j.community), () => setCommunity(null));
-  }, [open, community]);
+  }, [open, community, tool]);
 
   // Answer the coach page's question for the screen, and only that page.
   useEffect(() => {
@@ -74,7 +77,7 @@ export function CoachPanel({ open, onOpenChange, screen, news }: CoachPanelProps
               ref={frame}
               title="Coach"
               className="coachPanel__frame"
-              src={`${community}embed/coach?parent=${encodeURIComponent(location.origin)}`}
+              src={`${community}embed/coach?tool=${tool}&parent=${encodeURIComponent(location.origin)}`}
             />
           )}
         </aside>
