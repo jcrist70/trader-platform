@@ -4,18 +4,23 @@
  * zooms as it does there (0.34.0); the marks are a layer over it, to pick up, move, stretch, restyle and delete. Drag for
  * a move, click for a point; then say where to trade, where to get out and what should follow. Each mark is read into the playbook's words from what the candles did there, and the
  * words are run on that same day, to see whether they find the drawing.
+ *
+ * It is one of four views of one strategy (0.37.0, ADR-0031): every line of the script that happens on the day has its
+ * mark, wherever it was written, and a mark that is changed, added or taken away changes its line.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { StrategyMark, StrategySketch } from "@tp/contracts";
 import { LABELS } from "../../../packages/strategies/src/playbook/events.js";
-import { MATCHES, type Match } from "../../../packages/strategies/src/playbook/lang.js";
+import { lineKind, MATCHES, type Match, parsePlaybook } from "../../../packages/strategies/src/playbook/lang.js";
 import type { ChartBar } from "@ta/shared";
 import { Market, startsAt } from "../../../packages/strategies/src/playbook/market.js";
-import { allReadings, checkSketch, indexAt, readMark, viewOf } from "../../../packages/strategies/src/playbook/read.js";
+import { checkMarks, drawBook } from "../../../packages/strategies/src/playbook/draw.js";
+import { allReadings, indexAt, readMark, viewOf } from "../../../packages/strategies/src/playbook/read.js";
 import { sessionOpen } from "../../../packages/strategies/src/playbook/run.js";
 import { type DrawnTrade, tradesOn } from "../../../packages/strategies/src/playbook/trade.js";
-import { moved, type Part, reread } from "./marks";
+import { isArrow, moved, type Part, reread } from "./marks";
+import { type Body, madeOf, textOf } from "./one";
 import { makePlot, type Plot } from "./plot";
 
 type Tool = "pointer" | "draw" | "area" | "long" | "short" | "out" | "expect";
@@ -23,8 +28,8 @@ const TOOLS: [Tool, string, string][] = [
   ["pointer", "✥ Move", "Drag the chart to scroll, the wheel or a pinch zooms; click a mark to change it, drag it to move it (Esc)"],
   ["draw", "✎ Draw moves", "Drag an arrow over a move; click a candle for a touch, a bounce or a break"],
   ["area", "◯ Area", "Drag an oval around candles that belong together: a plateau, a level that holds, a slow stretch"],
-  ["long", "▲ Buy here", "Click the candle where you would get in long"],
-  ["short", "▼ Short here", "Click the candle where you would get in short"],
+  ["long", "▲ Buy here", "Click the candle where you would get in long, or drag over the candles that make it so, such as a walk"],
+  ["short", "▼ Short here", "Click the candle where you would get in short, or drag over the candles that make it so, such as a walk"],
   ["out", "✕ Out here", "Click where you would get out"],
   ["expect", "◎ Expect", "Click where you expect it to go"],
 ];
@@ -59,8 +64,44 @@ export const linesBefore = (marks: readonly StrategyMark[], id: string) => {
 const cents = (x: number) => `${(Math.abs(x) * 100).toFixed(Math.abs(x) < 0.1 ? 1 : 0).replace(/\.0$/, "")}¢`;
 const money = (x: number) => `${x < 0 ? "−" : "+"}$${Math.abs(x).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
 
-export function Sketch({ sketch, symbol, bands, text, qty, cost, match, onMatch, viewing, onView, onChange }: { sketch: StrategySketch | undefined; symbol: string; bands: { period: number; mult: number }; text: string; qty: number; cost: number; match: Match | undefined; onMatch: (m: Match) => void; viewing: Viewing | null; onView: (v: Viewing | null) => void; onChange: (s: StrategySketch) => void }) {
-  const [day, setDay] = useState<{ symbol: string; day: string; days: string[]; bars: ChartBar[] } | null>(null);
+/** What of the script has no place on a chart: stops, times, how many trades. */
+const besides = (text: string): string[] =>
+  text.split("\n").flatMap((l) => {
+    try {
+      const [k] = lineKind(l);
+      return ["blank", "bands", "match", "setup", "stage", "exit", "expect", "mirrored", "warm"].includes(k) ? [] : [l.replace(/#.*$/, "").trim()];
+    } catch {
+      return [];
+    }
+  });
+type Loaded = { symbol: string; day: string; days: string[]; bars: ChartBar[] };
+interface Props {
+  /** The strategy that the drawing is of: what ↶ goes back to. */
+  body: Body;
+  sketch: StrategySketch | undefined;
+  symbol: string;
+  bands: { period: number; mult: number };
+  text: string;
+  qty: number;
+  cost: number;
+  match: Match | undefined;
+  onMatch: (m: Match) => void;
+  viewing: Viewing | null;
+  onView: (v: Viewing | null) => void;
+  onLoad: (symbol: string, day?: string) => Promise<Loaded>;
+  onDay: (symbol: string, day: string) => void;
+  /** To another day that has all of the script; undefined when no stored day has. */
+  onAnother: () => Promise<string | undefined>;
+  /** Drawn earlier, for lines that are not in the script any more. */
+  aside: StrategyMark[];
+  onBack: (b: Body) => void;
+  onEmpty: () => void;
+  /** What the strategy is with this drawing. */
+  onChange: (s: StrategySketch, bars: ChartBar[]) => Body;
+}
+
+export function Sketch({ body, sketch, symbol, bands, text, qty, cost, match, onMatch, viewing, onView, onLoad, onDay, onAnother, aside, onBack, onEmpty, onChange }: Props) {
+  const [day, setDay] = useState<Loaded | null>(null);
   const [err, setErr] = useState("");
   const [tool, setTool] = useState<Tool>("pointer");
   const [keepOn, setKeepOn] = useState(kept);
@@ -73,7 +114,7 @@ export function Sketch({ sketch, symbol, bands, text, qty, cost, match, onMatch,
   const [plot, setPlot] = useState<Plot | null>(null);
   const painted = useRef<() => void>(() => {});
   /** What was drawn before, and what was undone, on this day. */
-  const past = useRef<{ was: StrategySketch[]; undone: StrategySketch[]; tag: string; at: number }>({ was: [], undone: [], tag: "", at: 0 });
+  const past = useRef<{ was: Body[]; undone: Body[]; tag: string; at: number }>({ was: [], undone: [], tag: "", at: 0 });
   const asked = useRef(0);
   const want = viewing?.day ?? sketch?.day;
   const sym = sketch?.symbol ?? symbol;
@@ -82,7 +123,7 @@ export function Sketch({ sketch, symbol, bands, text, qty, cost, match, onMatch,
     // Only the latest day asked for is shown, however the answers come in.
     const n = ++asked.current;
     setErr("");
-    window.ta.strategies.day(s, d).then((x) => n === asked.current && setDay(x), (e: Error) => n === asked.current && setErr(e.message));
+    onLoad(s, d).then((x) => n === asked.current && setDay(x), (e: Error) => n === asked.current && setErr(e.message));
   };
   useEffect(() => {
     if (day && day.symbol === sym && (!want || day.day === want)) return;
@@ -119,6 +160,12 @@ export function Sketch({ sketch, symbol, bands, text, qty, cost, match, onMatch,
     showing.current = bars;
     if (at) plot.show(...at);
   }, [plot, bars, lines]);
+  const around = (of: StrategyMark[], width: number): [number, number] => {
+    const [x, y] = [indexAt(bars, Math.min(...of.map((k) => Math.min(k.t1, k.t2)))), indexAt(bars, Math.max(...of.map((k) => Math.max(k.t1, k.t2))))];
+    const n = Math.min(bars.length, Math.max(width, y - x + 20));
+    const from = Math.max(0, Math.min(bars.length - n, Math.round((x + y) / 2 - n / 2)));
+    return [from, from + n];
+  };
   // Where to look when a day opens: at the drawing, at the pattern, or at the session.
   useEffect(() => {
     if (!plot || !any) return;
@@ -127,7 +174,11 @@ export function Sketch({ sketch, symbol, bands, text, qty, cost, match, onMatch,
       const n = Math.max(80, (b - a) * 2);
       const from = Math.max(0, Math.round((a + b) / 2 - n / 2));
       plot.show(from, Math.min(bars.length, from + n));
-    } else plot.show(...viewOf(bars, market.open, sketch?.day === day?.day ? sketch : undefined));
+    } else {
+      const here = sketch?.day === day?.day ? sketch : undefined;
+      // Put there by the script and never looked at by anybody: close enough to read.
+      plot.show(...(here?.marks.length && !here.to ? around(here.marks, 90) : viewOf(bars, market.open, here)));
+    }
   }, [plot, day, viewing]);
   useEffect(() => plot?.drawing(tool !== "pointer" && !viewing), [plot, tool, viewing]);
   useEffect(() => {
@@ -136,31 +187,54 @@ export function Sketch({ sketch, symbol, bands, text, qty, cost, match, onMatch,
   }, [day]);
   const marks = useMemo(() => (viewing || sketch?.day !== day?.day ? [] : (sketch?.marks ?? [])), [viewing, sketch, day]);
   const order = markOrder(marks);
-  const check = useMemo(() => (marks.length && text.trim() ? checkSketch(text, bars, marks) : null), [marks, text, bars]);
+  const check = useMemo(() => (marks.length && text.trim() ? checkMarks(text, bars, marks) : null), [marks, text, bars]);
+  // What of the script has no mark here: it does not happen on this day, or has no place on any chart.
+  const placed = useMemo(() => (text.trim() && bars.length && sketch?.day === day?.day ? drawBook(text, bars, marks) : undefined), [text, bars, marks, sketch?.day, day]);
+  const broken = useMemo(() => !!text.trim() && parsePlaybook(text).problems.length > 0, [text]);
+  const others = useMemo(() => besides(text), [text]);
+  const [seeking, setSeeking] = useState("");
+  useEffect(() => setSeeking(""), [text, day]);
   // What the script would have done that day, by the same rules as the test.
   const trades = useMemo(() => (trading && bars.length ? tradesOn(text, qty, bars, cost) : []), [trading, text, qty, cost, bars]);
-  const wanted = marks.find((k) => k.kind === "in");
-  const inAt = wanted ? indexAt(bars, wanted.t1) : -1;
-  // The one that was drawn: entered within five candles of where it says so.
+  const wanted = marks.find((k) => k.kind === "in" && k.id === on) ?? order.find((k) => k.kind === "in");
+  const inAt = wanted ? indexAt(bars, Math.max(wanted.t1, wanted.t2)) : -1;
+  // The one that was drawn, or chosen: entered within five candles of where it says so.
   const mine = wanted ? trades.filter((t) => t.side === wanted.side && Math.abs(t.in - inAt) <= 5).sort((a, b) => Math.abs(a.in - inAt) - Math.abs(b.in - inAt))[0] : undefined;
   // Measured once a drawing, not at every move of the pointer.
   const readings = useMemo(() => new Map(bars.length ? marks.map((m) => [m.id, readMark(market, m, linesBefore(marks, m.id))]) : []), [marks, market]);
   const base = (): StrategySketch => (sketch && sketch.day === day!.day && sketch.symbol === day!.symbol ? (sketch.marks.length || sketch.match ? sketch : { ...sketch, match: match ?? "closely" }) : { symbol: day!.symbol, day: day!.day, from: 0, to: 0, marks: [], match: sketch?.match ?? match ?? "closely" });
-  // Changed from outside, by the coach or by how exactly it is looked for: ↶ takes that back first, not a mark of the person's.
-  const last = useRef(sketch);
+  // Changed from outside, in the script, by the coach or by how exactly it is looked for: ↶ takes that back first. Marks
+  // the platform put somewhere else are no change of anybody's.
+  const last = useRef(body);
+  const made = (b: Body) => madeOf(b.kind === "builtin" || b.sketch ? b : { ...b, sketch: { symbol: "", day: "", from: 0, to: 0, marks: [] } });
+  const written = useRef(text);
   useEffect(() => {
     const was = last.current;
-    last.current = sketch;
-    if (!was || !sketch || was === sketch || was.day !== sketch.day || was.symbol !== sketch.symbol) return;
-    past.current = { was: [...past.current.was.slice(-99), was], undone: [], tag: "", at: 0 };
+    last.current = body;
+    if (was === body || made(was) === made(body)) return;
+    const h = past.current;
+    // Typing is one change, not one a letter.
+    if (h.tag !== "outside" || Date.now() - h.at > 1500) h.was = [...h.was.slice(-99), was];
+    Object.assign(h, { undone: [], tag: "outside", at: Date.now() });
     setBump((n) => n + 1);
-  }, [sketch]);
+  }, [body]);
   const [, setBump] = useState(0);
-  const pass = (s: StrategySketch) => ((last.current = s), onChange(s));
+  // The script says something else now, and its marks are somewhere else on the day: they come into view.
+  useEffect(() => {
+    if (!plot || !any || viewing || !order.length || written.current === text) return;
+    written.current = text;
+    const [a, b] = plot.range();
+    const [x, y] = [indexAt(bars, Math.min(...order.map((k) => Math.min(k.t1, k.t2)))), indexAt(bars, Math.max(...order.map((k) => Math.max(k.t1, k.t2))))];
+    if (x < a || y >= b) plot.show(...around(order, b - a));
+  }, [plot, marks, text]);
+  const pass = (s: StrategySketch) => {
+    last.current = onChange(s, bars);
+    written.current = textOf(last.current) ?? "";
+  };
   /** `tag`: changes with the same one, in quick succession, are undone as one. */
   const put = (next: StrategyMark[], tag = "") => {
     const h = past.current;
-    if (!tag || tag !== h.tag || Date.now() - h.at > 1000) h.was = [...h.was.slice(-99), base()];
+    if (!tag || tag !== h.tag || Date.now() - h.at > 1000) h.was = [...h.was.slice(-99), body];
     Object.assign(h, { undone: [], tag, at: Date.now() });
     const [a, b] = plot!.range();
     pass({ ...base(), from: bars[a]!.time, to: bars[b - 1]!.time, marks: next });
@@ -169,11 +243,22 @@ export function Sketch({ sketch, symbol, bands, text, qty, cost, match, onMatch,
     const h = past.current;
     const s = (undo ? h.was : h.undone).pop();
     if (!s) return;
-    (undo ? h.undone : h.was).push(base());
+    (undo ? h.undone : h.was).push(body);
     h.tag = "";
-    pass(s);
+    last.current = s;
+    written.current = textOf(s) ?? "";
+    onBack(s);
   };
-  const change = (id: string, over: Partial<StrategyMark>, tag = "") => put(marks.map((z) => (z.id === id ? { ...z, ...over } : z)), tag && `${tag} ${id}`);
+  const change = (id: string, over: Partial<StrategyMark>, tag = "") =>
+    put(
+      marks.map((z) => {
+        if (z.id !== id) return z;
+        const { auto, ...k } = { ...z, ...over };
+        // Made only a place by the person: it stays where it is, without its line.
+        return auto && over.line !== "" ? { ...k, auto } : k;
+      }),
+      tag && `${tag} ${id}`,
+    );
   /** A mark was moved: read again where it now is. */
   const place = (m: StrategyMark, tag = "") => {
     const all = marks.map((z) => (z.id === m.id ? m : z));
@@ -183,8 +268,10 @@ export function Sketch({ sketch, symbol, bands, text, qty, cost, match, onMatch,
   const drop = (id: string) => (put(marks.filter((z) => z.id !== id)), setOn(""));
   const add = (kind: StrategyMark["kind"], i1: number, p1: number, i2: number, p2: number, side?: "long" | "short") => {
     const m: StrategyMark = { id: Math.random().toString(36).slice(2, 8), kind, ...(side ? { side } : {}), t1: bars[i1]!.time, p1: Number(p1.toFixed(4)), t2: bars[i2]!.time, p2: Number(p2.toFixed(4)) };
-    // One way in, one expectation: a new one takes the old one's place.
-    const rest = base().marks.filter((k) => !((kind === "in" && k.kind === "in") || (kind === "expect" && k.kind === "expect")));
+    // One way in and one expectation a side: a new one takes the old one's place. Buying and shorting stand side by side.
+    const own = base().marks;
+    const same = own.filter((k) => k.kind === kind && k.side === m.side);
+    const rest = (kind === "in" || kind === "expect") && same.length === 1 ? own.filter((k) => k !== same[0]) : own;
     const all = [...rest, m];
     const first = readMark(market, m, linesBefore(all, m.id))[0];
     put(all.map((k) => (k.id === m.id && first ? { ...m, line: first.line } : k)));
@@ -199,9 +286,13 @@ export function Sketch({ sketch, symbol, bands, text, qty, cost, match, onMatch,
     } else if (tool === "draw") {
       if (Math.abs(d.i2 - d.i) >= 2 && d.far) add("move", d.i, d.p, d.i2, d.p2);
       else add("point", d.i, d.p, d.i, d.p);
-    } else if (tool === "long" || tool === "short") add("in", d.i, d.p, d.i, d.p, tool);
-    else {
-      const side = marks.find((k) => k.kind === "in")?.side ?? "short";
+    } else if (tool === "long" || tool === "short") {
+      const over = Math.abs(d.i2 - d.i) >= 2 && d.far;
+      add("in", d.i, d.p, over ? d.i2 : d.i, over ? d.p2 : d.p, tool);
+    } else {
+      // Of the way in that comes before it.
+      const ins = order.filter((k) => k.kind === "in");
+      const side = (ins.filter((k) => Math.max(k.t1, k.t2) <= bars[d.i]!.time).at(-1) ?? ins[0])?.side ?? "short";
       add(tool === "out" ? "out" : "expect", d.i, d.p, d.i, d.p, side);
     }
   };
@@ -267,6 +358,11 @@ export function Sketch({ sketch, symbol, bands, text, qty, cost, match, onMatch,
             <button type="button" className="btnTiny" aria-label="Redo in the drawing" title="Redo (⇧⌘Z)" disabled={!past.current.undone.length} onClick={() => back(false)}>
               ↷
             </button>
+            {(!!text.trim() || !!marks.length) && (
+              <button type="button" className="btnTiny" title="Draw another idea from nothing: the script and its marks go. ↶ and Undo bring them back." onClick={onEmpty}>
+                Start empty
+              </button>
+            )}
           </>
         )}
         {viewing && (
@@ -300,8 +396,9 @@ export function Sketch({ sketch, symbol, bands, text, qty, cost, match, onMatch,
           value={want ?? day?.day ?? ""}
           disabled={!!viewing}
           onChange={(e) => {
-            if (sketch?.marks.length && !confirm("Draw on another day? The marks on this one are cleared (Undo brings them back).")) return;
-            onChange({ symbol: sym, day: e.target.value, from: 0, to: 0, marks: [], ...(sketch?.match ? { match: sketch.match } : {}) });
+            // The script is put on the other day; what was drawn by hand belongs to this one.
+            if (sketch?.marks.some((k) => !k.auto) && !confirm("Show it on another day? The marks you drew on this one are cleared (Undo brings them back); the script stays.")) return;
+            onDay(sym, e.target.value);
           }}
         >
           {[...(day?.days ?? [])].reverse().map((d) => (
@@ -405,17 +502,20 @@ export function Sketch({ sketch, symbol, bands, text, qty, cost, match, onMatch,
       )}
       {!viewing && !!bars.length && (
         <div className="pb-marks">
-          {!order.length && <p className="se-none">Choose ✎ Draw moves and draw it the way you see it: drag an arrow over each move, click a candle for a touch or a bounce, then mark where you would trade and what you expect. With ✥ Move, drag the chart to scroll, and click a mark to change it.</p>}
+          {!order.length && !text.trim() && <p className="se-none">Choose ✎ Draw moves and draw it the way you see it: drag an arrow over each move, click a candle for a touch or a bounce, then mark where you would trade and what you expect. With ✥ Move, drag the chart to scroll, and click a mark to change it.</p>}
           {numbers.map(([id, no]) => {
             const m = marks.find((z) => z.id === id)!;
             const reads = readings.get(id) ?? [];
             const ok = check?.stages.find((s) => s.id === id)?.ok;
-            const what = m.kind === "in" ? (m.side === "long" ? "Buy when" : "Short when") : m.kind === "out" ? "Out if" : m.kind === "expect" ? "Expect" : "";
+            const both = placed?.turns.includes(id);
+            const what = m.kind === "in" ? (m.side === "long" ? (both ? "Cover and buy when" : "Buy when") : both ? "Sell and short when" : "Short when") : m.kind === "out" ? "Out if" : m.kind === "expect" ? "Expect" : "";
             return (
               <div key={id} className={`pb-row ${on === id ? "on" : ""}`} onClick={() => setOn(id)}>
-                <b className="pb-no">{no}</b>
+                <b className="pb-no" title={m.auto ? "Put there by the script; move it to make the place yours" : "Drawn by you"}>
+                  {no}
+                </b>
                 {what && <span className="pb-what">{what}</span>}
-                <select aria-label={`How mark ${no} is read`} value={m.line ?? ""} onFocus={() => setOpen(id)} onPointerDown={() => setOpen(id)} onChange={(e) => change(id, { line: e.target.value })}>
+                <select aria-label={`How mark ${no} is read`} title={m.line} value={m.line ?? ""} onFocus={() => setOpen(id)} onPointerDown={() => setOpen(id)} onChange={(e) => change(id, { line: e.target.value })}>
                   <option value="">{m.line === undefined ? "no words fit here: write it in the script" : "only a place: not part of the script"}</option>
                   {m.line && !reads.some((r) => r.line === m.line) && <option value={m.line}>{m.line}</option>}
                   {reads.map((r) => (
@@ -446,8 +546,41 @@ export function Sketch({ sketch, symbol, bands, text, qty, cost, match, onMatch,
               </div>
             );
           })}
-          {check && (check.ok ? <p className="pb-ok">✓ Every stage is there, on the day you drew it. Whether it is worth trading is what Find and Test say.</p> : order.some((z) => ["move", "point", "area", "in"].includes(z.kind)) && <p className="pb-no-fit">The script does not find the whole of your drawing yet. Try another reading where it says ✗, or look for it more loosely.</p>)}
-          {trading && wanted?.line && text.trim() && (mine ? <Trade t={mine} bars={bars} more={trades.length - 1} qty={qty} /> : <p className="pb-why">The script does not enter within five candles of your mark{trades.length ? `; it makes ${trades.length} trade${trades.length === 1 ? "" : "s"} elsewhere that day` : ""}.</p>)}
+          {placed?.missing.map((x) => (
+            <div key={`${x.setup} ${x.kind} ${x.line}`} className="pb-row">
+              <b className="pb-no">·</b>
+              <span className="pb-what">{x.kind === "in" ? "In" : x.kind === "out" ? "Out if" : x.kind === "expect" ? "Expect" : "Stage"}</span>
+              <span>{x.line}</span>
+              <span className="pb-why">in the script ({x.setup}); {marks.some((k) => !k.auto && k.of?.setup === x.setup) ? "it does not happen with what you drew" : "not on this day"}</span>
+            </div>
+          ))}
+          {!!placed?.missing.length && !marks.some((k) => !k.auto) && (
+            <p className="pb-tradeline">
+              <button type="button" className="btnTiny" disabled={seeking === "…"} onClick={() => (setSeeking("…"), void onAnother().then((d) => setSeeking(d ? "" : "none"), (e: Error) => setErr(e.message)))}>
+                {seeking === "…" ? "Looking…" : "Show another day that has it"}
+              </button>{" "}
+              {seeking === "none" && <span className="pb-no-fit">No other stored day has it.</span>}
+            </p>
+          )}
+          {!!others.length && !!order.length && <p className="pb-why">Also in the script: {others.join(" · ")}</p>}
+          {broken && <p className="pb-no-fit">The script has a line that cannot be read, so the drawing is as it was before.</p>}
+          {!!aside.length && (
+            <details className="pb-aside">
+              <summary>
+                {aside.length} mark{aside.length === 1 ? "" : "s"} you drew {aside.length === 1 ? "is" : "are"} not in the script any more
+              </summary>
+              {aside.map((k) => (
+                <div key={k.id} className="pb-row">
+                  <span>{k.line}</span>
+                  <button type="button" className="btnTiny" title="Its line is added to the script again" onClick={() => put([...base().marks, k])}>
+                    Put it back
+                  </button>
+                </div>
+              ))}
+            </details>
+          )}
+          {check && !!check.stages.length && !broken && (check.ok ? <p className="pb-ok">✓ Every stage is there, on this day. Whether it is worth trading is what Find and Test say.</p> : order.some((z) => ["move", "point", "area", "in"].includes(z.kind)) && <p className="pb-no-fit">The script does not find the whole of your drawing yet. Try another reading where it says ✗, or look for it more loosely.</p>)}
+          {trading && wanted?.line && text.trim() && !broken && (mine ? <Trade t={mine} bars={bars} more={trades.length - 1} qty={qty} /> : <p className="pb-why">The script does not enter within five candles of your mark{trades.length ? `; it makes ${trades.length} trade${trades.length === 1 ? "" : "s"} elsewhere that day` : ""}.</p>)}
         </div>
       )}
     </section>
@@ -573,7 +706,7 @@ function Layer({ plot, painted, bars, marks, on, draws, steps, trades, mine, onP
         const [x1, x2] = [plot.x(indexAt(bars, m.t1)), plot.x(indexAt(bars, m.t2))];
         const [y1, y2] = [plot.y(m.p1), plot.y(m.p2)];
         const now = on === m.id;
-        const move = m.kind === "move";
+        const move = isArrow(m);
         const size = m.width ?? 2;
         const beside = [m.note, m.labels?.join(", ")].filter(Boolean).join(" · ");
         const said = beside && (

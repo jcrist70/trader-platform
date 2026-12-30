@@ -32,6 +32,7 @@
 .pb-row { display: flex; align-items: center; gap: 8px; padding: 3px 8px; border: 1px solid transparent; border-radius: 6px; }
 .pb-row.on { border-color: #2f4558; background: #121d28; }
 .pb-row select { flex: 0 1 380px; }
+.pb-aside summary { cursor: pointer; color: #9fb0c2; font-size: 12.5px; padding: 3px 8px; }
 .pb-no { color: #5ec8e5; font-size: 15px; min-width: 16px; text-align: center; }
 .pb-what { color: #9fb0c2; white-space: nowrap; }
 .pb-why { flex: 1; color: #8a9bad; font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

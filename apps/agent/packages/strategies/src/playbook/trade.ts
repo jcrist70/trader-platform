@@ -3,7 +3,7 @@ import type { ChartBar } from "@ta/shared";
 import { DEFAULT_COST, testDay } from "../daytest.js";
 import { parsePlaybook } from "./lang.js";
 import { startsAt } from "./market.js";
-import { createPlaybookStrategy, type Plan, warmupOfBook } from "./run.js";
+import { createPlaybookStrategy, type Entered, type Plan, warmupOfBook } from "./run.js";
 
 export interface DrawnTrade extends Plan {
   side: "long" | "short";
@@ -15,6 +15,8 @@ export interface DrawnTrade extends Plan {
   exit: number;
   pl: number;
   exitWhy: string;
+  /** What made it: the setup, and where its stages were. */
+  by?: Entered;
   /** A share: what was at risk, and what there was to gain, when it was entered. */
   risk?: number;
   reward?: number;
@@ -27,6 +29,7 @@ export function tradesOn(text: string, qty: number, bars: ChartBar[], cost = DEF
   const session = bars.filter((b) => startsAt(b.time) >= "09:30" && startsAt(b.time) < "16:00");
   if (session.length + before.length < warmupOfBook(book)) return [];
   const plans = new Map<number, Plan>();
+  const made = new Map<number, Entered>();
   // Its place is asked for on the first candle it is held, by what was so when it was decided.
   const asked = {
     ...s,
@@ -37,7 +40,10 @@ export function tradesOn(text: string, qty: number, bars: ChartBar[], cost = DEF
       held = ctx.positionQty !== 0;
       const r = s.onBar(ctx);
       // Turned round on one candle: the next one is another trade.
-      if (r?.intents.some((o) => o.action === "enter")) held = false;
+      if (r?.intents.some((o) => o.action === "enter")) {
+        held = false;
+        made.set(at, s.entered()!);
+      }
       return r;
     },
   };
@@ -48,8 +54,10 @@ export function tradesOn(text: string, qty: number, bars: ChartBar[], cost = DEF
     const o = index(t.out, i);
     const p = plans.get(bars[i]!.time) ?? {};
     const d = t.side === "long" ? 1 : -1;
+    const by = i ? made.get(bars[i - 1]!.time) : undefined;
     return {
       ...p,
+      ...(by ? { by } : {}),
       side: t.side,
       decided: i - 1,
       in: i,

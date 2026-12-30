@@ -13,7 +13,7 @@ import type { PlaybookFindings } from "@tp/contracts";
 import type { ChartBar } from "@ta/shared";
 import type { TestDay } from "../daytest.js";
 import { condText, type Playbook, type Setup } from "./lang.js";
-import { type Around, Market, startsAt } from "./market.js";
+import { type Around, Market, Remembered, startsAt } from "./market.js";
 import { sessionOpen, type Step, Tracker, warmupOfBook } from "./run.js";
 
 const r2 = (x: number) => Math.round(x * 100) / 100;
@@ -65,13 +65,16 @@ export function findDay(book: Playbook, day: string, bars: ChartBar[]): { seen: 
   m.see(bars, open);
   const end = bars.findIndex((b) => startsAt(b.time) >= "16:00");
   const last = (end < 0 ? bars.length : end) - 1;
+  m.start = Math.max(open, warmupOfBook(book) - 1);
+  const mem = new Remembered(book.memory);
   const trackers = book.setups.map((s) => new Tracker(s));
   const seen: Seen[][] = book.setups.map(() => []);
   // [candles below the middle band, candles above it]
   const base = book.setups.map(() => [{ hits: 0, of: 0 }, { hits: 0, of: 0 }]);
   const past = (side?: string) => (name: string, n: number) => trackers.some((t) => t.s.name === name && t.s.side === side && t.pos >= n);
   for (let j = Math.max(open, warmupOfBook(book) - 1); j <= last; j++) {
-    trackers.forEach((t) => t.step(m, j, { held: 0, last: null, past: past(t.s.side) }, true));
+    mem.step(m, j, 0, null);
+    trackers.forEach((t) => t.step(m, j, { held: 0, last: null, past: past(t.s.side), mem }, true));
     trackers.forEach((t, n) => {
       const s = t.s;
       if (s.expect) {
@@ -83,7 +86,7 @@ export function findDay(book: Playbook, day: string, bars: ChartBar[]): { seen: 
         }
       }
       if (!t.done) return;
-      if (!s.only.every((o) => m.holds(o.cond, j, { after: t.at, from: t.from, starts: t.starts, give: book.give, held: 0, last: null, past: past(s.side) }))) {
+      if (!s.only.every((o) => m.holds(o.cond, j, { after: t.at, from: t.from, starts: t.starts, give: book.give, held: 0, last: null, past: past(s.side), mem }))) {
         t.done = false;
         return;
       }

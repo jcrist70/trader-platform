@@ -2,6 +2,28 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.37.0] — 2026-12-30 — one strategy, four views
+
+### Changed
+
+- **Rules, Sketch, Playbook and Form always show the same strategy** (ADR-0031). A change in any mode, or by the coach, is in all of them at once. Before, rules and playbook were two strategies kept side by side, so the coach could write rules while the Sketch still showed an older idea.
+- The drawing follows the script: every line that happens on the day gets its mark where the script does it, on any day chosen. Without a drawing, the latest stored day that has all of it is opened. Such marks are nothing to save or undo.
+- The script follows the drawing line by line: a mark changes its own line, and the rest stays as written.
+- Marks you drew for lines that are gone are listed under the chart, to be put back. An earlier playbook or set of rules kept with a strategy is offered with *Use it instead*.
+- ↶ in the drawing brings back the whole strategy, script and marks.
+- The coach is told the one script and the drawing, whichever mode is open, and writes playbooks in the editor.
+
+### Added
+
+- *Buy here* and *Short here* can be dragged over the candles that make them so, such as a walk. A day can have one of each: buy, turn short, cover. Sold and shorted at one moment is one mark.
+- *Start empty* in the Sketch, for another idea; *Show another day that has it* when the script does not happen on the day shown.
+- Words: `for 4 candles in a row`, `holding nothing`, `remember "x" when … until …`, `within 0.05 of upper band`, `1 ago`, `bb 10 1.5 upper`, `macd 5 20 7 line`, `atr 14`, `high of last 20 candles`, `average volume 20`, `warm up 22 candles`, stops and targets in percent. The Form has lists for the first three.
+- JC BB 2 and 3 with a tolerance can be taken over without it, and then changed in every mode.
+
+### How to see it
+
+- Open a strategy, tell the coach "buy the upper band, sell after a walk of 4 and short there, cover at the middle", and go through the four buttons. Change the 4 in any of them. `pnpm test`: `strategy-same`.
+
 ## [0.36.1] — 2026-12-30 — marks before the open
 
 ### Fixed

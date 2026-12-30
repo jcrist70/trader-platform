@@ -16,6 +16,7 @@ export const WORDS: { group: string; lines: [string, string][] }[] = [
     ["reclaim vwap", "closes back above it after three closes below; or lose vwap"],
     ["failed break above high of day", "goes past it and closes back within three candles: a trap, a stop run; or below low of day"],
     ["3 green candles in a row", "or red"],
+    ["touch upper band for 4 candles in a row", "every one of them, without a miss (walk allows one); any comparison too: close above vwap for 3 candles in a row"],
     ["plateau for 6 candles by 1 atr", "closes stay within that range"],
     ["rise 2 atr in 10 candles", "or fall"],
     ["new high of 20 candles", "or new low of"],
@@ -29,6 +30,11 @@ export const WORDS: { group: string; lines: [string, string][] }[] = [
     ["red candle", "or green candle"],
     ["time after 10:30", "or before"],
     ["last trade was not long", "today's last trade"],
+    ["holding nothing", "or holding long, holding short; with not before it"],
+    ["close within 0.05 of upper band", "in dollars"],
+    ["close 1 ago below middle 1 ago", "how it was that many candles before"],
+    ["close above bb 10 1.5 upper", "bands of another length and width, beside the ones in the first line; also macd 5 20 7 line, signal or histogram; atr 14; high of last 20 candles, low of last 20 candles; average volume 20"],
+    ['"dipped" is on', 'something remembered, by its name: is off; was on, before this candle; on for 4 candles'],
     ["pattern longer than 15 candles", "shorter, taller than 3 atr, lower than 3 atr: from its first stage to now"],
   ] },
   { group: "A setup's other lines", lines: [
@@ -47,15 +53,17 @@ export const WORDS: { group: string; lines: [string, string][] }[] = [
   { group: "Above the first setup, for all of them", lines: [
     ["bands 20 2", "the Bollinger Bands: length and width"],
     ["match loosely", "how exactly the pattern is looked for: exactly, closely, loosely, very loosely, or match within 0.3 atr. Near enough counts as there, some candles may miss, a stage may come later. Ways out, stops, targets, times and fills stay exact"],
+    ['remember "dipped" when touch lower band, until close above middle', "a name that goes on and off, for conditions to ask about; until is optional, and so is for 10 candles after it"],
+    ["warm up 22 candles", "do not decide before that many candles are there; seldom needed"],
     ["entries 09:45 to 15:30", "New York time"],
     ["flat at 15:55", ""],
     ["at most 5 trades a day", ""],
     ["wait 15 minutes after a loss", ""],
-    ["turn round", "a setup for the other side turns the position round"],
+    ["turn round", "a setup for the other side turns the position round: sold and shorted at one moment, or covered and bought"],
   ] },
 ];
 
-export const PLAYBOOK_GUIDE = `- Playbooks: a second way to write a strategy, and the better one for anything with an order to it: "hits the band, walks it, bounces at the middle, again and again, until it goes flat". When their screen says a playbook is in the editor, or they describe moves that follow one another, write a playbook instead of rules, in this block (name and qty above the ---; "for:" as above):
+export const PLAYBOOK_GUIDE = `- Playbooks: the same strategies as text, and the better way to write one: what rules can say a playbook can, and it can say an order too, such as "hits the band, walks it, bounces at the middle, again and again, until it goes flat". In the strategy editor always write a playbook, never rules, in this block (name and qty above the ---; "for:" as above):
 \`\`\`playbook
 name: Walk, plateau, fade
 description: Short when a walk up the band goes flat
@@ -79,5 +87,23 @@ setup walk then fade, short
 \`\`\`
 - How a playbook runs: one line, one thing. A stage can only come on a later candle than the one before it; "within N candles" after a stage makes it start over when it is late. Conditions join with "and" / "or", and "not" goes before one. A setup without long or short is only looked for. Every setup that trades needs a way out. Anything after # is a remark.
 - Its words, and nothing else: ${WORDS.map((g) => `${g.group}: ${g.lines.map(([l, w]) => (w ? `"${l}" (${w})` : `"${l}"`)).join("; ")}`).join(". ")}.
+- Buying, then turning short, then covering is two setups and "turn round", not one with stages. For "buy when it hits the upper band, sell after a walk of four and short there, cover at the middle":
+\`\`\`playbook
+name: Hit, walk of four, turn short
+description: Buy the hit, turn short after four candles along the band, cover at the middle
+qty: 100
+---
+bands 20 2
+turn round
+flat at 15:55
+
+setup buy, long
+  1 touch upper band and holding nothing
+  exit if touch upper band for 4 candles in a row
+
+setup sell short, short
+  1 touch upper band for 4 candles in a row
+  exit if low at or below middle
+\`\`\`
 - A playbook can come from a drawing: numbered marks on a real day, listed on their screen with how each was read. Keep to what they drew; when a stage is not found where it was drawn, loosen that stage. Day traders do not mean exact numbers: prefer "match closely" or "match loosely" to stretching the numbers of every line, and never loosen what gets them out.
 - Find looks for the setup on their stored days. Read its result with them in this order: is it found at all, and at which stage does it stop; does what they expect follow more often than from any candle on that side of the middle band (if the ranges overlap, say that it is not shown to add anything); then what went with success. What goes with it was picked on the earlier days and counted again on the later ones: suggest a line as an "only if" only when it scores above what luck alone reaches and still helps on the later days, one at a time, and say how many times it rests on. If nothing passes, say so plainly, and suggest another idea of theirs to look at rather than more filters.`;

@@ -3,7 +3,7 @@
  * and no other, so remarks and what the form has no lists for stay as they are written.
  */
 import { EVENTS, eventText } from "../../../packages/strategies/src/playbook/events.js";
-import { atomText, type Atom, condition, condText, type Cond, type Level, levelText, lineKind, type LineKind } from "../../../packages/strategies/src/playbook/lang.js";
+import { renumber, atomText, type Atom, condition, condText, type Cond, type Level, levelText, lineKind, type LineKind } from "../../../packages/strategies/src/playbook/lang.js";
 
 const LEVELS: [string, Level][] = [
   ["upper band", { k: "upper" }], ["middle", { k: "middle" }], ["lower band", { k: "lower" }], ["ema 9", { k: "ema", n: 9 }], ["ema 20", { k: "ema", n: 20 }], ["ema 100", { k: "ema", n: 100 }], ["vwap", { k: "vwap" }],
@@ -35,6 +35,9 @@ const MAKE: [string, string, () => Atom][] = [
   ["trend", "is rising or falling", () => ({ w: "trend", a: { k: "ema", n: 20 }, up: true, n: 5 })],
   ["candle", "candle colour", () => ({ w: "candle", up: false })],
   ["last", "last trade", () => ({ w: "last", side: "long", is: false })],
+  ["holding", "is holding", () => ({ w: "holding", side: "nothing", is: true })],
+  ["lasting", "so many candles in a row", () => ({ w: "lasting", a: { w: "touch", at: { k: "upper" } }, n: 4 })],
+  ["apart", "is within so much of", () => ({ w: "apart", a: { k: "close" }, b: { k: "upper" }, tol: 0.05 })],
 ];
 const kindOf = (a: Atom) => (a.w === "compare" && a.normal ? "normal" : a.w);
 const plain = (l: Level) => !l.add && !l.change;
@@ -72,6 +75,15 @@ function AtomRow({ a, onChange }: { a: Atom; onChange: (a: Atom) => void }) {
       <Choice label="unit" value={a.by.unit} of={[["atr", "ATR"], ["usd", "$"]]} onChange={(unit) => onChange({ ...a, by: { ...a.by, unit } } as Atom)} />
     </>
   ) : null;
+  if (a.w === "lasting")
+    return (
+      <>
+        <AtomRow a={a.a} onChange={(x) => onChange(["touch", "compare", "apart", "candle"].includes(x.w) && !(x.w === "compare" && x.normal) ? { ...a, a: x } : x)} />
+        <span>for</span>
+        <Count label="candles in a row" value={a.n} onChange={(n) => onChange(n < 2 ? a.a : { ...a, n: Math.round(n) })} />
+        <span>candles in a row</span>
+      </>
+    );
   const known = MAKE.some(([k]) => k === kindOf(a));
   if (!known || (a.w === "compare" && (a.a.k === "time" || !plain(a.a) || !plain(a.b) || (a.b.k === "atr" && !a.normal)))) return <span className="pb-as-text">{atomText(a)}</span>;
   return (
@@ -114,6 +126,21 @@ function AtomRow({ a, onChange }: { a: Atom; onChange: (a: Atom) => void }) {
       {a.w === "move" && <Choice label="direction" value={a.up ? "up" : "down"} of={[["up", "rises"], ["down", "falls"]]} onChange={(v) => onChange({ ...a, up: v === "up" })} />}
       {a.w === "extreme" && <Choice label="high or low" value={a.high ? "high" : "low"} of={[["high", "new high of"], ["low", "new low of"]]} onChange={(v) => onChange({ ...a, high: v === "high" })} />}
       {a.w === "candle" && <Choice label="colour" value={a.up ? "green" : "red"} of={[["green", "green"], ["red", "red"]]} onChange={(v) => onChange({ ...a, up: v === "green" })} />}
+      {a.w === "holding" && (
+        <>
+          <Choice label="is or is not" value={a.is ? "is" : "not"} of={[["is", "is holding"], ["not", "is not holding"]]} onChange={(v) => onChange({ ...a, is: v === "is" })} />
+          <Choice label="side" value={a.side} of={[["nothing", "nothing"], ["long", "a long"], ["short", "a short"]]} onChange={(side) => onChange({ ...a, side })} />
+        </>
+      )}
+      {a.w === "apart" && plain(a.a) && plain(a.b) && (
+        <>
+          <Pick label="what" value={a.a} from={SERIES} onChange={(x) => onChange({ ...a, a: x })} />
+          <span>within $</span>
+          <Count label="how close, in dollars" min={0} step={0.01} value={a.tol} onChange={(tol) => onChange({ ...a, tol })} />
+          <span>of</span>
+          <Pick label="which line" value={a.b} from={LEVELS} onChange={(b) => onChange({ ...a, b })} />
+        </>
+      )}
       {a.w === "last" && (
         <>
           <Choice label="was or was not" value={a.is ? "was" : "not"} of={[["was", "was"], ["not", "was not"]]} onChange={(v) => onChange({ ...a, is: v === "was" })} />
@@ -146,7 +173,7 @@ function AtomRow({ a, onChange }: { a: Atom; onChange: (a: Atom) => void }) {
   );
 }
 
-const TITLES: Partial<Record<LineKind, string>> = { bands: "Bands", match: "Look for it", entries: "Entries", flat: "Flat at", most: "At most", wait: "Wait", turn: "Turn round", mirrored: "And the other way round", stop: "Stop", target: "Target", repeat: "Repeat stages" };
+const TITLES: Partial<Record<LineKind, string>> = { bands: "Bands", match: "Look for it", entries: "Entries", flat: "Flat at", most: "At most", wait: "Wait", turn: "Turn round", mirrored: "And the other way round", stop: "Stop", target: "Target", repeat: "Repeat stages", remember: "Remember", warm: "Warm up" };
 const COND: Partial<Record<LineKind, string>> = { over: "Start over if", back: "Back to", only: "Only if", exit: "Out if", expect: "Expect" };
 /** Lines that take a condition: what stands before it and after it in the text. */
 function split(kind: LineKind, s: string): { head: string; cond: string; tail: string } {
@@ -323,15 +350,4 @@ export function Form({ text, onChange }: { text: string; onChange: (t: string) =
       })}
     </section>
   );
-}
-/** The stages' numbers, in order again; what refers to a stage by number is the person's to see to. */
-function renumber(text: string): string {
-  let n = 0;
-  return text
-    .split("\n")
-    .map((l) => {
-      if (/^\s*setup /i.test(l)) n = 0;
-      return /^\s*(\d+)[.)]? \S/.test(l) ? l.replace(/^(\s*)\d+[.)]? /, (_m, s: string) => `${s}${++n} `) : l;
-    })
-    .join("\n");
 }

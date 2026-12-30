@@ -707,7 +707,7 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
               ref={box}
               rows={editor ? 1 : 2}
               value={text}
-              placeholder={ov.ready.ok ? editor ? 'Describe what you want, or what to change, and the coach writes the rules below (Enter sends)' : 'Ask the coach… (Enter sends, Shift+Enter for a new line)' : 'The coach is not set up yet'}
+              placeholder={ov.ready.ok ? editor ? 'Describe what you want, or what to change, and the coach writes it below (Enter sends)' : 'Ask the coach… (Enter sends, Shift+Enter for a new line)' : 'The coach is not set up yet'}
               disabled={!ov.ready.ok}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => {

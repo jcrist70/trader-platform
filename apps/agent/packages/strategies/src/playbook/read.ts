@@ -83,6 +83,8 @@ export function readMark(m: Market, k: Pick<StrategyMark, "kind" | "side" | "t1"
         if (j !== undefined) out.push({ line: eventText(e.id, up), fit: weight - (e.group === "State" ? 0.15 : 0), why: e.what });
       }
   };
+  // A way in that takes some candles, such as a walk of four, is read as the move it is, and by its last candle.
+  if (k.kind === "in" && b - a >= 2) return best([...readMark(m, { ...k, kind: "move", p1: k.p1, p2: k.p2 }, before), ...readMark(m, { ...k, t1: bars[b]!.time, t2: bars[b]!.time, p1: k.p2 }, before).map((r) => ({ ...r, fit: r.fit * 0.7 }))]);
   if (k.kind === "area" || k.kind === "move") {
     const area = k.kind === "area";
     const n = b - a + 1;
@@ -108,6 +110,11 @@ export function readMark(m: Market, k: Pick<StrategyMark, "kind" | "side" | "t1"
       if (name === "middle") continue;
       const run = Math.max(0, ...span.map((j) => m.walked(l, j, a - 1)));
       const touched = span.filter((j) => m.touch(l, j)).length;
+      if (run >= 3) {
+        let [row, top] = [0, 0];
+        for (const j of span) top = Math.max(top, (row = m.touch(l, j) ? row + 1 : 0));
+        if (top >= 3) out.push({ line: `touch ${name} for ${top} candles in a row`, fit: (flat ? 0.45 : 0.55) + 0.33 * (touched / n), why: `${top} candles in a row touch it, with none away` });
+      }
       if (run >= 2) out.push({ line: `walk ${name} for ${Math.max(2, Math.round(run * 0.7))} candles`, fit: (flat ? 0.5 : 0.62) + 0.33 * (touched / n), why: `${touched} of ${n} candles at the band, ${run} in a row` });
     }
     for (const [i, [name, l]] of [NAMES[3]!, NAMES[1]!, NAMES[4]!, NAMES[5]!].entries()) {
@@ -233,50 +240,70 @@ export interface WriteOptions {
   /** As it was written before 0.35.0: to know a script that only follows its drawing. */
   old?: boolean;
 }
-/** The lines the marks were read as, put together as a setup. */
+/**
+ * The lines the marks were read as, put together. One way in makes one setup of all that was drawn. Several make a chain
+ * (0.37.0): each takes what was drawn since the one before it, and one the other way with no way out between them turns
+ * the position round.
+ */
 export function writeSketch(marks: readonly StrategyMark[], o: WriteOptions = {}): string {
-  const at = (t: number) => t;
-  const order = [...marks].sort((a, b) => at(a.t1) - at(b.t1));
-  const steps: string[] = [];
-  let repeat = "";
-  for (const k of order.filter((x) => isStage(x) && x.line)) {
-    // Again: whatever two moves came before it, wherever they stand now.
-    if (/^repeat /.test(k.line!)) {
-      if (steps.length > 1) repeat = `repeat ${steps.length - 1} to ${steps.length}`;
+  const order = [...marks].sort((a, b) => Math.min(a.t1, a.t2) - Math.min(b.t1, b.t2) || a.t1 - b.t1);
+  const ins = o.old ? order.filter((k) => k.kind === "in" && k.line).slice(0, 1) : [...order].sort((a, b) => Math.max(a.t1, a.t2) - Math.max(b.t1, b.t2)).filter((k) => k.kind === "in" && k.line);
+  const many = ins.length > 1;
+  const begins = (k: StrategyMark) => Math.min(k.t1, k.t2);
+  const done = (k: StrategyMark) => Math.max(k.t1, k.t2);
+  const parts = !many ? [{ enter: ins[0], marks: order }] : [
+    ...ins.map((enter, n) => ({ enter: enter as StrategyMark | undefined, marks: order.filter((k) => (isStage(k) ? begins(k) <= done(enter) && (!n || begins(k) > done(ins[n - 1]!)) : begins(k) >= done(enter) && (n === ins.length - 1 || begins(k) < done(ins[n + 1]!)))) })),
+    { enter: undefined, marks: order.filter((k) => isStage(k) && begins(k) > done(ins.at(-1)!)) },
+  ].filter((p) => p.enter || p.marks.some((k) => isStage(k) && k.line));
+  const turns = many && ins.some((k, n) => n > 0 && k.side !== ins[n - 1]!.side && !order.some((x) => x.kind === "out" && x.line && begins(x) >= done(ins[n - 1]!) && begins(x) < done(k)));
+  const lines = [o.bands ?? "bands 20 2", ...(o.match && !o.old ? [`match ${o.match}`] : []), ...(turns ? ["turn round"] : []), ...(ins.length ? ["flat at 15:55"] : [])];
+  const taken: string[] = [];
+  for (const { enter, marks: mine } of parts) {
+    const steps: string[] = [];
+    let repeat = "";
+    for (const k of mine.filter((x) => isStage(x) && x.line)) {
+      // Again: whatever two moves came before it, wherever they stand now.
+      if (/^repeat /.test(k.line!)) {
+        if (steps.length > 1) repeat = `repeat ${steps.length - 1} to ${steps.length}`;
+      }
+      else steps.push(k.match ? `${k.match} ${k.line!}` : k.line!);
     }
-    else steps.push(k.match ? `${k.match} ${k.line!}` : k.line!);
-  }
-  const enter = order.find((k) => k.kind === "in" && k.line);
-  const outs = order.filter((k) => k.kind === "out" && k.line);
-  const expect = order.find((k) => k.kind === "expect" && k.line);
-  const side = enter?.side;
-  if (enter) steps.push(`${enter.match ? `${enter.match} ` : ""}${enter.line}${steps.length ? ", within 10 candles" : ""}`);
-  const lines = [o.bands ?? "bands 20 2", ...(o.match && !o.old ? [`match ${o.match}`] : []), ...(side ? ["flat at 15:55"] : []), "", `setup ${o.name ?? "as drawn"}${side ? `, ${side}` : ""}`];
-  steps.forEach((s, i) => {
-    lines.push(`  ${i + 1} ${s}`);
-    const m = /^repeat \d+ to (\d+)/.exec(repeat);
-    if (m && Number(m[1]) === i + 1 && steps.length > i + 1) lines.push(`  ${repeat}, at least 2 times`);
-  });
-  // What would make it another picture: the middle band, lost on the way.
-  const rising = steps.some((s) => /upper|above/.test(s)) && !steps.slice(0, -1).some((s) => /lower|below|drift down|pull back|lose/.test(s));
-  const falling = steps.some((s) => /lower|below/.test(s)) && !steps.slice(0, -1).some((s) => /upper|above|drift up|bounce back|reclaim/.test(s));
-  if (steps.length > 2 && (rising || falling)) lines.push(`  start over if close ${rising ? "below" : "above"} middle, before stage ${steps.length}`);
-  // Where the pullback turned is where the idea is wrong; with one stage there is no pullback to speak of.
-  if (side) lines.push(`  stop ${!o.old && steps.length > 1 ? "pullback" : "pattern"} ${side === "short" ? "high + 0.02" : "low - 0.02"}`);
-  for (const k of outs) lines.push(`  exit if ${k.line}`);
-  const then = expect ?? outs[0];
-  if (then) {
-    const last = order.filter((k) => k !== then && k.kind !== "out" && k.kind !== "expect").at(-1);
-    const n = last ? Math.round(Math.max(10, ((then.t1 - Math.max(last.t1, last.t2)) / 60) * 1.5)) : 30;
-    lines.push(`  expect ${then.line} within ${Math.min(120, n)} candles`);
+    const outs = mine.filter((k) => k.kind === "out" && k.line);
+    const expect = mine.find((k) => k.kind === "expect" && k.line);
+    const side = enter?.side;
+    if (enter) steps.push(`${enter.match ? `${enter.match} ` : ""}${enter.line}${steps.length ? ", within 10 candles" : ""}`);
+    const base = many ? (side === "long" ? "buy" : side === "short" ? "sell short" : "after that") : (o.name ?? "as drawn");
+    let name = base;
+    for (let n = 2; taken.includes(name); n++) name = `${base} ${n}`;
+    taken.push(name);
+    lines.push("", `setup ${name}${side ? `, ${side}` : ""}`);
+    steps.forEach((x, i) => {
+      lines.push(`  ${i + 1} ${x}`);
+      const m = /^repeat \d+ to (\d+)/.exec(repeat);
+      if (m && Number(m[1]) === i + 1 && steps.length > i + 1) lines.push(`  ${repeat}, at least 2 times`);
+    });
+    // What would make it another picture: the middle band, lost on the way.
+    const rising = steps.some((x) => /upper|above/.test(x)) && !steps.slice(0, -1).some((x) => /lower|below|drift down|pull back|lose/.test(x));
+    const falling = steps.some((x) => /lower|below/.test(x)) && !steps.slice(0, -1).some((x) => /upper|above|drift up|bounce back|reclaim/.test(x));
+    if (steps.length > 2 && (rising || falling)) lines.push(`  start over if close ${rising ? "below" : "above"} middle, before stage ${steps.length}`);
+    // Where the pullback turned is where the idea is wrong; with one stage there is no pullback to speak of. In a chain
+    // the next way in is what ends it.
+    if (side && (!many || steps.length > 1)) lines.push(`  stop ${!o.old && steps.length > 1 ? "pullback" : "pattern"} ${side === "short" ? "high + 0.02" : "low - 0.02"}`);
+    for (const k of outs) lines.push(`  exit if ${k.line}`);
+    const then = expect ?? outs[0];
+    if (then) {
+      const last = mine.filter((k) => k !== then && k.kind !== "out" && k.kind !== "expect").at(-1) ?? enter;
+      const n = last ? Math.round(Math.max(10, ((then.t1 - Math.max(last.t1, last.t2)) / 60) * 1.5)) : 30;
+      lines.push(`  expect ${then.line} within ${Math.min(120, n)} candles`);
+    }
   }
   return `${lines.join("\n")}\n`;
 }
 
 /** Does the playbook find what was drawn, on the day it was drawn on? For each stage's mark, whether it was reached there. */
-export function checkSketch(text: string, bars: ChartBar[], marks: readonly StrategyMark[]): { ok: boolean; stages: { id: string; ok: boolean }[]; at?: number } {
+export function checkSketch(text: string, bars: ChartBar[], marks: readonly StrategyMark[], of?: { name: string; side?: "long" | "short" }): { ok: boolean; stages: { id: string; ok: boolean }[]; at?: number } {
   const { book, problems } = parsePlaybook(text);
-  const s = book.setups[0];
+  const s = of ? book.setups.find((x) => x.name === of.name && x.side === of.side) : book.setups[0];
   const order = [...marks].filter((k) => (isStage(k) || k.kind === "in") && k.line).sort((a, b) => a.t1 - b.t1);
   if (problems.length || !s) return { ok: false, stages: order.map((k) => ({ id: k.id, ok: false })) };
   const m = new Market(book.bands).see(bars, sessionOpen(bars));
@@ -297,7 +324,7 @@ export function checkSketch(text: string, bars: ChartBar[], marks: readonly Stra
   let stage = 0;
   const stages = order.map((k) => {
     const rep = /^repeat (\d+)/.exec(k.line!);
-    const want = rep ? Math.max(1, stage - 1) : ++stage;
+    const want = k.of?.n ?? (rep ? Math.max(1, stage - 1) : ++stage);
     const [a, b] = [indexAt(bars, Math.min(k.t1, k.t2)) - 3, indexAt(bars, Math.max(k.t1, k.t2)) + 3];
     if (hits.some((h) => h.stage === want && h.at >= a && h.at <= b)) return { id: k.id, ok: true };
     // The whole was found, with this stage counted a little earlier than drawn: right, if it also holds where it is drawn.

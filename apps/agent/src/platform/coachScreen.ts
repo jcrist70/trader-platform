@@ -3,6 +3,7 @@
  * the agent's own part: the strategy with its rules and settings, and its log. Plain text, built when a question
  * is sent, never past the replay's clock (the log holds finished candles only).
  */
+import { playbookOf } from '../../packages/strategies/src/playbook/same.js';
 import type { PlaybookFindings, StrategyResult, StrategySketch, StrategySpec, StrategyTrade } from '@tp/contracts';
 import { describeSpec } from '../../packages/strategies/src/describe.ts';
 import type { AgentDecisionEvent, LedgerRow, StrategyParams } from '../../packages/shared/src/index.ts';
@@ -76,9 +77,9 @@ function cuts(trades: readonly StrategyTrade[]): string[] {
 function sketchText(k: StrategySketch): string {
   const hm = (t: number) => et(t * 1000).hm;
   const kinds = { move: 'an arrow', point: 'a candle', area: 'an oval around an area', in: 'where to get in', out: 'where to get out', expect: 'what should follow' };
-  return `They drew it on ${k.symbol}, ${k.day}${k.match ? `, to be found ${k.match}` : ''}:\n${[...k.marks]
+  return `On their chart, ${k.symbol}, ${k.day}${k.match ? `, to be found ${k.match}` : ''} (marks the platform put where the script does it say so; the others they drew):\n${[...k.marks]
     .sort((a, b) => a.t1 - b.t1)
-    .map((m, i) => `${i + 1}. ${kinds[m.kind]}${m.side && m.kind === 'in' ? ` ${m.side}` : ''}, ${hm(m.t1)} at ${m.p1}${m.kind === 'move' ? ` to ${hm(m.t2)} at ${m.p2}` : ''}, read as "${m.line ?? 'nothing yet'}"${m.match ? `, to be found ${m.match}` : ''}${m.labels?.length ? `, labelled ${m.labels.join(', ')}` : ''}${m.note ? `, their note on it: "${m.note}"` : ''}`)
+    .map((m, i) => `${i + 1}. ${kinds[m.kind]}${m.side && m.kind === 'in' ? ` ${m.side}` : ''}, ${hm(m.t1)} at ${m.p1}${m.t1 !== m.t2 ? ` to ${hm(m.t2)} at ${m.p2}` : ''}, ${m.auto ? 'put there by the platform' : 'drawn'}, says "${m.line || 'nothing: only a place'}"${m.match ? `, to be found ${m.match}` : ''}${m.labels?.length ? `, labelled ${m.labels.join(', ')}` : ''}${m.note ? `, their note on it: "${m.note}"` : ''}`)
     .join('\n')}`;
 }
 export function foundText(f: PlaybookFindings): string {
@@ -117,11 +118,11 @@ export function editorScreen(s: EditorScreen): string {
   const r = s.result;
   return [
     `Strategy editor in Trade Agent: "${s.spec.name || 'no name yet'}", ${s.version ? `version ${s.version}${s.dirty ? ', changed since and not saved' : ', saved'}` : 'not saved yet'}.`,
-    ...(s.spec.body.kind === 'playbook'
-      ? [`A playbook is in the editor${s.mode ? ` (open as ${s.mode})` : ''}, ${s.spec.qty} shares an entry:\n${s.spec.body.text.trim() || '(nothing written yet)'}`, s.spec.body.sketch?.marks.length ? sketchText(s.spec.body.sketch) : '']
+    ...(s.spec.body.kind !== 'builtin'
+      ? [`The strategy, as a playbook${s.mode ? ` (they are looking at it as ${s.mode}; Rules, Sketch, Playbook and Form show this one strategy)` : ''}, ${s.spec.qty} shares an entry:\n${playbookOf(s.spec.body)?.trim() || '(nothing written yet)'}`, s.spec.body.sketch?.marks.length ? sketchText(s.spec.body.sketch) : '']
       : []),
     s.found ? `${s.foundCurrent ? 'What Find found for exactly this playbook' : 'What Find found before the last changes to it'}:\n${foundText(s.found)}` : '',
-    s.spec.body.kind === 'playbook' ? '' : `What is in the editor now, as data:\n${JSON.stringify({ ...s.spec, kept: undefined })}`,
+    s.spec.body.kind === 'playbook' ? '' : `The same, as data:\n${JSON.stringify({ ...s.spec, kept: undefined })}`,
     s.spec.body.kind === 'playbook' ? '' : `The same in plain words:\n${[...describeSpec(s.spec), `${s.spec.qty} shares an entry.`].join('\n')}`,
     s.problems.length ? `It cannot be saved or tested yet: ${s.problems.join('; ')}.` : '',
     r

@@ -10,10 +10,16 @@ import { eventNamed, eventText } from "./events.js";
 export interface Level {
   /**
    * upper, middle, lower, ema, sma, vwap, dayhigh, daylow, prehigh, prelow, orhigh, orlow, sopen, swinghigh, swinglow, round,
-   * open, close, high, low, pathigh, patlow, pullhigh, pulllow, rsi, macd, volume, width, atr, num, time
+   * open, close, high, low, pathigh, patlow, pullhigh, pulllow, rsi, macd, volume, width, atr, num, time;
+   * and what rules can name (0.37.0): xupper, xmiddle, xlower (other bands: n, m), macdline, macdsignal, macdhist (n, slow,
+   * m: signal), watr (Wilder's ATR of n), rhigh, rlow (of the last n candles, this one not counted), volavg
    */
   k: string;
   n?: number;
+  m?: number;
+  slow?: number;
+  /** As it was so many candles before. */
+  ago?: number;
   /** The pattern's high or low counted from this stage on, not from the first. */
   since?: number;
   /** Added to it: dollars, or ATRs. */
@@ -35,6 +41,11 @@ export type Atom =
   | { w: "plateau"; n: number; by: Dist }
   | { w: "move"; up: boolean; by: Dist; n: number }
   | { w: "compare"; a: Level; op: ">" | ">=" | "<" | "<=" | "crossesAbove" | "crossesBelow"; b: Level; /** times its own normal */ normal?: boolean }
+  | { w: "apart"; a: Level; b: Level; tol: number }
+  /** So many candles in a row, this one the last. */
+  | { w: "lasting"; a: Atom; n: number }
+  /** Something remembered: on or off now, or before this candle, or on for so many candles. */
+  | { w: "mem"; name: string; is: boolean; before?: true; n?: number }
   | { w: "trend"; a: Level; up: boolean; n: number }
   | { w: "extreme"; high: boolean; n: number }
   | { w: "candle"; up: boolean }
@@ -60,9 +71,20 @@ export interface Stage {
   within?: number;
   /** How much is given away when it is looked for, in ATRs: 0 is exactly as written. */
   give: number;
+  /** Said of this stage itself. */
+  how?: Match;
 }
-export type Stop = { v: number; unit: "usd" | "atr" } | { pattern: "high" | "low"; /** counted from this stage on, or from where the pullback began */ since?: number | "pullback"; add: Dist };
-export type Target = { v: number; unit: "usd" | "atr" | "risk" };
+/** Goes on when one thing happens and off when another does; other lines ask for it by its name (0.37.0). */
+export interface Memory {
+  name: string;
+  line: number;
+  on: Cond;
+  off?: Cond;
+  /** Forgotten so many candles after "on" last held. */
+  lasts?: number;
+}
+export type Stop = { v: number; unit: "usd" | "atr" | "pct" } | { pattern: "high" | "low"; /** counted from this stage on, or from where the pullback began */ since?: number | "pullback"; add: Dist };
+export type Target = { v: number; unit: "usd" | "atr" | "pct" | "risk" };
 export interface Out {
   exits: { line: number; cond: Cond }[];
   stop?: Stop;
@@ -87,6 +109,9 @@ export interface Playbook extends Out {
   give: number;
   /** Both sides of a mirrored setup are here, the second with everything the other way round. */
   setups: Setup[];
+  memory: Memory[];
+  /** Candles before the first decision; without it, as many as its lines need. */
+  warmup?: number;
   from?: string;
   to?: string;
   flatAt?: string;
@@ -116,6 +141,11 @@ const num = (s: string) => Number(s);
 // ------------------------------------------------------------------ levels
 
 const LEVELS: [RegExp, (m: RegExpExecArray) => Level][] = [
+  [/^bb (\d+) (\d*\.?\d+) (upper|middle|lower)/, (m) => ({ k: `x${m[3]}`, n: num(m[1]!), m: num(m[2]!) })],
+  [/^macd (\d+) (\d+) (\d+) (line|signal|histogram)/, (m) => ({ k: `macd${m[4] === "histogram" ? "hist" : m[4]}`, n: num(m[1]!), slow: num(m[2]!), m: num(m[3]!) })],
+  [/^atr (\d+)/, (m) => ({ k: "watr", n: num(m[1]!) })],
+  [/^(high|low) of (?:the )?last (\d+) candles?/, (m) => ({ k: `r${m[1]}`, n: num(m[2]!) })],
+  [/^average volume (\d+)/, (m) => ({ k: "volavg", n: num(m[1]!) })],
   [/^(?:the )?upper(?: band)?/, () => ({ k: "upper" })],
   [/^(?:the )?(?:middle|mid)(?: band)?/, () => ({ k: "middle" })],
   [/^(?:the )?lower(?: band)?/, () => ({ k: "lower" })],
@@ -150,7 +180,7 @@ function level(s: string): [Level, string] {
     if (!m) continue;
     let l = f(m);
     let rest = s.slice(m[0].length).trimStart();
-    if (l.n !== undefined && ["ema", "sma", "rsi"].includes(l.k) && (l.n < 2 || l.n > 390)) throw new Wrong(`${l.k} takes 2 to 390 candles`);
+    if (l.n !== undefined && ["ema", "sma", "rsi"].includes(l.k) && (l.n < 1 || l.n > 400)) throw new Wrong(`${l.k} takes 1 to 400 candles`);
     if (l.k.startsWith("or") && (l.n! < 1 || l.n! > 120)) throw new Wrong("the opening range takes 1 to 120 minutes");
     const add = /^([+-]) ?(\$?\d*\.?\d+)( atr)?/.exec(rest);
     if (add) {
@@ -162,11 +192,17 @@ function level(s: string): [Level, string] {
       l = { ...l, change: num(ch[1]!) };
       rest = rest.slice(ch[0].length).trimStart();
     }
+    const ago = /^(\d+) (?:candles? )?ago/.exec(rest);
+    if (ago) {
+      if (num(ago[1]!) > 50) throw new Wrong("at most 50 candles ago");
+      if (num(ago[1]!)) l = { ...l, ago: num(ago[1]!) };
+      rest = rest.slice(ago[0].length).trimStart();
+    }
     return [l, rest];
   }
   throw new Wrong(`"${s.split(" ").slice(0, 3).join(" ")}" is not a level: upper band, middle, lower band, ema 9, sma 20, vwap, high of day, low of day, premarket high, opening 15 high, opening price, swing high, round number, pattern high, pullback low, close, high, low, rsi 14, volume, band width, or a price`);
 }
-export const LINE = new Set(["upper", "middle", "lower", "ema", "sma", "vwap", "dayhigh", "daylow", "prehigh", "prelow", "orhigh", "orlow", "sopen", "swinghigh", "swinglow", "round", "pathigh", "patlow", "pullhigh", "pulllow", "open", "num"]);
+export const LINE = new Set(["upper", "middle", "lower", "ema", "sma", "vwap", "dayhigh", "daylow", "prehigh", "prelow", "orhigh", "orlow", "sopen", "swinghigh", "swinglow", "round", "pathigh", "patlow", "pullhigh", "pulllow", "open", "num", "xupper", "xmiddle", "xlower", "rhigh", "rlow"]);
 /** A level that is a price on the chart, and nothing left after it. */
 function line(s: string): Level {
   const [l, rest] = level(s);
@@ -214,6 +250,21 @@ const WORDS: [RegExp, (m: RegExpExecArray) => Atom][] = [
 function atom(s: string): Atom {
   const e = eventNamed(s);
   if (e) return { w: "event", ...e };
+  const memo = /^"([^"]+)" (?:(is|was) (on|off)|on for (\d+) candles?)$/.exec(s);
+  if (memo) return memo[4] ? { w: "mem", name: memo[1]!, is: true, n: many(memo[4], 2) } : { w: "mem", name: memo[1]!, is: memo[3] === "on", ...(memo[2] === "was" ? { before: true as const } : {}) };
+  const long = /^(.+) for (\d+) candles in a row$/.exec(s);
+  if (long) {
+    const a = atom(long[1]!);
+    if (!["touch", "near", "compare", "apart", "candle", "event"].includes(a.w)) throw new Wrong("only something that is so on one candle can be asked for in a row: touch upper band for 4 candles in a row");
+    return { w: "lasting", a, n: many(long[2]!, 2) };
+  }
+  const apart = /^(.+) within (\d*\.?\d+) of (.+)$/.exec(s);
+  if (apart) {
+    const [a, x] = level(apart[1]!);
+    const [b, y] = level(apart[3]!);
+    if (x || y) throw new Wrong(`what does "${x || y}" mean here?`);
+    return { w: "apart", a, b, tol: num(apart[2]!) };
+  }
   for (const [re, f] of WORDS) {
     const m = re.exec(s);
     if (m) return f(m);
@@ -244,10 +295,13 @@ function atom(s: string): Atom {
   if (left) throw new Wrong(`what does "${left}" mean here?`);
   return { w: "compare", a, op: kind, b };
 }
-export function condition(s: string): Cond {
+export function condition(text: string): Cond {
+  // What stands in quotes is a name, whatever words are in it.
+  const names: string[] = [];
+  const s = text.replace(/"([^"]*)"/g, (_m, n: string) => `"${names.push(n) - 1}"`);
   return s.split(/ or (?!above|below)/).map((g) =>
     g.split(" and ").map((t) => {
-      const x = t.trim();
+      const x = t.trim().replace(/"(\d+)"/g, (_m, n: string) => `"${names[Number(n)]!}"`);
       if (!x) throw new Wrong("something is missing beside and / or");
       return /^not (?!holding)/.test(x) ? { not: true, atom: atom(x.slice(4)) } : { atom: atom(x) };
     }),
@@ -256,7 +310,7 @@ export function condition(s: string): Cond {
 
 // ------------------------------------------------------------------ the other way round
 
-const SWAP: Record<string, string> = { upper: "lower", lower: "upper", dayhigh: "daylow", daylow: "dayhigh", prehigh: "prelow", prelow: "prehigh", orhigh: "orlow", orlow: "orhigh", swinghigh: "swinglow", swinglow: "swinghigh", pullhigh: "pulllow", pulllow: "pullhigh", pathigh: "patlow", patlow: "pathigh", high: "low", low: "high" };
+const SWAP: Record<string, string> = { upper: "lower", lower: "upper", dayhigh: "daylow", daylow: "dayhigh", prehigh: "prelow", prelow: "prehigh", orhigh: "orlow", orlow: "orhigh", swinghigh: "swinglow", swinglow: "swinghigh", pullhigh: "pulllow", pulllow: "pullhigh", xupper: "xlower", xlower: "xupper", rhigh: "rlow", rlow: "rhigh", pathigh: "patlow", patlow: "pathigh", high: "low", low: "high" };
 const flipSide = <T extends string>(s: T): T => (({ long: "short", short: "long", above: "below", below: "above" }) as Record<string, string>)[s] as T ?? s;
 const flipOp = { ">": "<", ">=": "<=", "<": ">", "<=": ">=", crossesAbove: "crossesBelow", crossesBelow: "crossesAbove" } as const;
 const flipLevel = (l: Level): Level => ({ ...l, k: SWAP[l.k] ?? l.k, ...(l.add ? { add: { ...l.add, v: -l.add.v } } : {}) });
@@ -290,13 +344,17 @@ function flipAtom(a: Atom): Atom {
       return ["volume", "width", "atr"].includes(a.a.k) ? a : { ...a, a: flipLevel(a.a), up: !a.up };
     case "extreme":
       return { ...a, high: !a.high };
+    case "lasting":
+      return { ...a, a: flipAtom(a.a) };
+    case "apart":
+      return ["volume", "width", "atr", "watr", "volavg", "time", "rsi", "macd", "macdline", "macdsignal", "macdhist"].includes(a.a.k) ? a : { ...a, a: flipLevel(a.a), b: flipLevel(a.b) };
     case "last":
       return { ...a, side: flipSide(a.side) };
     case "holding":
       return { ...a, side: flipSide(a.side) };
     case "compare": {
-      if (["volume", "width", "atr", "time"].includes(a.a.k)) return a;
-      const about = (l: Level): Level => (l.k !== "num" && l.k !== "atr" ? flipLevel(l) : a.a.k === "rsi" && !a.a.change ? { ...l, n: 100 - l.n! } : a.a.change || a.a.k === "macd" ? { ...l, n: -l.n! } : l);
+      if (["volume", "width", "atr", "watr", "volavg", "time"].includes(a.a.k)) return a;
+      const about = (l: Level): Level => (l.k !== "num" && l.k !== "atr" ? flipLevel(l) : a.a.k === "rsi" && !a.a.change ? { ...l, n: 100 - l.n! } : a.a.change || a.a.k.startsWith("macd") ? { ...l, n: -l.n! } : l);
       return { ...a, a: flipLevel(a.a), op: flipOp[a.op], b: about(a.b) };
     }
     default:
@@ -318,7 +376,7 @@ const mirror = (s: Setup): Setup => ({
 
 // ------------------------------------------------------------------ the text
 
-export type LineKind = "blank" | "bands" | "match" | "setup" | "mirrored" | "stage" | "repeat" | "over" | "back" | "only" | "exit" | "stop" | "target" | "expect" | "entries" | "flat" | "most" | "wait" | "turn";
+export type LineKind = "blank" | "bands" | "match" | "remember" | "warm" | "setup" | "mirrored" | "stage" | "repeat" | "over" | "back" | "only" | "exit" | "stop" | "target" | "expect" | "entries" | "flat" | "most" | "wait" | "turn";
 /** What kind of line it is, and what follows the word that says so. */
 export function lineKind(raw: string): [LineKind, string] {
   const s = raw.replace(/#.*$/, "").trim().replace(/\s+/g, " ").toLowerCase();
@@ -326,6 +384,8 @@ export function lineKind(raw: string): [LineKind, string] {
   const kinds: [RegExp, LineKind][] = [
     [/^bands (.+)$/, "bands"],
     [/^match (.+)$/, "match"],
+    [/^remember (.+)$/, "remember"],
+    [/^warm up (.+)$/, "warm"],
     [/^setup (?!.* is (?:not )?past)(.+)$/, "setup"],
     [/^(mirrored)$/, "mirrored"],
     [/^\d+[.)]? (.+)$/, "stage"],
@@ -348,7 +408,7 @@ export function lineKind(raw: string): [LineKind, string] {
     const m = re.exec(s);
     if (m) return [k, m[1]!];
   }
-  throw new Wrong(`it does not know how to read this line. A line begins with a stage's number, or with bands, match, setup, mirrored, repeat, start over if, back to, only if, stop, target, exit if, expect, entries, flat at, at most, wait, or turn round`);
+  throw new Wrong(`it does not know how to read this line. A line begins with a stage's number, or with bands, match, remember, warm up, setup, mirrored, repeat, start over if, back to, only if, stop, target, exit if, expect, entries, flat at, at most, wait, or turn round`);
 }
 const clock = (s: string) => {
   const m = /^(\d{1,2}):(\d\d)$/.exec(s);
@@ -359,7 +419,7 @@ const clock = (s: string) => {
 export function parsePlaybook(text: string): { book: Playbook; problems: Problem[] } {
   const problems: Problem[] = [];
   const top: Out = { exits: [] };
-  const book: Playbook = { bands: { period: 20, mult: 2 }, give: 0, setups: [], exits: top.exits, flip: false };
+  const book: Playbook = { bands: { period: 20, mult: 2 }, give: 0, setups: [], memory: [], exits: top.exits, flip: false };
   const own: (Setup & { mirrored?: boolean })[] = [];
   let cur: (Setup & { mirrored?: boolean }) | undefined;
   text.split("\n").forEach((raw, i) => {
@@ -387,6 +447,20 @@ export function parsePlaybook(text: string): { book: Playbook; problems: Problem
           else throw new Wrong('say how: "match exactly", "match closely", "match loosely", "match very loosely" or "match within 0.3 atr" (up to 1.5)');
           break;
         }
+        case "warm": {
+          const w = /^(\d+) candles?$/.exec(s);
+          if (!w || num(w[1]!) < 1 || num(w[1]!) > 389) throw new Wrong('"warm up 22 candles"');
+          book.warmup = num(w[1]!);
+          break;
+        }
+        case "remember": {
+          const w = /^"([^"]{1,40})" when (.+?)(?:, until (.+?))?(?:, for (\d+) candles?)?$/.exec(s);
+          if (!w) throw new Wrong('say what to call it and when: remember "touched" when touch upper band, until touch middle');
+          if (cur) throw new Wrong("what is remembered stands above the first setup");
+          if (book.memory.some((x) => x.name === w[1])) throw new Wrong(`"${w[1]}" is remembered already`);
+          book.memory.push({ name: w[1]!, line: at, on: condition(w[2]!), ...(w[3] ? { off: condition(w[3]) } : {}), ...(w[4] ? { lasts: N(w[4]) } : {}) });
+          break;
+        }
         case "setup": {
           const m = /^(.*?),? ?(long|short)?$/.exec(s)!;
           const name = m[1]!.trim() || m[2] || "setup";
@@ -402,7 +476,7 @@ export function parsePlaybook(text: string): { book: Playbook; problems: Problem
           const m = /^(.*?)(?:,? within (\d+) candles?)?$/.exec(s)!;
           const how = /^(exactly|closely|loosely|very loosely) (.+)$/.exec(m[1]!);
           // Without a word of its own it goes by the line above the setups, wherever that line stands.
-          need().stages.push({ line: at, cond: condition(how ? how[2]! : m[1]!), give: how ? MATCH[how[1] as Match] : NaN, ...(m[2] ? { within: N(m[2]) } : {}) });
+          need().stages.push({ line: at, cond: condition(how ? how[2]! : m[1]!), give: how ? MATCH[how[1] as Match] : NaN, ...(how ? { how: how[1] as Match } : {}), ...(m[2] ? { within: N(m[2]) } : {}) });
           break;
         }
         case "repeat": {
@@ -434,15 +508,17 @@ export function parsePlaybook(text: string): { book: Playbook; problems: Problem
           const p = /^(?:above |below |beyond )?(?:the )?(?:pattern|pullback)(?:'s)? (high|low)(?: since (?:stage )?\d+)?(?: ([+-]) ?(\$?\d*\.?\d+)( atr)?)?$/.exec(s);
           const since = /pullback/.test(s) ? ("pullback" as const) : / since (?:stage )?(\d+)/.test(s) ? num(/ since (?:stage )?(\d+)/.exec(s)![1]!) : undefined;
           const m = /^(\$?\d*\.?\d+)( atr)?$/.exec(s);
-          if (p) out.stop = { pattern: p[1] as "high", ...(since !== undefined ? { since } : {}), add: { v: p[3] ? num(p[3].replace("$", "")) * (p[2] === "-" ? -1 : 1) : 0, unit: p[4] ? "atr" : "usd" } };
+          const pct = /^(\d*\.?\d+)%$/.exec(s);
+          if (pct && num(pct[1]!) > 0) out.stop = { v: num(pct[1]!), unit: "pct" };
+          else if (p) out.stop = { pattern: p[1] as "high", ...(since !== undefined ? { since } : {}), add: { v: p[3] ? num(p[3].replace("$", "")) * (p[2] === "-" ? -1 : 1) : 0, unit: p[4] ? "atr" : "usd" } };
           else if (m && num(m[1]!.replace("$", "")) > 0) out.stop = dist(m[1]!, m[2]);
           else throw new Wrong('a stop is a distance or a place: "stop 0.10", "stop 1 atr", "stop pullback low - 0.02", "stop pattern high + 0.05", "stop pattern low since 2 - 0.02"');
           break;
         }
         case "target": {
-          const m = /^(\$?\d*\.?\d+)( atr| x risk)?$/.exec(s);
+          const m = /^(\$?\d*\.?\d+)( atr| x risk|%)?$/.exec(s);
           if (!m || !(num(m[1]!.replace("$", "")) > 0)) throw new Wrong('a target is a distance: "target 0.30", "target 2 atr", "target 2 x risk"');
-          out.target = { v: num(m[1]!.replace("$", "")), unit: m[2] === " x risk" ? "risk" : m[2] ? "atr" : "usd" };
+          out.target = { v: num(m[1]!.replace("$", "")), unit: m[2] === " x risk" ? "risk" : m[2] === "%" ? "pct" : m[2] ? "atr" : "usd" };
           break;
         }
         case "expect": {
@@ -491,16 +567,18 @@ export function parsePlaybook(text: string): { book: Playbook; problems: Problem
     if (s.repeat && s.repeat.to === s.stages.length) say("repeat: a stage must come after the ones that repeat, to end them");
     if (s.repeat?.max !== undefined && s.repeat.max < s.repeat.min) say("repeat: the most must not be less than the least");
     for (const b of s.back) if (b.to < 1 || b.to >= s.stages.length) say(`back to ${b.to}: there is no such stage before the last`);
-    if (s.side && !s.exits.length && !s.stop && !s.target && !book.exits.length && !book.stop && !book.target && !book.flatAt) say(`"${s.name}" has no way out: add exit if, stop, target or flat at`);
+    if (s.side && !s.exits.length && !s.stop && !s.target && !book.exits.length && !book.stop && !book.target && !book.flatAt && !(book.flip && (s.mirrored || own.some((x) => x.side && x.side !== s.side)))) say(`"${s.name}" has no way out: add exit if, stop, target or flat at`);
     for (const o of [s, book] as Out[]) if (o.target?.unit === "risk" && !(o.stop ?? s.stop ?? book.stop)) say("a target in risk needs a stop");
     for (const o of [s, book] as Out[]) if (o.stop && "pattern" in o.stop && typeof o.stop.since === "number" && (o.stop.since < 1 || o.stop.since > s.stages.length)) say(`stop: there is no stage ${o.stop.since} to count from`);
     for (const x of s.stages) if (Number.isNaN(x.give)) x.give = book.give;
     const names = own.map((x) => x.name);
     const all = [...s.stages.map((x) => x.cond), ...s.over.map((x) => x.cond), ...s.back.map((x) => x.cond), ...s.only.map((x) => x.cond), ...s.exits.map((x) => x.cond)];
+    for (const a of all.flat(2)) if (a.atom.w === "mem" && !book.memory.some((x) => x.name === (a.atom as { name: string }).name)) say(`nothing called "${a.atom.name}" is remembered`);
     for (const a of all.flat(2)) if (a.atom.w === "past" && !names.includes(a.atom.setup)) say(`there is no setup called "${a.atom.setup}"`);
     book.setups.push(one);
     if (mirrored) book.setups.push(mirror(one));
   }
+  for (const w of book.memory) for (const a of [...w.on, ...(w.off ?? [])].flat()) if (a.atom.w === "mem" && !book.memory.some((x) => x.name === (a.atom as { name: string }).name)) problems.push({ line: w.line, message: `nothing called "${a.atom.name}" is remembered` });
   if (book.from && book.to && book.from >= book.to) problems.push({ line: 1, message: "entries must end after they begin" });
   problems.sort((a, b) => a.line - b.line);
   return { book, problems };
@@ -511,11 +589,13 @@ export { Wrong };
 
 // ------------------------------------------------------------------ and back into words, for the form
 
+/** Never 1e-7: the language has no such numbers. */
+const plainNumber = (n: number) => (/e/.test(String(n)) ? n.toFixed(12).replace(/0+$/, "") : String(n));
 const distText = (d: Dist) => `${Math.abs(d.v)}${d.unit === "atr" ? " atr" : ""}`;
 const LEVEL_NAMES: Record<string, string> = { upper: "upper band", middle: "middle", lower: "lower band", vwap: "vwap", dayhigh: "high of day", daylow: "low of day", prehigh: "premarket high", prelow: "premarket low", orhigh: "high", orlow: "low", sopen: "opening price", swinghigh: "swing high", swinglow: "swing low", round: "round number", pullhigh: "pullback high", pulllow: "pullback low", pathigh: "pattern high", patlow: "pattern low", width: "band width" };
 export function levelText(l: Level): string {
-  const name = l.k === "num" ? String(l.n) : l.k === "orhigh" || l.k === "orlow" ? `opening ${l.n} ${LEVEL_NAMES[l.k]}` : `${LEVEL_NAMES[l.k] ?? l.k}${l.n !== undefined && ["ema", "sma", "rsi"].includes(l.k) ? ` ${l.n}` : ""}`;
-  return `${name}${l.since ? ` since ${l.since}` : ""}${l.add ? ` ${l.add.v < 0 ? "-" : "+"} ${distText(l.add)}` : ""}${l.change ? ` change ${l.change}` : ""}`;
+  const name = l.k === "num" ? plainNumber(l.n!) : /^x(upper|middle|lower)$/.test(l.k) ? `bb ${l.n} ${l.m} ${l.k.slice(1)}` : /^macd(line|signal|hist)$/.test(l.k) ? `macd ${l.n} ${l.slow} ${l.m} ${l.k === "macdhist" ? "histogram" : l.k.slice(4)}` : l.k === "watr" ? `atr ${l.n}` : l.k === "rhigh" || l.k === "rlow" ? `${l.k.slice(1)} of last ${l.n} candles` : l.k === "volavg" ? `average volume ${l.n}` : l.k === "orhigh" || l.k === "orlow" ? `opening ${l.n} ${LEVEL_NAMES[l.k]}` : `${LEVEL_NAMES[l.k] ?? l.k}${l.n !== undefined && ["ema", "sma", "rsi"].includes(l.k) ? ` ${l.n}` : ""}`;
+  return `${name}${l.since ? ` since ${l.since}` : ""}${l.add ? ` ${l.add.v < 0 ? "-" : "+"} ${distText(l.add)}` : ""}${l.change ? ` change ${l.change}` : ""}${l.ago ? ` ${l.ago} ago` : ""}`;
 }
 const candles = (n: number) => `${n} candle${n === 1 ? "" : "s"}`;
 /** The line that says it: reading it again gives the same thing. */
@@ -559,6 +639,12 @@ export function atomText(a: Atom): string {
       return `${a.up ? "green" : "red"} candle`;
     case "trend":
       return `${levelText(a.a)} ${a.up ? "rising" : "falling"} for ${candles(a.n)}`;
+    case "lasting":
+      return `${atomText(a.a)} for ${a.n} candles in a row`;
+    case "apart":
+      return `${levelText(a.a)} within ${plainNumber(a.tol)} of ${levelText(a.b)}`;
+    case "mem":
+      return a.n ? `"${a.name}" on for ${candles(a.n)}` : `"${a.name}" ${a.before ? "was" : "is"} ${a.is ? "on" : "off"}`;
     case "last":
       return `last trade was ${a.is ? "" : "not "}${a.side}`;
     case "holding":
@@ -575,3 +661,17 @@ export function atomText(a: Atom): string {
   }
 }
 export const condText = (c: Cond): string => c.map((g) => g.map((t) => `${t.not ? "not " : ""}${atomText(t.atom)}`).join(" and ")).join(" or ");
+
+/** The other way round, of one line's condition. */
+export const turned = (line: string): string => condText(flipCond(condition(line)));
+/** The stages' numbers, in order again; what refers to a stage by its number is the person's to see to. */
+export function renumber(text: string): string {
+  let n = 0;
+  return text
+    .split("\n")
+    .map((l) => {
+      if (/^\s*setup /i.test(l)) n = 0;
+      return /^\s*(\d+)[.)]? \S/.test(l) ? l.replace(/^(\s*)\d+[.)]? /, (_m, s: string) => `${s}${++n} `) : l;
+    })
+    .join("\n");
+}

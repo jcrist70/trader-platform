@@ -80,7 +80,10 @@ test('the language: every word in the guide is understood, and what the form wri
     const two = (l: string) => parsePlaybook(`setup a, long\n1 ${l}\nstop 1\nmirrored`).book.setups[1]!.stages[0]!.cond;
     assert.equal(condText(two(condText(two(w)))), condText(c), w);
   }
-  for (const [w] of WORDS.filter((g) => !said(g)).flatMap((g) => g.lines)) assert.deepEqual(wrong(`setup a, long\n1 touch middle\n2 touch middle\n3 touch middle\n4 touch middle\nstop 1\n${w}`), [], w);
+  for (const g of WORDS.filter((x) => !said(x))) for (const [w] of g.lines) {
+    const setup = 'setup a, long\n1 touch middle\n2 touch middle\n3 touch middle\n4 touch middle\nstop 1';
+    assert.deepEqual(wrong(/^Above/.test(g.group) ? `${w}\n${setup}` : `${setup}\n${w}`), [], w);
+  }
   // The other way round twice is the same again.
   const once = parsePlaybook(WALK_BACK).book.setups;
   assert.deepEqual(once.map((s) => `${s.name} ${s.side}`), ['first touch long', 'first touch short', 'walk back long', 'walk back short']);
@@ -367,7 +370,8 @@ test('the coach draws: by number, by time, read from the candles; and is told wh
   const two = numbered(draw({ marks: [{ no: 2, color: '#FF0000', width: 4 }], remove: [3], match: 'loosely' }, one).marks);
   assert.deepEqual([two.length, two[1]!.color, two[1]!.width, two[1]!.note, two[1]!.line, two[1]!.id], [3, '#ff0000', 4, 'the walk', marks[1]!.line, marks[1]!.id]);
   assert.equal(numbered(draw({ marks: [{ no: 1, from: hm(65) }] }, one).marks).find((k) => k.id === marks[0]!.id)!.t1, bars[65]!.time);
-  assert.equal(draw({ marks: [{ kind: 'in', side: 'long', from: hm(70) }] }, one).marks.filter((k) => k.kind === 'in').length, 1, 'one way in');
+  assert.equal(draw({ marks: [{ kind: 'in', side: 'short', from: hm(70) }] }, one).marks.filter((k) => k.kind === 'in').length, 1, 'one way in a side');
+  assert.deepEqual(numbered(draw({ marks: [{ kind: 'in', side: 'long', from: hm(70), to: hm(74) }] }, one).marks).filter((k) => k.kind === 'in').map((k) => [k.side, k.t1 !== k.t2]), [['long', true], ['short', false]], 'buying and shorting stand side by side, and one may take some candles');
   assert.equal(draw({ clear: true, marks: [{ kind: 'point', from: hm(60) }] }, one).marks.length, 1);
   const no = (e: Record<string, unknown>) => (drawFor(e, one, got, bands) as { error: string }).error;
   assert.match(no({ marks: [{ no: 9, note: 'x' }] }), /there is no mark 9/);

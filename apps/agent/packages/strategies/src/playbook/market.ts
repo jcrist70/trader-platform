@@ -4,9 +4,9 @@
  * normal for volume count from the open, as on the chart.
  */
 import type { ChartBar } from "@ta/shared";
-import { bollingerAt, emaSeries, macdSeries, rsiSeries, smaAt } from "../indicators.js";
+import { bollingerAt, emaSeries, highestHigh, lowestLow, macdSeries, round, rsiSeries, smaAt } from "../indicators.js";
 import { eventOf, SWING } from "./events.js";
-import { type Atom, type Cond, type Dist, type Level, LINE } from "./lang.js";
+import { type Atom, type Cond, type Dist, type Level, LINE, type Memory } from "./lang.js";
 
 const ny = new Intl.DateTimeFormat("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 /** New York time at which a one-minute candle is finished, HH:MM. */
@@ -27,12 +27,36 @@ export interface Around {
   held: number;
   last: "long" | "short" | null;
   past: (setup: string, n: number) => boolean;
+  /** What is remembered, as it stands. */
+  mem?: Remembered;
 }
 export const NOTHING: Around = { after: -1, from: 0, held: 0, last: null, past: () => false };
+
+/** What a playbook remembers through a day (0.37.0), as rules remember their steps: looked at in order, one change a candle. */
+export class Remembered {
+  private on = new Map<string, { held: number; since: number }>();
+  private was = new Set<string>();
+  constructor(readonly all: readonly Memory[]) {}
+  step(m: Market, j: number, held: number, last: "long" | "short" | null): void {
+    this.was = new Set(this.on.keys());
+    const x: Around = { after: -1, from: 0, held, last, past: () => false, mem: this };
+    for (const s of this.all) {
+      const at = this.on.get(s.name);
+      if (at && s.lasts && j - at.held > s.lasts) this.on.delete(s.name);
+      if (this.on.has(s.name) && s.off && m.holds(s.off, j, x)) this.on.delete(s.name);
+      else if (m.holds(s.on, j, x)) this.on.set(s.name, { held: j, since: this.on.get(s.name)?.since ?? j });
+    }
+  }
+  asks(a: Extract<Atom, { w: "mem" }>, j: number): boolean {
+    return (a.before ? this.was : this.on).has(a.name) === a.is && (!a.n || j - (this.on.get(a.name)?.since ?? j) + 1 >= a.n);
+  }
+}
 
 export class Market {
   bars: ChartBar[] = [];
   open = 0;
+  /** The first candle anything is decided on: what is counted in a row, is counted from there. */
+  start = 0;
   private closes: number[] = [];
   private memo = new Map<string, number[]>();
   private bb = new Map<number, { upper: number; middle: number; lower: number }>();
@@ -43,7 +67,7 @@ export class Market {
   see(bars: ChartBar[], open: number): this {
     if (bars[0]?.time !== this.bars[0]?.time || open !== this.open || bars.length < this.closes.length) this.bb.clear();
     this.bars = bars;
-    this.open = open;
+    this.open = this.start = open;
     this.closes = bars.map((b) => b.close);
     this.memo.clear();
     return this;
@@ -109,8 +133,37 @@ export class Market {
         return this.series(`ema${l.n}`, () => emaSeries(this.closes, l.n!))[j] ?? NaN;
       case "sma":
         return smaAt(this.closes, l.n!, j) ?? NaN;
-      case "rsi":
-        return this.series(`rsi${l.n}`, () => rsiSeries(this.closes, l.n!))[j] ?? NaN;
+      // Two decimals, as the rules and the built-in strategies compare it.
+      case "rsi": {
+        const v = this.series(`rsi${l.n}`, () => rsiSeries(this.closes, l.n!))[j] ?? NaN;
+        return Number.isFinite(v) ? round(v, 2) : NaN;
+      }
+      case "xupper":
+      case "xmiddle":
+      case "xlower": {
+        const x = bollingerAt(this.closes, j, l.n!, l.m!);
+        return x ? (l.k === "xupper" ? x.upper : l.k === "xmiddle" ? x.mid : x.lower) : NaN;
+      }
+      case "macdline":
+      case "macdsignal":
+      case "macdhist": {
+        const out = l.k === "macdline" ? "macd" : l.k === "macdsignal" ? "signal" : "hist";
+        return this.series(`${l.k}${l.n}/${l.slow}/${l.m}`, () => macdSeries(this.closes, l.n!, l.slow!, l.m!)[out])[j] ?? NaN;
+      }
+      case "watr":
+        return this.series(`watr${l.n}`, () => {
+          const tr = this.bars.map((x, i) => (i ? Math.max(x.high - x.low, Math.abs(x.high - this.bars[i - 1]!.close), Math.abs(x.low - this.bars[i - 1]!.close)) : x.high - x.low));
+          const out: number[] = [];
+          const n = l.n!;
+          tr.forEach((x, i) => out.push(i < n - 1 ? NaN : i === n - 1 ? tr.slice(0, n).reduce((a, y) => a + y, 0) / n : (out[i - 1]! * (n - 1) + x) / n));
+          return out;
+        })[j] ?? NaN;
+      case "rhigh":
+        return j < l.n! ? NaN : highestHigh(this.bars, j - l.n!, j - 1);
+      case "rlow":
+        return j < l.n! ? NaN : lowestLow(this.bars, j - l.n!, j - 1);
+      case "volavg":
+        return j - this.open < l.n! ? NaN : this.bars.slice(j - l.n!, j).reduce((a, x) => a + x.volume, 0) / l.n!;
       case "macd":
         return this.series("macd", () => macdSeries(this.closes, 12, 26, 9).hist)[j] ?? NaN;
       case "atr":
@@ -209,7 +262,8 @@ export class Market {
   size(d: Dist, j: number): number {
     return d.unit === "atr" ? d.v * this.atr(j) : d.v;
   }
-  value(l: Level, j: number, from = 0): number {
+  value(l: Level, now: number, from = 0): number {
+    const j = now - (l.ago ?? 0);
     if (j < 0) return NaN;
     const v = this.raw(l, j, from) + (l.add ? this.size(l.add, j) : 0);
     return l.change ? v - (this.raw(l, j - l.change, from) + (l.add ? this.size(l.add, j) : 0)) : v;
@@ -384,6 +438,13 @@ export class Market {
         return a.up ? b.close > b.open : b.close < b.open;
       case "trend":
         return a.up ? v(a.a) > v(a.a, j - a.n) : v(a.a) < v(a.a, j - a.n);
+      case "lasting":
+        if (j - a.n + 1 < Math.max(first, this.start)) return false;
+        return this.bars.slice(j - a.n + 1, j + 1).filter((_b, i) => this.atom(a.a, j - a.n + 1 + i, x)).length >= enough(a.n) && (g > 0 || this.atom(a.a, j, x));
+      case "apart":
+        return Math.abs(v(a.a) - v(a.b)) <= a.tol + Math.max(0, LINE.has(a.a.k) || ["close", "high", "low"].includes(a.a.k) ? G : 0);
+      case "mem":
+        return !!x.mem?.asks(a, j);
       case "last":
         return (x.last === a.side) === a.is;
       case "holding":

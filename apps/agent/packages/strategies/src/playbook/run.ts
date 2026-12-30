@@ -5,10 +5,10 @@
 import type { ChartBar, OrderIntent, Strategy, StrategyBarFeedback, StrategyBarResult, StrategyContext } from "@ta/shared";
 import { round } from "../indicators.js";
 import { condText, type Cond, levelText, LINE, type Out, type Playbook, type Setup } from "./lang.js";
-import { type Around, doneAt, Market, startsAt } from "./market.js";
+import { type Around, doneAt, Market, Remembered, startsAt } from "./market.js";
 
 /** How many candles the word itself takes, for where a pattern begins. */
-const length = (c: Cond) => Math.max(1, ...c.flat().map((t) => ("n" in t.atom && ["walk", "hold", "stay", "drift", "row", "plateau", "move"].includes(t.atom.w) ? (t.atom as { n: number }).n : 1)));
+export const length = (c: Cond) => Math.max(1, ...c.flat().map((t) => ("n" in t.atom && ["walk", "hold", "stay", "drift", "row", "lasting", "plateau", "move"].includes(t.atom.w) ? (t.atom as { n: number }).n : 1)));
 const speaks = (c: Cond, w: string) => c.flat().some((t) => t.atom.w === w);
 
 export interface Step {
@@ -126,15 +126,19 @@ export class Tracker {
 
 /** Candles the slowest line needs before it means something. */
 export function warmupOfBook(b: Playbook): number {
+  if (b.warmup) return b.warmup;
   let n = b.bands.period;
   const see = (c: Cond) =>
     JSON.stringify(c, (_k, v: unknown) => {
       if (v && typeof v === "object" && "k" in v && "n" in v && ["ema", "sma", "rsi"].includes(String(v.k))) n = Math.max(n, Number(v.n) + (v.k === "rsi" ? 1 : 0));
       if (v && typeof v === "object" && "k" in v && v.k === "macd") n = Math.max(n, 35);
+      const l = v as { k?: string; n?: number; slow?: number; m?: number; ago?: number } | null;
+      if (l && typeof l === "object" && l.k && l.n) n = Math.max(n, (["xupper", "xmiddle", "xlower", "rhigh", "rlow", "volavg"].includes(l.k) ? l.n : l.k === "watr" ? l.n + 1 : /^macd(line|signal|hist)$/.test(l.k) ? l.slow! + l.m! : 0) + (l.ago ?? 0));
       return v;
     });
   for (const s of b.setups) for (const c of [...s.stages.map((x) => x.cond), ...s.over.map((x) => x.cond), ...s.back.map((x) => x.cond), ...s.only.map((x) => x.cond), ...s.exits.map((x) => x.cond), ...(s.expect ? [s.expect.cond] : [])]) see(c);
   for (const e of b.exits) see(e.cond);
+  for (const w of b.memory) for (const c of [w.on, ...(w.off ? [w.off] : [])]) see(c);
   return n + 2;
 }
 
@@ -156,12 +160,19 @@ export interface Plan {
   /** The line it means to get to, when it is one: "touch upper band". */
   aimAt?: string;
 }
-export type PlaybookStrategy = Strategy & { plan: (side: "long" | "short", entry: number, i: number) => Plan };
+/** The setup that made a trade, and the candles its stages came on. */
+export interface Entered {
+  setup: string;
+  side: "long" | "short";
+  steps: { stage: number; from: number; at: number }[];
+}
+export type PlaybookStrategy = Strategy & { entered: () => Entered | undefined; plan: (side: "long" | "short", entry: number, i: number) => Plan };
 export function createPlaybookStrategy(opts: { id: string; version: string; qty: number; book: Playbook }): PlaybookStrategy {
   const { book } = opts;
   const need = warmupOfBook(book);
   let m = new Market(book.bands);
   let trackers = book.setups.map((s) => new Tracker(s));
+  let mem = new Remembered(book.memory);
   let seen = { first: 0, last: 0, open: 0 };
   /** Each side's latest complete setup: what its position goes by. */
   let opened: { long?: Opened; short?: Opened } = {};
@@ -171,16 +182,19 @@ export function createPlaybookStrategy(opts: { id: string; version: string; qty:
   };
   const placeOf = (side: "long" | "short", entry: number, i: number): { stopAt?: number; goal?: number } => {
     const own = outOf(side);
+    const away = (d: { v: number; unit: string }) => (d.unit === "pct" ? (entry * d.v) / 100 : m.size(d as { v: number; unit: "usd" | "atr" }, i));
     const long = side === "long";
-    const stopAt = !entry || !own.stop ? undefined : "pattern" in own.stop ? opened[side]?.stop : long ? entry - m.size(own.stop, i) : entry + m.size(own.stop, i);
+    const stopAt = !entry || !own.stop ? undefined : "pattern" in own.stop ? opened[side]?.stop : long ? entry - away(own.stop) : entry + away(own.stop);
     const risk = stopAt !== undefined ? Math.abs(entry - stopAt) : NaN;
-    const far = own.target ? (own.target.unit === "risk" ? own.target.v * risk : m.size(own.target as { v: number; unit: "usd" | "atr" }, i)) : NaN;
+    const far = own.target ? (own.target.unit === "risk" ? own.target.v * risk : own.target.unit === "pct" ? (entry * own.target.v) / 100 : m.size(own.target as { v: number; unit: "usd" | "atr" }, i)) : NaN;
     const goal = entry && Number.isFinite(far) ? (long ? entry + far : entry - far) : undefined;
     return { ...(stopAt !== undefined ? { stopAt } : {}), ...(goal !== undefined ? { goal } : {}) };
   };
+  let entered: Entered | undefined;
   return {
     id: opts.id,
     version: opts.version,
+    entered: () => entered,
     // As things stand at candle i, the one it was decided on.
     plan(side, entry, i) {
       const { stopAt, goal } = placeOf(side, entry, i);
@@ -204,11 +218,13 @@ export function createPlaybookStrategy(opts: { id: string; version: string; qty:
       if (seen.first !== bars[0]!.time || seen.last >= bar.time) {
         m = new Market(book.bands);
         trackers = book.setups.map((s) => new Tracker(s));
+        mem = new Remembered(book.memory);
         opened = {};
         seen = { first: bars[0]!.time, last: 0, open: sessionOpen(bars) };
       }
       const open = seen.open || (seen.open = sessionOpen(bars));
       m.see(bars, open);
+      m.start = Math.max(open, need - 1);
       const ind: Record<string, number | string | boolean | null> = { close: round(bar.close), open: round(bar.open), high: round(bar.high), low: round(bar.low), volume: bar.volume, positionQty: pos, orderQty: qty, strategyId: opts.id };
       const say = (verdict: StrategyBarFeedback["verdict"], summary: string, detailLines: string[], intents: OrderIntent[] = []): StrategyBarResult => ({ intents, feedback: { verdict, summary, detailLines, indicators: ind } });
       const b = m.band(i);
@@ -216,13 +232,14 @@ export function createPlaybookStrategy(opts: { id: string; version: string; qty:
       if (bars.length < need) return say("warmup", `Warmup — ${bars.length} of ${need} candles`, [`Decides from candle ${need} on.`]);
 
       const past = (side?: string) => (name: string, n: number) => trackers.some((t) => t.s.name === name && t.s.side === side && t.pos >= n);
-      const shutBy = (j: number, held: number) => (s: Setup, t: Tracker): boolean => !s.only.every((o) => m.holds(o.cond, j, { after: t.at, from: t.from, starts: t.starts, give: book.give, held, last: j === i ? (ctx.lastSide ?? null) : null, past: past(s.side) }));
+      const shutBy = (j: number, held: number) => (s: Setup, t: Tracker): boolean => !s.only.every((o) => m.holds(o.cond, j, { after: t.at, from: t.from, starts: t.starts, give: book.give, held, last: j === i ? (ctx.lastSide ?? null) : null, past: past(s.side), mem }));
       let ready: Tracker[] = [];
       for (let j = Math.max(open, need - 1); j <= i; j++) {
         if (bars[j]!.time <= seen.last) continue;
         const held = j === i ? pos : 0;
         const x = { held, last: j === i ? (ctx.lastSide ?? null) : null };
-        for (const t of trackers) t.step(m, j, { ...x, past: past(t.s.side) });
+        mem.step(m, j, x.held, x.last);
+        for (const t of trackers) t.step(m, j, { ...x, past: past(t.s.side), mem });
         const barred = shutBy(j, held);
         ready = trackers.filter((t) => t.done && t.s.side && !barred(t.s, t));
         if (!held || j < i)
@@ -238,6 +255,7 @@ export function createPlaybookStrategy(opts: { id: string; version: string; qty:
       const clock = doneAt(bar.time);
       const symbol = bar.symbol;
       const why = (t: Tracker) => `${t.s.name}: ${t.steps.map((k) => `${k.stage} at ${startsAt(bars[k.at]!.time)}`).join(", ")}`;
+      const by = (t: Tracker) => (entered = { setup: t.s.name, side: t.s.side!, steps: t.steps.map((k) => ({ stage: k.stage, from: Math.max(0, k.at - length(t.s.stages[k.stage - 1]!.cond) + 1), at: k.at })) });
       const enter = (side: "long" | "short", reason: string): OrderIntent => ({ symbol, side, action: "enter", qty, type: "market", reason });
       const flatten = (reason: string): OrderIntent => ({ symbol, side: pos > 0 ? "long" : "short", action: "flatten", qty: Math.abs(pos), type: "market", reason });
       const longNow = ready.find((t) => t.s.side === "long");
@@ -259,9 +277,10 @@ export function createPlaybookStrategy(opts: { id: string; version: string; qty:
         const other = long ? shortNow : longNow;
         if (!out && other && book.flip && !shut) {
           const to = long ? "short" : "long";
+          by(other);
           return say(`enter_${to}`, `TURN ${to.toUpperCase()} ×${qty} — ${why(other)}`, looked, [flatten(`turn ${to}: ${why(other)}`), enter(to, why(other))]);
         }
-        const x: Around = { after: -1, from: 0, held: pos, last: ctx.lastSide ?? null, past: past(side) };
+        const x: Around = { after: -1, from: 0, held: pos, last: ctx.lastSide ?? null, past: past(side), mem };
         const exit = out ? undefined : own.exits.find((e) => m.holds(e.cond, i, x));
         if (exit) out = condText(exit.cond);
         if (!out && other && book.flip) out = `${long ? "short" : "long"} signal (${shut}): out only`;
@@ -272,6 +291,7 @@ export function createPlaybookStrategy(opts: { id: string; version: string; qty:
       if (longNow && shortNow) return say("hold", "HOLD FLAT — long and short at once: waits", looked);
       const now = longNow ?? shortNow;
       if (now && shut) return say("hold", `HOLD FLAT — ${now.s.side} signal, but ${shut}`, looked);
+      if (now) by(now);
       if (now) return say(`enter_${now.s.side!}`, `${now.s.side === "long" ? "BUY" : "SHORT"} ×${qty} — ${why(now)}`, looked, [enter(now.s.side!, why(now))]);
       const best = [...trackers].sort((a, c) => c.pos / c.s.stages.length - a.pos / a.s.stages.length)[0];
       return say("hold", `HOLD FLAT — ${best?.pos ? best.says() : `no setup under way${shut ? ` (${shut})` : ""}`}`, looked);

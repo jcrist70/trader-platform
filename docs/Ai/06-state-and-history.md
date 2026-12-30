@@ -52,6 +52,7 @@
 | 0.35.0 | `match` (exactly to very loosely) for patterns, never for exits or fills; ovals, labels, the trade with risk and reward on the chart; pullback stops; named events from the Tutor's shapes and price action |
 | 0.36.0 | The coach in the editor looks (days, candles, trades, Find, Test) and edits the drawing, through the person's page; walls and failures as a file to download |
 | 0.36.1 | Marks before the open crashed Trade Agent; a part that fails now says so in its place and keeps the work |
+| 0.37.0 | One strategy behind Rules, Sketch, Playbook and Form: rules and playbooks translate exactly, the drawing follows the script and the script the drawing, line by line (ADR-0031) |
 
 ## Bugs worth remembering (and their rules)
 

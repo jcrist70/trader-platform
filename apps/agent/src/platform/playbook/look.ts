@@ -10,8 +10,11 @@ import { condition, MATCHES, type Match, parsePlaybook } from "../../../packages
 import { Market, startsAt } from "../../../packages/strategies/src/playbook/market.js";
 import { allReadings, indexAt, readMark, withMatch } from "../../../packages/strategies/src/playbook/read.js";
 import { sessionOpen } from "../../../packages/strategies/src/playbook/run.js";
+import { playbookOf as oneText } from "../../../packages/strategies/src/playbook/same.js";
 import { tradesOn } from "../../../packages/strategies/src/playbook/trade.js";
 
+/** The strategy as a playbook, whatever it is kept as. */
+const playbook = (b: StrategySpec["body"]) => oneText(b) ?? "";
 export interface Api {
   day(symbol: string, day?: string): Promise<{ symbol: string; day: string; days: string[]; bars: ChartBar[] }>;
   find(text: string, symbol: string): Promise<PlaybookFindings>;
@@ -34,13 +37,13 @@ const str = (x: unknown) => (typeof x === "string" ? x : undefined);
 /** The order the marks are numbered in, on the chart and for the coach. */
 export const numbered = (marks: readonly StrategyMark[]) => [...marks].sort((a, b) => Math.min(a.t1, a.t2) - Math.min(b.t1, b.t2));
 const textOf = (d: Desk, a: Ask) => {
-  const t = str(a.text) ?? (d.spec.body.kind === "playbook" ? d.spec.body.text : undefined);
+  const t = str(a.text) ?? playbook(d.spec.body);
   if (!t?.trim()) throw new Error("there is no playbook in the editor: send one as \"text\"");
   const [p] = parsePlaybook(t).problems;
   if (p) throw new Error(`line ${p.line} of the playbook: ${p.message}`);
   return t;
 };
-const specOf = (d: Desk, a: Ask): StrategySpec => (str(a.text) || d.spec.body.kind === "playbook" ? { ...d.spec, name: d.spec.name.trim() || "Tried", kept: undefined, body: { kind: "playbook", text: textOf(d, a) } } : { ...d.spec, kept: undefined, name: d.spec.name.trim() || "Tried" }) as StrategySpec;
+const specOf = (d: Desk, a: Ask): StrategySpec => (str(a.text) || d.spec.body.kind !== "builtin" ? { ...d.spec, name: d.spec.name.trim() || "Tried", kept: undefined, body: { kind: "playbook", text: textOf(d, a) } } : { ...d.spec, kept: undefined, name: d.spec.name.trim() || "Tried" }) as StrategySpec;
 const result = (r: StrategyResult) => `${JSON.stringify(r.all)}. Day by day: ${r.daily.map((x) => `${x.day} ${x.trades} trades $${x.pl}`).join("; ")}.`;
 
 async function see(d: Desk, a: Ask): Promise<string> {
@@ -65,7 +68,7 @@ async function see(d: Desk, a: Ask): Promise<string> {
     case "day": {
       const got = await d.api.day(symbol, day);
       const { bars } = got;
-      const { book } = parsePlaybook(d.spec.body.kind === "playbook" ? d.spec.body.text : "");
+      const { book } = parsePlaybook(playbook(d.spec.body));
       const open = sessionOpen(bars);
       const m = new Market(book.bands).see(bars, open);
       const from = HM.test(str(a.from) ?? "") ? str(a.from)! : "09:30";
@@ -105,11 +108,11 @@ async function see(d: Desk, a: Ask): Promise<string> {
       return `Its trades on ${symbol}, ${got.day}: ${t.length ? "" : "none."}\n${t.map((x) => `${x.side}: decided when ${startsAt(got.bars[x.decided]!.time)} closed, in at ${r2(x.entry)} (open of ${startsAt(got.bars[x.in]!.time)}), stop ${px(x.stop)}, meant to get to ${px(x.aim)}${x.aimAt ? ` (${x.aimAt})` : ""}, out at ${r2(x.exit)} (open of ${startsAt(got.bars[x.out]!.time)}, ${x.exitWhy}), $${r2(x.pl)}`).join("\n")}`;
     }
     case "readings": {
-      const sketch = d.spec.body.kind === "playbook" ? d.spec.body.sketch : undefined;
+      const sketch = d.spec.body.kind === "builtin" ? undefined : d.spec.body.sketch;
       const k = numbered(sketch?.marks ?? [])[Number(a.mark) - 1];
       if (!sketch || !k) throw new Error(`there is no mark ${String(a.mark)} on the chart`);
       const { bars } = await d.api.day(sketch.symbol, sketch.day);
-      const { book } = parsePlaybook(d.spec.body.kind === "playbook" ? d.spec.body.text : "");
+      const { book } = parsePlaybook(playbook(d.spec.body));
       const m = new Market(book.bands).see(bars, sessionOpen(bars));
       return `Mark ${String(a.mark)} can be read as, the closest first: ${readMark(m, k).map((r) => `"${r.line}" (${r.why})`).join("; ")}.\nAlso true there: ${allReadings(m, k).flatMap((g) => g.items.filter((i) => i.here).map((i) => i.line)).join("; ")}.`;
     }
@@ -173,7 +176,7 @@ export function drawFor(edit: Ask, was: StrategySketch | undefined, got: { symbo
     if (!kind) return void errors.push(`${what}: "kind" is one of ${KINDS.join(", ")}`);
     const n0 = errors.length;
     const i1 = x.from === undefined && prev ? indexAt(bars, prev.t1) : at(x.from, `${what}: "from"`);
-    const single = kind !== "move" && kind !== "area";
+    const single = kind !== "move" && kind !== "area" && !(kind === "in" && (x.to !== undefined || (prev?.kind === "in" && prev.t1 !== prev.t2)));
     const i2 = single ? i1 : x.to === undefined && prev ? indexAt(bars, prev.t2) : at(x.to, `${what}: "to"`);
     if (errors.length > n0 || i1 === undefined || i2 === undefined) return;
     if (!single && Math.abs(i2 - i1) < 2) return void errors.push(`${what}: an arrow or an oval spans three candles or more`);
@@ -200,13 +203,14 @@ export function drawFor(edit: Ask, was: StrategySketch | undefined, got: { symbo
     const width = [1, 2, 3, 4].includes(Number(x.width)) ? Number(x.width) : prev?.width;
     const style = STYLES.find((s) => s === x.style) ?? prev?.style;
     const match = MATCHES.find((s) => s === x.match) ?? prev?.match;
-    const k: StrategyMark = { id: prev?.id ?? Math.random().toString(36).slice(2, 8), ...base, ...(line !== undefined ? { line } : {}), ...(note ? { note } : {}), ...(labels?.length ? { labels } : {}), ...(color ? { color } : {}), ...(width ? { width } : {}), ...(style ? { style } : {}), ...(match ? { match } : {}) };
+    const k: StrategyMark = { id: prev?.id ?? Math.random().toString(36).slice(2, 8), ...base, ...(line !== undefined ? { line } : {}), ...(note ? { note } : {}), ...(labels?.length ? { labels } : {}), ...(color ? { color } : {}), ...(width ? { width } : {}), ...(style ? { style } : {}), ...(match ? { match } : {}), ...(prev?.of ? { of: prev.of } : {}), ...(prev?.auto && x.from === undefined && x.to === undefined && x.at === undefined ? { auto: true as const } : {}) };
     if (no !== undefined) marks.set(no, k);
     else {
-      // One way in, one expectation: a new one takes the old one's place, as when drawn by hand.
+      // One way in a side: a new one takes the old one's place, as when drawn by hand.
       if (kind === "in" || kind === "expect") {
-        for (const [n, o] of marks) if (o.kind === kind) marks.delete(n);
-        for (let q = fresh.length - 1; q >= 0; q--) if (fresh[q]!.kind === kind) fresh.splice(q, 1);
+        const same = [...marks].filter(([, o]) => o.kind === kind && o.side === k.side);
+        if (same.length === 1) marks.delete(same[0]![0]);
+        for (let q = fresh.length - 1; q >= 0; q--) if (fresh[q]!.kind === kind && fresh[q]!.side === k.side) fresh.splice(q, 1);
       }
       fresh.push(k);
     }

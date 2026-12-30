@@ -12,6 +12,8 @@ interface Props {
   about?: () => string;
   /** Another value draws it afresh: what failed has changed. */
   again?: unknown;
+  /** Before it is tried again. */
+  onAgain?: () => void;
   /** Ways on from here, beside trying again. */
   ways?: { label: string; go: () => void }[];
 }
@@ -65,7 +67,7 @@ export class Guard extends Component<Props, { error: Error | null; where: string
               {w.label}
             </button>
           ))}
-          <button type="button" className="btn" onClick={() => this.setState({ error: null, where: "" })}>
+          <button type="button" className="btn" onClick={() => (this.props.onAgain?.(), this.setState({ error: null, where: "" }))}>
             Try again
           </button>
           <button type="button" className="btn" onClick={this.download}>

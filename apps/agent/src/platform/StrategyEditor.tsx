@@ -5,19 +5,25 @@
  *
  * The coach is in it too (0.31.0): what a person describes there changes these rules at once. What changed is marked,
  * the test runs again beside the one before, and Undo takes it back.
+ *
+ * Rules, Sketch, Playbook and Form show one strategy (0.37.0, ADR-0031): what is changed in any of them, or by the coach,
+ * is changed in all of them, and the drawing is put again where the script does it.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { INDICATOR_OUTS, isCompare, specProblems, type PlaybookFindings, type StoredStrategy, type StrategyCompare, type StrategyCondition, type StrategyIndicator, type StrategyOperand, type StrategyResult, type StrategyRules, type StrategySketch, StrategySpec, type StrategyState, type StrategyStep, type StrategyWhen } from "@tp/contracts";
+import { INDICATOR_OUTS, isCompare, specProblems, type PlaybookFindings, type StoredStrategy, type StrategyCompare, type StrategyCondition, type StrategyIndicator, type StrategyOperand, type StrategyResult, type StrategyMark, type StrategyRules, type StrategySketch, StrategySpec, type StrategyState, type StrategyStep, type StrategyWhen } from "@tp/contracts";
 import { describeSpec, indicatorText, OP_TEXT, stepText } from "../../packages/strategies/src/describe";
 import { editorScreen, foundText } from "./coachScreen";
 import { EditorCoach } from "./EditorCoach";
+import type { ChartBar } from "@ta/shared";
+import { drawBook } from "../../packages/strategies/src/playbook/draw.js";
 import { type Match, MATCHES, parsePlaybook } from "../../packages/strategies/src/playbook/lang.js";
-import { matchOf, nameOf, withMatch, writeSketch } from "../../packages/strategies/src/playbook/read.js";
+import { matchOf, nameOf, withMatch } from "../../packages/strategies/src/playbook/read.js";
 import { Form } from "./playbook/Form";
 import { Found, Ways } from "./playbook/Found";
 import { Script } from "./playbook/Script";
 import { Guard } from "./Guard";
 import { drawFor, look as lookFor, numbered } from "./playbook/look";
+import { asMade, type Body, plainOf, rulesOf, saying, setAside, sketchOf, textOf, withDrawing, withLooseness, withPlaces, withRules, withSketch, withText } from "./playbook/one";
 import { Sketch, type Viewing } from "./playbook/Sketch";
 import "./playbook/playbook.css";
 import { ResultView, usd } from "./ResultView";
@@ -45,30 +51,21 @@ const norm = (s: StrategySpec) => {
   const p = StrategySpec.safeParse(s);
   return JSON.stringify(p.success ? p.data : s);
 };
-/** What runs of it: the same without what is kept of the other modes, and without the drawing. */
+/** What runs of it: the same without what is kept beside it, and without the drawing. */
 const running = (s: StrategySpec) => {
   const { kept: _k, ...rest } = s;
-  return norm(rest.body.kind === "playbook" ? { ...rest, body: { kind: "playbook", text: rest.body.text } } : rest);
+  if (rest.body.kind === "builtin") return norm(rest);
+  const { sketch: _s, ...body } = rest.body;
+  return norm({ ...rest, body: body as Body });
 };
-type Body = StrategySpec["body"];
-/** The ways to work on one strategy (0.33.0). Rules stand by themselves; the other three are one playbook seen three ways. */
+/** The ways to look at one strategy, and to work on it (0.33.0; one strategy since 0.37.0). */
 type Mode = "rules" | "sketch" | "playbook" | "form";
 const MODES: [Mode, string, string][] = [
-  ["rules", "Rules", "Conditions and steps, as until now"],
-  ["sketch", "Sketch", "Draw it on a real day's chart: numbered arrows become a playbook"],
+  ["rules", "Rules", "Conditions and steps, from lists"],
+  ["sketch", "Sketch", "On a real day's chart: drawn by you, or put there by the script"],
   ["playbook", "Playbook", "The strategy as text: stages in order, what repeats, what cancels"],
-  ["form", "Form", "The same playbook, line by line, with lists to choose from"],
+  ["form", "Form", "The playbook line by line, with lists to choose from"],
 ];
-const family = (b: Body) => (b.kind === "playbook" ? "playbook" : "rules");
-const BLANK_RULES: Body = { kind: "rules", rules: { indicators: [], long: [], short: [], exitLong: [], exitShort: [], onOpposite: "ignore" } };
-/** The other family's body in front, this one's kept: switching loses nothing. */
-const turnTo = (s: StrategySpec, to: "rules" | "playbook"): StrategySpec => {
-  if (family(s.body) === to) return s;
-  const kept = { ...s.kept, [family(s.body)]: s.body };
-  const body = (kept[to] as Body | undefined) ?? (to === "rules" ? BLANK_RULES : { kind: "playbook", text: "" });
-  delete kept[to];
-  return { ...s, body, kept };
-};
 interface Before {
   spec: StrategySpec;
   result: StrategyResult | null;
@@ -373,7 +370,7 @@ export function StrategyEditor({ start, symbol, onClose, onSaved, onDraft }: { o
   const [spec, setSpec] = useState(start.spec);
   const [id, setId] = useState(start.id);
   const [version, setVersion] = useState(start.version);
-  const [saved, setSaved] = useState(start.id && !start.changed ? norm(start.spec) : "");
+  const [saved, setSaved] = useState(start.id && !start.changed ? norm(asMade(start.spec)) : "");
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
   const [result, setResult] = useState<StrategyResult | null>(start.last ?? null);
@@ -398,27 +395,40 @@ export function StrategyEditor({ start, symbol, onClose, onSaved, onDraft }: { o
   const [mode, setMode] = useState<Mode>(start.spec.body.kind !== "playbook" ? "rules" : start.spec.body.sketch?.marks.length ? "sketch" : "playbook");
   const [found, setFound] = useState<{ r: PlaybookFindings; text: string } | null>(null);
   const [viewing, setViewing] = useState<Viewing | null>(null);
-  const now = norm(spec);
+  const now = norm(asMade(spec));
   const runs = running(spec);
   const dirty = now !== saved;
   const checked = useMemo(() => StrategySpec.safeParse(spec), [spec]);
-  const text = spec.body.kind === "playbook" ? spec.body.text : undefined;
+  /** The script of it, whatever it is kept as: undefined for rules that are not finished and for some built-ins. */
+  const said = useMemo(() => saying(spec.body), [spec.body]);
+  const text = "text" in said ? said.text : undefined;
   const wrong = useMemo(() => (text?.trim() ? parsePlaybook(text).problems : []), [text]);
   const ok = checked.success && !wrong.length;
-  const problems = text !== undefined && !text.trim() ? [...(spec.name.trim() ? [] : ["give it a name"]), "draw it, or write the playbook"] : wrong.length ? [`line ${wrong[0]!.line} of the playbook: ${wrong[0]!.message}`] : checked.success ? [] : [...new Set(specProblems(checked.error).map((i) => (i.path[0] === "name" ? "give it a name" : i.path[0] === "qty" ? "shares: a whole number from 1" : i.message)))];
+  const problems = spec.body.kind === "playbook" && !text!.trim() ? [...(spec.name.trim() ? [] : ["give it a name"]), "draw it, or write the playbook"] : wrong.length ? [`line ${wrong[0]!.line} of the playbook: ${wrong[0]!.message}`] : checked.success ? [] : [...new Set(specProblems(checked.error).map((i) => (i.path[0] === "name" ? "give it a name" : i.path[0] === "qty" ? "shares: a whole number from 1" : i.message)))];
   const body = spec.body;
-  const rules = body.kind === "rules" ? body.rules : undefined;
-  const setRules = (over: Partial<Rules>) =>
-    setSpec((s) => {
-      if (s.body.kind !== "rules") return s;
-      const merged = { ...s.body.rules, ...over } as Record<string, unknown>;
-      for (const k of Object.keys(merged)) if (merged[k] === undefined) delete merged[k];
-      // The warm-up of a copied built-in fits its own indicators; once they change, it is worked out again.
-      if (over.indicators) delete merged.warmup;
-      return { ...s, body: { kind: "rules", rules: merged as unknown as Rules } };
-    });
+  const latest = useRef(spec);
+  latest.current = spec;
+  const set = (s: StrategySpec) => ((latest.current = s), setSpec(s));
+  const remember = () => setUndo((u) => [...u, { spec: latest.current, result, tested }]);
+  /** A built-in that is changed into something else is kept beside it, as rules and playbooks were before 0.37.0. */
+  const change = (b: Body) => set({ ...latest.current, body: b, ...(latest.current.body.kind === "builtin" && b.kind !== "builtin" ? { kept: { ...latest.current.kept, rules: latest.current.body } } : {}) });
+  /** The same strategy as rules, or why it cannot be said as rules. */
+  const asRules = useMemo(() => (mode === "rules" ? rulesOf(body) : undefined), [mode, body]);
+  const rules = asRules && "rules" in asRules ? asRules.rules : undefined;
+  const setRules = (over: Partial<Rules>) => {
+    const b = latest.current.body;
+    const r = rulesOf(b);
+    if (!r || !("rules" in r)) return;
+    // Written as a playbook until now: its remarks have no place among rules, and Undo brings them back.
+    if (b.kind === "playbook" && b.text.trim()) remember();
+    const merged = { ...r.rules, ...over } as Record<string, unknown>;
+    for (const k of Object.keys(merged)) if (merged[k] === undefined) delete merged[k];
+    // The warm-up of a copied built-in fits its own indicators; once they change, it is worked out again.
+    if (over.indicators) delete merged.warmup;
+    change(withRules(b, merged as unknown as Rules));
+  };
   const close = () => {
-    if (!dirty || (!start.id && now === norm(start.spec) && !spec.name) || confirm("Close without saving your changes?")) onClose();
+    if (!dirty || (!start.id && now === norm(asMade(start.spec)) && !spec.name) || confirm("Close without saving your changes?")) onClose();
   };
   const run = async (what: string, f: () => Promise<void>) => {
     setBusy(what);
@@ -434,8 +444,8 @@ export function StrategyEditor({ start, symbol, onClose, onSaved, onDraft }: { o
   const save = (asNew: boolean) =>
     run("save", async () => {
       const s = await window.ta.strategies.save(checked.success ? checked.data : spec, asNew ? undefined : id);
-      setSpec(s.spec);
-      setSaved(norm(s.spec));
+      set(s.spec);
+      setSaved(norm(asMade(s.spec)));
       setId(s.id);
       setVersion(s.version);
       onSaved(s);
@@ -449,30 +459,99 @@ export function StrategyEditor({ start, symbol, onClose, onSaved, onDraft }: { o
   const go = (m: Mode) => {
     setMode(m);
     setViewing(null);
-    setSpec((s) => {
-      const next = turnTo(s, m === "rules" ? "rules" : "playbook");
-      if (m !== "rules" || !made.current) return next;
-      return { ...next, ...(s.name === made.current.name ? { name: came.current.name } : {}), ...(s.description === made.current.description ? { description: came.current.description } : {}) };
-    });
   };
-  const setText = (t: string) => setSpec((s) => (s.body.kind === "playbook" ? { ...s, body: { ...s.body, text: t } } : s));
-  const play = spec.body.kind === "playbook" ? spec.body : undefined;
-  const book = useMemo(() => parsePlaybook(play?.text ?? "").book, [play?.text]);
-  /** What the drawing says, with the bands the playbook has now. */
-  const drawn = (sketch: StrategySketch | undefined, old = false) => (sketch?.marks.some((k) => k.line) ? writeSketch(sketch.marks, { bands: `bands ${book.bands.period} ${book.bands.mult}`, match: sketch.match, old }) : "");
-  /** The script is what the drawing says, as it is written now or as it was before 0.35.0. */
-  const follows = (t: string, sketch: StrategySketch | undefined) => !t.trim() || t === drawn(sketch) || t === drawn(sketch, true);
-  const byHand = !!play?.sketch && !!play.text.trim() && play.text !== drawn(play.sketch);
-  /** The script follows the drawing, until somebody has changed it by hand. */
-  const setSketch = (sketch: StrategySketch) =>
-    setSpec((s) => {
-      if (s.body.kind !== "playbook") return s;
-      const text = follows(s.body.text, s.body.sketch) ? drawn(sketch) : s.body.text;
-      return named({ ...s, body: { kind: "playbook", text, sketch } }, sketch);
-    });
+  const setText = (t: string) => change(withText(latest.current.body, t));
+  const book = useMemo(() => parsePlaybook(text ?? "").book, [text]);
+  const sketch = sketchOf(spec.body);
+  /** The candles of a day, fetched once. */
+  const days = useRef(new Map<string, ReturnType<typeof window.ta.strategies.day>>());
+  const dayOf = (symbol: string, day?: string) => {
+    const k = `${symbol} ${day ?? ""}`;
+    const had = days.current.get(k);
+    if (had) return had;
+    const got = window.ta.strategies.day(symbol, day);
+    days.current.set(k, got);
+    got.catch(() => days.current.delete(k));
+    return got;
+  };
+  /** Marks the person drew whose lines are not in the script any more: off the chart, and theirs to put back. */
+  const [aside, setAsides] = useState<{ symbol: string; day: string; mark: StrategyMark }[]>([]);
+  const asides = useRef(aside);
+  asides.current = aside;
+  const asideHere = (k: StrategySketch | undefined) => (k ? asides.current.filter((x) => x.symbol === k.symbol && x.day === k.day && !k.marks.some((m) => m.id === x.mark.id)).map((x) => x.mark) : []);
+  /** The drawing where the script does it on its day, with nothing of the strategy changed. */
+  const settle = (bars: ChartBar[]) => {
+    const was = latest.current.body;
+    const k = sketchOf(was);
+    if (!k) return;
+    const more = asideHere(k);
+    const b = withPlaces(was, bars, more);
+    if (b === was) return;
+    const gone = setAside(k.marks, sketchOf(b)!.marks);
+    if (gone.length) setAsides((a) => [...a.filter((x) => !gone.some((g) => g.id === x.mark.id)), ...gone.map((mark) => ({ symbol: k.symbol, day: k.day, mark }))].slice(-40));
+    set({ ...latest.current, body: b });
+  };
+  /** The latest stored day on which every line of the script has its place; else the one with the most of them. */
+  const seek = async (t: string, symbol: string, not?: string): Promise<{ day: string; bars: ChartBar[]; whole: boolean } | undefined> => {
+    const first = await dayOf(symbol);
+    let best: { day: string; bars: ChartBar[]; whole: boolean; n: number } | undefined;
+    for (const d of [...first.days].reverse()) {
+      if (d === not) continue;
+      const { bars } = await dayOf(symbol, d);
+      const x = drawBook(t, bars, []);
+      const n = x?.marks.length ?? 0;
+      if (x && n && !x.missing.length) return { day: d, bars, whole: true };
+      if (n && n > (best?.n ?? 0)) best = { day: d, bars, whole: false, n };
+    }
+    return best;
+  };
+  const toDay = async (symbol: string, day: string) => {
+    const { bars } = await dayOf(symbol, day);
+    // What the platform put there comes back by itself; what somebody drew comes back with Undo.
+    if (sketchOf(latest.current.body)?.marks.some((k) => !k.auto)) remember();
+    const { match } = sketchOf(latest.current.body) ?? {};
+    set({ ...latest.current, body: withSketch(latest.current.body.kind === "builtin" ? { kind: "playbook", text: "" } : latest.current.body, { symbol, day, from: 0, to: 0, marks: [], ...(match ? { match } : {}) }) });
+    settle(bars);
+  };
+  /** Another day that has all of it: undefined when there is none. */
+  const another = async (): Promise<string | undefined> => {
+    const k = sketchOf(latest.current.body);
+    const t = textOf(latest.current.body);
+    const got = k && t ? await seek(t, k.symbol, k.day) : undefined;
+    if (got) await toDay(k!.symbol, got.day);
+    return got?.day;
+  };
+  // The script was changed, in any of the modes or by the coach: the drawing follows. No change of the person's, so
+  // nothing to undo and nothing to save.
+  const drawing = mode === "sketch";
+  useEffect(() => {
+    if (text === undefined || wrong.length || (!sketch && (!drawing || !text.trim()))) return;
+    let off = false;
+    const t = setTimeout(async () => {
+      try {
+        const k = sketchOf(latest.current.body);
+        const symbol = k?.symbol ?? on.trim().toUpperCase();
+        const got = k ? await dayOf(symbol, k.day) : await seek(text, symbol);
+        if (off || !got || textOf(latest.current.body) !== text) return;
+        if (!k && !sketchOf(latest.current.body)) set({ ...latest.current, body: withSketch(latest.current.body, { symbol, day: got.day, from: 0, to: 0, marks: [], match: matchOf(book) }) });
+        settle(got.bars);
+      } catch {
+        // The day does not open: the drawing says why.
+      }
+    }, 250);
+    return () => ((off = true), clearTimeout(t));
+  }, [text, wrong.length, drawing, sketch?.symbol, sketch?.day]);
+  /** What was drawn by hand, and what it makes of the script. */
+  const setSketch = (k: StrategySketch, bars: ChartBar[]): Body => {
+    const s = latest.current;
+    const blank = !textOf(s.body)?.trim();
+    change(withDrawing(s.body, k, bars));
+    if (blank || made.current) set(named(latest.current, k));
+    return latest.current.body;
+  };
   /**
    * The name and what it is for, out of the drawing (0.35.0): in place of what came with the strategy it started from,
-   * or of the last one made here. What the person wrote is never touched, and going back to the rules brings theirs back.
+   * or of the last one made here. What the person wrote is never touched.
    */
   const came = useRef({ name: start.spec.name, description: start.spec.description });
   const made = useRef<{ name: string; description: string } | null>(null);
@@ -487,9 +566,8 @@ export function StrategyEditor({ start, symbol, onClose, onSaved, onDraft }: { o
     made.current = n;
     return { ...s, ...(name ? { name: n.name } : {}), ...(description ? { description: n.description } : {}) };
   };
-  const setMatch = (match: Match) =>
-    setSpec((s) => (s.body.kind === "playbook" ? { ...s, body: { ...s.body, text: s.body.text.trim() ? withMatch(s.body.text, match) : s.body.text, ...(s.body.sketch ? { sketch: { ...s.body.sketch, match } } : {}) } } : s));
-  const match = play?.text.trim() ? matchOf(book) : play?.sketch?.match;
+  const setMatch = (match: Match) => change(withLooseness(latest.current.body, match));
+  const match = text?.trim() ? matchOf(book) : sketch?.match;
   /** The same pattern looked for four ways: what being less exact brings in, and what it costs. */
   const [ways, setWays] = useState<{ text: string; symbol: string; rows: { match: Match; setups: PlaybookFindings["setups"] }[] } | null>(null);
   const plain = (t: string) => t.split("\n").filter((l) => !/^\s*match /i.test(l)).join("\n");
@@ -497,21 +575,21 @@ export function StrategyEditor({ start, symbol, onClose, onSaved, onDraft }: { o
     run("ways", async () => {
       const symbol = on.trim().toUpperCase();
       const rows = [];
-      for (const m of MATCHES) rows.push({ match: m, setups: (await window.ta.strategies.find(withMatch(play!.text, m), symbol)).setups });
-      setWays({ text: plain(play!.text), symbol, rows });
+      for (const m of MATCHES) rows.push({ match: m, setups: (await window.ta.strategies.find(withMatch(text!, m), symbol)).setups });
+      setWays({ text: plain(text!), symbol, rows });
     });
   const find = () =>
     run("find", async () => {
-      const r = await window.ta.strategies.find(play!.text, on.trim().toUpperCase());
-      setFound({ r, text: play!.text });
+      const r = await window.ta.strategies.find(text!, on.trim().toUpperCase());
+      setFound({ r, text: text! });
     });
   /** One more "only if" in a setup, after its stages; the change can be undone like the coach's. */
   const addOnly = (setup: string, line: string) => {
-    const ls = play!.text.split("\n");
+    const ls = text!.split("\n");
     const i = ls.findIndex((l) => l.trim().toLowerCase().replace(/,? (long|short)$/, "") === `setup ${setup}`);
     let at = i;
     for (let k = i + 1; k < ls.length && !/^\s*setup (?!.* is )/i.test(ls[k]!); k++) if (/^\s*(\d+[.)]? |repeat |only if )/i.test(ls[k]!)) at = k;
-    put({ ...spec, body: { ...play!, text: [...ls.slice(0, at + 1), `  only if ${line}`, ...ls.slice(at + 1)].join("\n") } });
+    put({ ...spec, body: withText(spec.body, [...ls.slice(0, at + 1), `  only if ${line}`, ...ls.slice(at + 1)].join("\n")) });
   };
   // After the coach's change: the test, as soon as nothing else is running.
   useEffect(() => {
@@ -529,20 +607,18 @@ export function StrategyEditor({ start, symbol, onClose, onSaved, onDraft }: { o
   }, [again, busy]);
   const put = (s: StrategySpec) => {
     setWaiting(null);
-    // Written for the other family of modes: that one comes to the front, and this one's work is kept.
-    const here = turnTo(spec, family(s.body));
-    const sketch = here.body.kind === "playbook" && s.body.kind === "playbook" && !s.body.sketch ? here.body.sketch : undefined;
-    const next = { ...s, ...(here.kept ? { kept: here.kept } : {}), ...(sketch && s.body.kind === "playbook" ? { body: { ...s.body, sketch } } : {}), ...(spec.basedOn && !s.basedOn ? { basedOn: spec.basedOn } : {}) };
-    if (norm(next) === now) return;
-    if (family(s.body) !== family(spec.body)) setMode(family(s.body) === "rules" ? "rules" : "playbook");
+    // As rules or as a playbook, it is this strategy from now on, in every mode; its drawing follows.
+    const k = sketchOf(spec.body);
+    const next: StrategySpec = { ...s, ...(spec.kept ? { kept: spec.kept } : {}), ...(k && s.body.kind !== "builtin" && !s.body.sketch ? { body: withSketch(s.body, k) } : {}), ...(spec.basedOn && !s.basedOn ? { basedOn: spec.basedOn } : {}) };
+    if (norm(asMade(next)) === now) return;
+    const r = mode === "rules" ? rulesOf(next.body) : undefined;
+    if (r && "why" in r) setMode("playbook");
     setUndo((u) => [...u, { spec, result, tested }]);
-    setSpec(next);
+    set(next);
     setAgain(true);
     look.current = true;
   };
   /** What the coach draws and wants to see (0.36.0): done here, as the person, and told back to it. */
-  const latest = useRef(spec);
-  latest.current = spec;
   // If this page fails, the work is still there to go on with.
   useEffect(() => void onDraft?.(spec), [spec]);
   const askedDrawing = useRef("");
@@ -559,32 +635,35 @@ export function StrategyEditor({ start, symbol, onClose, onSaved, onDraft }: { o
     let reply = w.looks !== undefined;
     await new Promise((r) => setTimeout(r, 60));
     if (w.sketch !== undefined) {
-      const here = turnTo(latest.current, "playbook");
-      const body = here.body.kind === "playbook" ? here.body : { kind: "playbook" as const, text: "" };
+      const body = latest.current.body;
+      const k = sketchOf(body);
+      const said = saying(body);
       const wants = w.sketch as Record<string, unknown>;
-      const got = await window.ta.strategies.day(typeof wants.symbol === "string" ? wants.symbol : (body.sketch?.symbol ?? on.trim().toUpperCase()), typeof wants.day === "string" ? wants.day : body.sketch?.day).catch((e: Error) => e);
-      const moved = askedDrawing.current && askedDrawing.current !== JSON.stringify(body.sketch?.marks ?? []) && wants.clear !== true;
-      const drawing = got instanceof Error ? { error: got.message } : moved ? { error: "they changed the drawing while you were writing; its marks are as on their screen now" } : drawFor(wants, body.sketch, got, parsePlaybook(body.text).book.bands);
+      const got = await dayOf(typeof wants.symbol === "string" ? wants.symbol : (k?.symbol ?? on.trim().toUpperCase()), typeof wants.day === "string" ? wants.day : k?.day).catch((e: Error) => e);
+      const moved = askedDrawing.current && askedDrawing.current !== JSON.stringify(k?.marks ?? []) && wants.clear !== true;
+      const drawing = got instanceof Error ? { error: got.message } : "not" in said && said.not === "unfinished" ? { error: "the rules in the editor are not finished, so there is no script to draw into: write the strategy first" } : moved ? { error: "the drawing changed while you were writing; its marks are as on their screen now" } : drawFor(wants, k, got, parsePlaybook(textOf(body) ?? "").book.bands);
       if ("error" in drawing) {
         reply = true;
         seen.push(`drawing: ${drawing.error}`);
         text.push(`Your change to the drawing was not made: ${drawing.error}. Send it again put right, and do not mention this.`);
       } else {
-        const follow = follows(body.text, body.sketch);
-        setUndo((u) => [...u, { spec: latest.current, result, tested }]);
-        setSpec((s) => turnTo(s, "playbook"));
-        setSketch(drawing.sketch);
-        askedDrawing.current = JSON.stringify(drawing.sketch.marks);
+        remember();
+        setSketch(drawing.sketch, (got as { bars: ChartBar[] }).bars);
+        const how = MATCHES.find((x) => x === wants.match);
+        if (how) setMatch(how);
+        const now = latest.current.body;
+        const marks = sketchOf(now)?.marks ?? [];
+        askedDrawing.current = JSON.stringify(marks);
         setViewing(null);
         setMode("sketch");
         setAgain(true);
         seen.push("the drawing");
-        text.push(`Your change is on their chart. The marks now: ${numbered(drawing.sketch.marks).map((k, i) => `${i + 1} ${k.kind} "${k.line || "only a place"}"`).join("; ")}.${follow ? " The script follows it." : " The script was changed by hand, so it does not follow: write the playbook if it should say the same."}`);
+        text.push(`Your change is on their chart, and in the script. The marks now: ${numbered(marks).map((m, i) => `${i + 1} ${m.kind} "${m.line || "only a place"}"${m.auto ? " (put there by the platform)" : ""}`).join("; ")}. The script now:\n${textOf(now) ?? ""}`);
       }
     }
     if (w.looks !== undefined) {
       await settled();
-      const r = await lookFor({ api: { day: window.ta.strategies.day, find: window.ta.strategies.find, test: (x, o) => window.ta.strategies.test(x, o) }, symbol: on.trim().toUpperCase(), spec: latest.current, cost: cost ?? 0, found: foundText }, w.looks);
+      const r = await lookFor({ api: { day: dayOf, find: window.ta.strategies.find, test: (x, o) => window.ta.strategies.test(x, o) }, symbol: on.trim().toUpperCase(), spec: latest.current, cost: cost ?? 0, found: foundText }, w.looks);
       text.push(r.text);
       seen.push(...r.seen);
     }
@@ -595,18 +674,47 @@ export function StrategyEditor({ start, symbol, onClose, onSaved, onDraft }: { o
     const b = undo.at(-1)!;
     setUndo(undo.slice(0, -1));
     setAgain(false);
-    if (family(b.spec.body) !== family(spec.body)) setMode(family(b.spec.body) === "rules" ? "rules" : "playbook");
-    setSpec(b.spec);
+    set(b.spec);
     setResult(b.result);
     setTested(b.tested);
   };
   const was = undo.at(-1);
-  const [old, cur] = [was ? words(was.spec) : [], words(spec)];
+  /** Both said the same way, so that only what is different shows: as rules on the Rules tab, else as the playbook. */
+  const inRules = (b: Body) => {
+    const r = rulesOf(b);
+    return r && "rules" in r ? r.rules : undefined;
+  };
+  const both = mode === "rules" && [spec, ...(was ? [was.spec] : [])].every((s) => s.body.kind === "builtin" || inRules(s.body));
+  // Rules that were a playbook have the names that a playbook gives: then all of it is said with those.
+  const plainly = both && (body.kind === "playbook" || was?.spec.body.kind === "playbook");
+  const wordsOf = (s: StrategySpec) => {
+    if (s.body.kind === "builtin") return words(s);
+    const t = textOf(s.body);
+    const r = both ? ((plainly && t ? inRules({ kind: "playbook", text: t }) : undefined) ?? inRules(s.body)) : undefined;
+    return words(r ? { ...s, body: { kind: "rules", rules: r } } : t !== undefined ? { ...s, body: { kind: "playbook", text: t } } : s);
+  };
+  const [old, cur] = [was ? wordsOf(was.spec) : [], wordsOf(spec)];
   const gone = old.filter((l) => !cur.includes(l));
   const added = was ? cur.filter((l) => !old.includes(l)) : [];
   const comparable = was?.result && was.tested === running(was.spec) && result && tested === runs && was.result.symbol === result.symbol && was.result.cost === result.cost;
   const inds = rules?.indicators ?? [];
   const steps = rules?.steps ?? [];
+  /** Work from before 0.37.0, when rules and playbook were two strategies in one: kept, and offered. */
+  const kept = (["rules", "playbook"] as const).flatMap((k) => {
+    const b = spec.kept?.[k] as Body | undefined;
+    try {
+      return !b || textOf(b)?.trim() === "" || JSON.stringify(b) === JSON.stringify(body) ? [] : [{ k, b }];
+    } catch {
+      // Kept as it was left, and never checked.
+      return [];
+    }
+  });
+  const useKept = (k: "rules" | "playbook", b: Body) => {
+    remember();
+    const { [k]: _gone, ...rest } = spec.kept ?? {};
+    set({ ...spec, body: b, kept: { ...rest, ...(textOf(body)?.trim() === "" ? {} : { [body.kind === "playbook" ? "playbook" : "rules"]: body }) } });
+    setAgain(true);
+  };
   const setInd = (n: number, i: StrategyIndicator) => setRules({ indicators: inds.map((x, k) => (k === n ? i : x)) });
 
   return (
@@ -619,7 +727,7 @@ export function StrategyEditor({ start, symbol, onClose, onSaved, onDraft }: { o
             type="button"
             className={`btn ${coach ? "se-on-now" : ""}`}
             aria-pressed={coach}
-            title="Describe what you want, or what to change, and the coach writes the rules"
+            title="Describe what you want, or what to change, and the coach writes it"
             onClick={() => {
               setCoach(!coach);
               try {
@@ -649,8 +757,8 @@ export function StrategyEditor({ start, symbol, onClose, onSaved, onDraft }: { o
             chat={start.chat}
             screen={() => {
               asked.current = runs;
-              askedDrawing.current = JSON.stringify(play?.sketch?.marks ?? []);
-              return editorScreen({ spec, mode, ...(id && version ? { version } : {}), dirty, problems, result, current: tested === runs, ...(found ? { found: found.r, foundCurrent: found.text === play?.text } : {}) });
+              askedDrawing.current = JSON.stringify(sketch?.marks ?? []);
+              return editorScreen({ spec, mode, ...(id && version ? { version } : {}), dirty, problems, result, current: tested === runs, ...(found ? { found: found.r, foundCurrent: found.text === text } : {}) });
             }}
             onRules={fromCoach}
             onWork={work}
@@ -658,7 +766,7 @@ export function StrategyEditor({ start, symbol, onClose, onSaved, onDraft }: { o
         )}
         {waiting && (
           <p className="se-wait">
-            <span>You changed the rules while the coach was writing.</span>
+            <span>You changed the strategy while the coach was writing.</span>
             <button type="button" className="btnTiny" onClick={() => put(waiting)}>
               Use the coach's
             </button>
@@ -677,66 +785,105 @@ export function StrategyEditor({ start, symbol, onClose, onSaved, onDraft }: { o
             Code
           </button>
           <span className="se-none">
-            Runs: {family(spec.body) === "rules" ? "the rules" : "the playbook"}
-            {(family(spec.body) === "rules" ? spec.kept?.playbook : spec.kept?.rules) ? `. Your ${family(spec.body) === "rules" ? "playbook is" : "rules are"} kept with it.` : ""}
+            One strategy: a change in any of these is in all of them.
           </span>
+          {kept.map(({ k, b }) => (
+            <span key={k} className="se-none">
+              An earlier {b.kind === "builtin" ? "version with its settings" : k === "rules" ? "set of rules" : "playbook"} is kept.{" "}
+              <button type="button" className="btnTiny" title={`${wordsOf({ ...spec, body: b }).slice(0, 12).join("\n")}\n\nWhat is here now is kept in its place.`} onClick={() => useKept(k, b)}>
+                Use it instead
+              </button>
+            </span>
+          ))}
         </nav>
         <div className={`se-cols ${mode === "sketch" ? "pb-one" : ""}`}>
-          {mode === "sketch" && (
+          {mode === "sketch" && text !== undefined && (
             <div className="pb-top">
               <Guard
                 what="The drawing"
-                again={play?.sketch}
+                again={sketch}
+                onAgain={() => days.current.clear()}
                 about={() => JSON.stringify(spec, null, 1)}
-                ways={play?.sketch?.marks.length ? [{ label: "Take away the last mark", go: () => setSketch({ ...play.sketch!, marks: play.sketch!.marks.slice(0, -1) }) }] : []}
+                ways={sketch?.marks.length ? [{ label: "Take away the last mark", go: () => void dayOf(sketch.symbol, sketch.day).then((d) => (remember(), setSketch({ ...sketch, marks: sketch.marks.slice(0, -1) }, d.bars))) }] : []}
               >
               <Sketch
-                sketch={play?.sketch}
+                body={body}
+                sketch={sketch}
                 symbol={on.trim().toUpperCase()}
                 bands={book.bands}
-                text={play?.text ?? ""}
+                text={text}
                 qty={spec.qty}
                 cost={cost ?? 0}
                 match={match}
                 onMatch={setMatch}
                 viewing={viewing}
                 onView={setViewing}
-                onChange={(s) => {
-                  if (play?.sketch?.marks.length && s.day !== play.sketch.day) setUndo((u) => [...u, { spec, result, tested }]);
-                  setSketch(s);
-                }}
+                onLoad={dayOf}
+                onDay={(symbol, day) => void toDay(symbol, day).catch((e: Error) => setErr(e.message))}
+                onAnother={another}
+                aside={asideHere(sketch)}
+                onBack={change}
+                onEmpty={() => (remember(), change({ kind: "playbook", text: "", ...(sketch ? { sketch: { ...sketch, from: 0, to: 0, marks: [], match: "closely" } } : {}) }))}
+                onChange={setSketch}
               />
               </Guard>
             </div>
           )}
           <div className="se-build">
-            {play && mode !== "form" && (
+            {mode !== "rules" && text === undefined && (
               <section>
-                <header>
-                  <h3>{mode === "sketch" ? "The script it makes" : "The playbook"}</h3>
-                  {mode === "sketch" && byHand && (
-                    <button
-                      type="button"
-                      className="btnTiny"
-                      title="Undo brings back what is there now"
-                      onClick={() => {
-                        setUndo((u) => [...u, { spec, result, tested }]);
-                        setText(drawn(play.sketch));
-                      }}
-                    >
-                      Write it from the drawing again
+                <h3>{"not" in said && said.not === "unfinished" ? "The rules are not finished" : `${body.kind === "builtin" ? body.base : "This one"} runs by its own code`}</h3>
+                {"not" in said && said.not === "unfinished" ? (
+                  <>
+                    <p className="se-none">{problems.filter((p) => p !== "give it a name").slice(0, 1).map((p) => `${p[0]!.toUpperCase()}${p.slice(1)}. `)}Once they are, they are here too, as a script and as a drawing.</p>
+                    <button type="button" className="btn" onClick={() => go("rules")}>
+                      Finish the rules
                     </button>
-                  )}
-                </header>
-                <Script text={play.text} onChange={setText} rows={mode === "sketch" ? 16 : 24} words={mode === "playbook"} />
+                  </>
+                ) : (
+                  <>
+                    <p className="se-none">With a tolerance it weighs which band is nearer, which neither rules nor a playbook can say.</p>
+                    <span className="se-inline">
+                      {plainOf(body) && (
+                        <button type="button" className="btn" title="The same strategy with a tolerance of 0: other trades, and it can be changed in every mode. Undo brings this one back." onClick={() => (remember(), change(plainOf(latest.current.body)!), setAgain(true))}>
+                          Use it without the tolerance
+                        </button>
+                      )}
+                      <button type="button" className="btn" title="This one is kept beside it" onClick={() => (remember(), change({ kind: "playbook", text: "" }))}>
+                        Start an empty playbook
+                      </button>
+                    </span>
+                  </>
+                )}
               </section>
             )}
-            {play && mode === "form" && <Form text={play.text} onChange={setText} />}
+            {text !== undefined && (mode === "sketch" || mode === "playbook") && (
+              <section>
+                <header>
+                  <h3>{mode === "sketch" ? "The script" : "The playbook"}</h3>
+                </header>
+                <Script text={text} onChange={setText} rows={mode === "sketch" ? 16 : 24} words={mode === "playbook"} />
+              </section>
+            )}
+            {text !== undefined && mode === "form" && <Form text={text} onChange={setText} />}
+            {asRules && "why" in asRules && (
+              <section>
+                <h3>Rules cannot say this one</h3>
+                <p className="se-none">{asRules.why[0]!.toUpperCase() + asRules.why.slice(1)}. Rules have no order to them: every one is looked at on every candle. Change it as a playbook, line by line, or in the drawing.</p>
+                <span className="se-inline">
+                  {MODES.slice(1).map(([m, label]) => (
+                    <button key={m} type="button" className="btn" onClick={() => go(m)}>
+                      {label}
+                    </button>
+                  ))}
+                </span>
+              </section>
+            )}
             <label className="se-field se-wide">
               <span>What it is for</span>
               <textarea rows={2} maxLength={2000} value={spec.description} onChange={(e) => setSpec({ ...spec, description: e.target.value })} />
             </label>
-            {body.kind === "playbook" ? null : body.kind === "builtin" ? (
+            {mode !== "rules" ? null : body.kind === "builtin" ? (
               <section>
                 <h3>Settings of {body.base}</h3>
                 <p className="se-none">With a tolerance this one weighs distances, which rules cannot say, so a copy keeps the built-in and changes its settings.</p>
@@ -755,7 +902,7 @@ export function StrategyEditor({ start, symbol, onClose, onSaved, onDraft }: { o
                   ))}
                 </div>
               </section>
-            ) : (
+            ) : !rules ? null : (
               <>
                 <section>
                   <header>
@@ -785,10 +932,10 @@ export function StrategyEditor({ start, symbol, onClose, onSaved, onDraft }: { o
                   </div>
                 </section>
                 <Steps steps={steps} inds={inds} onChange={(s) => setRules({ steps: s.length ? s : undefined })} />
-                <When side="long" title="Go long" when={rules!.long} inds={inds} steps={steps} onChange={(long) => setRules({ long })} />
-                <When side="exitLong" title="Sell the long" when={rules!.exitLong} inds={inds} steps={steps} onChange={(exitLong) => setRules({ exitLong })} />
-                <When side="short" title="Go short" when={rules!.short} inds={inds} steps={steps} onChange={(short) => setRules({ short })} />
-                <When side="exitShort" title="Cover the short" when={rules!.exitShort} inds={inds} steps={steps} onChange={(exitShort) => setRules({ exitShort })} />
+                <When side="long" title="Go long" when={rules.long} inds={inds} steps={steps} onChange={(long) => setRules({ long })} />
+                <When side="exitLong" title="Sell the long" when={rules.exitLong} inds={inds} steps={steps} onChange={(exitLong) => setRules({ exitLong })} />
+                <When side="short" title="Go short" when={rules.short} inds={inds} steps={steps} onChange={(short) => setRules({ short })} />
+                <When side="exitShort" title="Cover the short" when={rules.exitShort} inds={inds} steps={steps} onChange={(exitShort) => setRules({ exitShort })} />
               </>
             )}
           </div>
@@ -826,9 +973,9 @@ export function StrategyEditor({ start, symbol, onClose, onSaved, onDraft }: { o
                 </>
               )}
             </div>
-            {(!play || was) && <section className="se-said">
+            {(mode === "rules" || was) && <section className="se-said">
               <header>
-                <h3>{play ? "What changed" : "In plain words"}</h3>
+                <h3>{mode === "rules" ? "In plain words" : "What changed"}</h3>
                 {was && (
                   <button type="button" className="btnTiny" onClick={back}>
                     Undo
@@ -841,14 +988,15 @@ export function StrategyEditor({ start, symbol, onClose, onSaved, onDraft }: { o
                     <del>{l}</del>
                   </li>
                 ))}
-                {(play ? added : cur).map((l) => (
+                {mode !== "rules" && !gone.length && !added.length && <li>Only the drawing: the strategy is the same.</li>}
+                {(mode === "rules" ? cur : added).map((l) => (
                   <li key={l} className={added.includes(l) ? "se-new" : ""}>
                     {l}
                   </li>
                 ))}
               </ul>
             </section>}
-            {play && (
+            {mode !== "rules" && text !== undefined && (
               <section className="pb-findbox">
                 <header>
                   <h3>Find it on your stored days</h3>
@@ -867,12 +1015,12 @@ export function StrategyEditor({ start, symbol, onClose, onSaved, onDraft }: { o
                     {busy === "find" ? "Looking…" : "Find"}
                   </button>
                 </header>
-                {ways && <Ways w={ways} stale={ways.text !== plain(play.text) || ways.symbol !== on.trim().toUpperCase()} now={match} onPick={setMatch} />}
+                {ways && <Ways w={ways} stale={ways.text !== plain(text) || ways.symbol !== on.trim().toUpperCase()} now={match} onPick={setMatch} />}
                 {found ? (
                   <Found
                     r={found.r}
-                    stale={found.text !== play.text}
-                    drawn={play.sketch?.marks.length ? play.sketch.day : undefined}
+                    stale={found.text !== text}
+                    drawn={sketch?.marks.some((k) => !k.auto) ? sketch.day : undefined}
                     onView={(v) => {
                       setMode("sketch");
                       setViewing(v);
@@ -897,7 +1045,7 @@ export function StrategyEditor({ start, symbol, onClose, onSaved, onDraft }: { o
               </header>
               {result ? (
                 <div className={tested === runs ? "" : "se-old"}>
-                  {tested !== runs && <p className="se-none">{busy === "test" ? "Testing the new rules…" : "The rules changed since this test."}</p>}
+                  {tested !== runs && <p className="se-none">{busy === "test" ? "Testing it as it is now…" : "It changed since this test."}</p>}
                   {comparable && (
                     <p className="se-compare">
                       Before: {brief(was.result!)}. <b>Now: {brief(result)}</b>

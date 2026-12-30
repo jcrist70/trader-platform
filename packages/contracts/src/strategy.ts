@@ -166,6 +166,10 @@ export const StrategyMark = z
     labels: z.array(z.string().trim().min(1).max(40)).max(8).optional(),
     /** This one looked for more or less exactly than the rest. */
     match: StrategyMatch.optional(),
+    /** The line of the playbook it stands for (0.37.0): the setup, and which of its stages, ways out or expectation. */
+    of: z.object({ setup: z.string().max(200), side: z.enum(['long', 'short']).optional(), part: z.enum(['stage', 'exit', 'expect']), n: z.number().int().min(1).max(99) }).strict().optional(),
+    /** Put there by the platform, where the script finds it that day; not drawn by a person. */
+    auto: z.literal(true).optional(),
     /** How it looks; without them, the color of its kind, 2 wide, solid (0.34.0). */
     color: z.string().regex(/^#[0-9a-f]{6}$/).optional(),
     width: z.number().int().min(1).max(4).optional(),
@@ -189,7 +193,7 @@ export const StrategySketch = z
   .meta({ id: 'StrategySketch', description: 'The example a strategy was drawn from: a stored day and numbered marks on it. No market data.' });
 export type StrategySketch = z.infer<typeof StrategySketch>;
 
-/** The other modes' work (0.33.0): kept with the strategy, never run, and allowed to be unfinished. */
+/** Work from before the modes were one strategy (0.33.0 to 0.36.1): kept with it, never run, and allowed to be unfinished. */
 export const StrategyKept = z
   .object({ rules: z.unknown().optional(), playbook: z.unknown().optional() })
   .strict()
@@ -206,7 +210,7 @@ export const StrategySpec = z
     /** The built-in or shared strategy it started from. */
     basedOn: z.string().max(80).optional(),
     body: z.discriminatedUnion('kind', [
-      z.object({ kind: z.literal('rules'), rules: StrategyRules }).strict(),
+      z.object({ kind: z.literal('rules'), rules: StrategyRules, sketch: StrategySketch.optional() }).strict(),
       // A built-in with other settings, for what rules cannot say (JC BB 2 and 3 weigh distances with a tolerance). Code is
       // planned as a third kind (ADR-0029); nothing accepts it today.
       // The playbook (0.33.0, ADR-0030): the text is the strategy; the sketch is the example it was drawn from.

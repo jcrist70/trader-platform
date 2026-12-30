@@ -15,7 +15,7 @@
   ],
   "adr": [
     "0029",
-    "0030"
+    "0030", "0031"
   ],
   "evidence": [
     "packages/contracts/src/strategy.ts",
