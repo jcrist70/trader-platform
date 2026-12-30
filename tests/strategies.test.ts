@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import type { PlaybookFindings, StoredStrategy, StrategyResult, StrategySpec } from '@tp/contracts';
 import { copyOf } from '../apps/agent/packages/strategies/src/templates.ts';
-import { checkDraft } from '../services/community/src/coach.ts';
+import { checkDraft, noKeys } from '../services/community/src/coach.ts';
 import { etToEpoch } from '../services/master/src/market/replay.ts';
 import { spawnService, tempHome, tokenFor } from './helpers.ts';
 
@@ -220,6 +220,8 @@ test('sharing: the rules with the platform’s own numbers; next versions; copie
   const bad = good.replace('"id":"e","type"', '"id":"ema","type"');
   const block = (j: string) => `Here it is.\n\n\`\`\`strategy\n${j}\n\`\`\`\n\nIt is untested.`;
   let say: string[] = [];
+  /** The provider refuses, quoting part of the key, as one of them does. */
+  let refuse = 0;
   const seen: { messages: { role: string; content: string }[]; system: { text: string }[] }[] = [];
   const ai = createServer((req, res) => {
     let raw = '';
@@ -227,6 +229,10 @@ test('sharing: the rules with the platform’s own numbers; next versions; copie
     req.on('end', () => {
       if (req.method === 'GET') return res.end(JSON.stringify({ data: [{ id: 'claude-sonnet-5-5' }] }));
       seen.push(JSON.parse(raw));
+      if (refuse) {
+        res.statusCode = refuse;
+        return res.end(JSON.stringify({ error: { message: 'Something broke. Incorrect API key provided: sk-ant-abcd1234****wxyz.' } }));
+      }
       res.setHeader('content-type', 'text/event-stream');
       res.end(`data: ${JSON.stringify({ type: 'content_block_delta', delta: { type: 'text_delta', text: say.shift() ?? 'ok' } })}\n\ndata: ${JSON.stringify({ type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 1 } })}\n\n`);
     });
@@ -274,7 +280,7 @@ test('sharing: the rules with the platform’s own numbers; next versions; copie
     // The coach drafts one: wrong at first; the platform sends it back with what is wrong; the person sees the good one.
     await owner.call('PUT', '/api/coach/keys/anthropic', { key: 'sk-test-key-1' });
     const chat = (await owner.call<{ thread: { id: string } }>('POST', '/api/coach/threads', {})).body.thread.id;
-    const ask = async (text: string) => (await owner.call<{ reply: { text: string } }>('POST', `/api/coach/threads/${chat}/messages`, { text, from: 'agent', screen: 'Trade Agent: RGTI' })).body.reply.text;
+    const ask = async (text: string, screen = 'Trade Agent: RGTI') => (await owner.call<{ reply: { text: string } }>('POST', `/api/coach/threads/${chat}/messages`, { text, from: 'agent', screen })).body.reply.text;
     say = [block(bad), block(good)];
     const answer = await ask('Build me an EMA strategy');
     assert.equal(seen.length, 2);
@@ -298,10 +304,47 @@ test('sharing: the rules with the platform’s own numbers; next versions; copie
     // Never right: said, and no block is shown.
     say = [block(bad), block(bad), block(bad)];
     const none = await ask('Another');
-    assert.ok(!none.includes('```') && /do not check out/.test(none));
+    assert.ok(!none.includes('```') && /does not check out/.test(none));
     say = [block(`{"for":"${mine}",${good.slice(1)}`)];
     const change = checkDraft(await ask('Change mine'));
     assert.equal('draft' in change ? change.draft!.for : '', mine, 'a change says which one it is for');
+
+    // Working in the editor (0.36.0): it asks to see something, the person's page answers, and it goes on.
+    type T = { status: number; body: { thread: { messages: { role: string; text: string; auto?: boolean; seen?: string[] }[] }; error?: string } };
+    const fence = (kind: string, x: unknown) => `\`\`\`${kind}\n${typeof x === 'string' ? x : JSON.stringify(x)}\n\`\`\``;
+    const page = (text: string) => owner.call('POST', `/api/coach/threads/${chat}/messages`, { text, auto: true, seen: ['days'], from: 'agent', screen: 'Strategy editor in Trade Agent' }) as unknown as Promise<T>;
+    assert.equal((await page('nobody asked')).status, 409, 'only as an answer to it');
+    const month = async () => (await owner.call<{ owner: { month: { questions: number } } }>('GET', '/api/members/ai')).body.owner.month.questions;
+    const asked = await month();
+    say = [`Let me see.\n\n${fence('look', [{ see: 'days' }])}`];
+    assert.ok(!/You can look for yourself/.test(seen.at(-1)!.system[0]!.text), 'told only where it can');
+    assert.match(await ask('How do my days look?', 'Strategy editor in Trade Agent: "x"'), /```look/);
+    assert.match(seen.at(-1)!.system[0]!.text, /You can look for yourself[^]*"see":"compare"[^]*look first[^]*finds one that looks good by luck[^]*```wall/);
+    say = [`Two days.\n\n${fence('wall', { wanted: 'the order book', missing: 'depth of book', build: 'record level 2' })}`];
+    const long = `The stored days: ${'x'.repeat(4000)} END`;
+    const went = await page(long);
+    assert.deepEqual([went.status, went.body.thread.messages.at(-2)!.auto, went.body.thread.messages.at(-2)!.seen], [200, true, ['days']]);
+    assert.match(seen.at(-1)!.messages.at(-1)!.content, /^\[From the platform, not the person: what you asked to see\]\nThe stored days: x+ END$/);
+    assert.equal(await month(), asked + 1, 'what it looks up for an answer is not another question');
+    await ask('And now?');
+    assert.ok(seen.at(-1)!.messages.some((m) => /cut short: ask again/.test(m.content)) && !JSON.stringify(seen.at(-1)!.messages).includes('x END'), 'what was looked up for an earlier question is not sent whole again');
+    // A block that cannot be read goes back like a wrong rule does.
+    const n = seen.length;
+    say = [fence('look', '[{"see":"days"'), `Better.\n${fence('look', [{ see: 'days' }])}`];
+    assert.match(await ask('Look again'), /^Better/);
+    assert.match(seen[n + 1]!.messages.at(-1)!.content, /the look block is not JSON/);
+    // What failed is kept with the chat, to be downloaded: the drafts as they came, the refusal, and what is missing. Never a key.
+    refuse = 500;
+    const failed = (await owner.call('POST', `/api/coach/threads/${chat}/messages`, { text: 'Will this fail?', from: 'agent' })) as unknown as { status: number; body: unknown };
+    refuse = 0;
+    assert.equal(failed.status, 502);
+    assert.ok(/Something broke/.test(JSON.stringify(failed.body)) && !/sk-ant/.test(JSON.stringify(failed.body)));
+    const { report } = (await owner.call<{ report: string }>('GET', `/api/coach/threads/${chat}/report`)).body;
+    assert.match(report, /^# Coach report: Build me an EMA strategy\n+Platform \d+\.\d+\.\d+ · anthropic, claude-sonnet-5-5/);
+    assert.match(report, /## Walls\n[^]*record level 2[^]*## What failed\n[^]*did not check out three times: [^]*Another[^]*try 1, wrong because[^]*"id":"ema"[^]*Something broke[^]*Will this fail\?[^]*## The chat/);
+    assert.ok(!/sk-ant|abcd1234|sk-test/.test(report), 'no key in it');
+    assert.match(noKeys('Bearer abcdef123456 and sk-proj-a1b2c3d4 and a task-list'), /^Bearer \[key\] and \[key\] and a task-list$/);
+    assert.equal((await anna.call('GET', `/api/coach/threads/${chat}/report`)).status, 404, 'nobody else can have it');
   } finally {
     await svc.stop();
     ai.close();

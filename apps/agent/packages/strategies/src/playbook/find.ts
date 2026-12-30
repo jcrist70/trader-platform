@@ -83,7 +83,7 @@ export function findDay(book: Playbook, day: string, bars: ChartBar[]): { seen: 
         }
       }
       if (!t.done) return;
-      if (!s.only.every((o) => m.holds(o.cond, j, { after: t.at, from: t.from, held: 0, last: null, past: past(s.side) }))) {
+      if (!s.only.every((o) => m.holds(o.cond, j, { after: t.at, from: t.from, starts: t.starts, give: book.give, held: 0, last: null, past: past(s.side) }))) {
         t.done = false;
         return;
       }

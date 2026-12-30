@@ -395,7 +395,7 @@ export interface TradeAgentApi {
     copy: (catalogId: string) => StrategySpec | undefined;
     save: (spec: StrategySpec, id?: string) => Promise<StoredStrategy>;
     archive: (id: string) => Promise<void>;
-    test: (what: { id: string; version: number } | { spec: StrategySpec }, o: { symbol: string; cost: number }) => Promise<StrategyResult>;
+    test: (what: { id: string; version: number } | { spec: StrategySpec }, o: { symbol: string; cost: number; from?: string; to?: string }) => Promise<StrategyResult>;
     /** A stored day's candles from the pre-market on, and which days there are; the latest without a day (0.33.0). */
     day: (symbol: string, day?: string) => Promise<{ symbol: string; day: string; days: string[]; bars: ChartBar[] }>;
     find: (text: string, symbol: string) => Promise<PlaybookFindings>;

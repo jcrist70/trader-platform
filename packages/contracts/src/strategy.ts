@@ -145,6 +145,7 @@ export const StrategyRules = z
   .meta({ id: 'StrategyRules' });
 export type StrategyRules = z.infer<typeof StrategyRules>;
 
+export const StrategyMatch = z.enum(['exactly', 'closely', 'loosely', 'very loosely']);
 /**
  * What a person drew on a real day (0.33.0): numbered marks on a chart, by time and price. It holds no market data, only
  * where to find the day; `line` is the playbook's line the mark was read as.
@@ -152,8 +153,8 @@ export type StrategyRules = z.infer<typeof StrategyRules>;
 export const StrategyMark = z
   .object({
     id: z.string().regex(/^[a-z0-9]{1,12}$/),
-    /** move: an arrow over some candles; point: one candle; in / out: where to trade; expect: what should follow. */
-    kind: z.enum(['move', 'point', 'in', 'out', 'expect']),
+    /** move: an arrow over some candles; point: one candle; area: an oval around some (0.35.0); in / out: where to trade; expect: what should follow. */
+    kind: z.enum(['move', 'point', 'area', 'in', 'out', 'expect']),
     side: z.enum(['long', 'short']).optional(),
     t1: z.number().int(),
     p1: z.number().finite(),
@@ -161,6 +162,10 @@ export const StrategyMark = z
     p2: z.number().finite(),
     line: z.string().max(200).optional(),
     note: z.string().max(300).optional(),
+    /** What the person says of it, in a word or two each: kept and told, never part of the rules (0.35.0). */
+    labels: z.array(z.string().trim().min(1).max(40)).max(8).optional(),
+    /** This one looked for more or less exactly than the rest. */
+    match: StrategyMatch.optional(),
     /** How it looks; without them, the color of its kind, 2 wide, solid (0.34.0). */
     color: z.string().regex(/^#[0-9a-f]{6}$/).optional(),
     width: z.number().int().min(1).max(4).optional(),
@@ -177,6 +182,8 @@ export const StrategySketch = z
     from: z.number().int(),
     to: z.number().int(),
     marks: z.array(StrategyMark).max(40),
+    /** How exactly it is looked for (0.35.0); without it, exactly. */
+    match: StrategyMatch.optional(),
   })
   .strict()
   .meta({ id: 'StrategySketch', description: 'The example a strategy was drawn from: a stored day and numbered marks on it. No market data.' });

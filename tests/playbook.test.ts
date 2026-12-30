@@ -4,17 +4,19 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { StrategyMark as StrategyMarkSchema, StrategySpec, type StrategyMark } from '@tp/contracts';
+import { StrategyMark as StrategyMarkSchema, StrategySketch as StrategySketchSchema, StrategySpec, type StrategyMark, type StrategySketch } from '@tp/contracts';
 import type { ChartBar } from '../apps/agent/packages/shared/src/index.ts';
-import { testDay } from '../apps/agent/packages/strategies/src/daytest.ts';
+import { testDay, testSpec } from '../apps/agent/packages/strategies/src/daytest.ts';
 import { getStrategyBundle } from '../apps/agent/packages/strategies/src/index.ts';
 import { EXAMPLES, WALK_BACK } from '../apps/agent/packages/strategies/src/playbook/examples.ts';
 import { findSpec } from '../apps/agent/packages/strategies/src/playbook/find.ts';
 import { WORDS } from '../apps/agent/packages/strategies/src/playbook/guide.ts';
 import { condition, condText, parsePlaybook } from '../apps/agent/packages/strategies/src/playbook/lang.ts';
 import { Market, NOTHING } from '../apps/agent/packages/strategies/src/playbook/market.ts';
-import { checkSketch, readMark, viewOf, writeSketch } from '../apps/agent/packages/strategies/src/playbook/read.ts';
+import { allReadings, checkSketch, nameOf, readMark, viewOf, withMatch, writeSketch } from '../apps/agent/packages/strategies/src/playbook/read.ts';
+import { tradesOn } from '../apps/agent/packages/strategies/src/playbook/trade.ts';
 import { strategyFrom } from '../apps/agent/packages/strategies/src/templates.ts';
+import { drawFor, look, numbered } from '../apps/agent/src/platform/playbook/look.ts';
 import { moved, reread } from '../apps/agent/src/platform/playbook/marks.ts';
 import { etToEpoch } from '../services/master/src/market/replay.ts';
 
@@ -69,11 +71,16 @@ test('BB Fade + Walk written as a playbook trades exactly as the built-in does',
 
 test('the language: every word in the guide is understood, and what the form writes reads the same again', () => {
   for (const e of EXAMPLES) assert.deepEqual(wrong(e.text), [], e.id);
-  for (const [w] of [...WORDS[0]!.lines, ...WORDS[1]!.lines]) {
+  const said = (g: { group: string }) => /^Moves|by name$|^Comparing/.test(g.group);
+  assert.equal(WORDS.filter(said).length, 6);
+  for (const [w] of WORDS.filter(said).flatMap((g) => g.lines)) {
     const c = condition(w);
     assert.deepEqual(condition(condText(c)), c, w);
+    // The other way round, twice, is the same again: for every word.
+    const two = (l: string) => parsePlaybook(`setup a, long\n1 ${l}\nstop 1\nmirrored`).book.setups[1]!.stages[0]!.cond;
+    assert.equal(condText(two(condText(two(w)))), condText(c), w);
   }
-  for (const [w] of [...WORDS[2]!.lines, ...WORDS[3]!.lines]) assert.deepEqual(wrong(`setup a, long\n1 touch middle\n2 touch middle\n3 touch middle\n4 touch middle\nstop 1\n${w}`), [], w);
+  for (const [w] of WORDS.filter((g) => !said(g)).flatMap((g) => g.lines)) assert.deepEqual(wrong(`setup a, long\n1 touch middle\n2 touch middle\n3 touch middle\n4 touch middle\nstop 1\n${w}`), [], w);
   // The other way round twice is the same again.
   const once = parsePlaybook(WALK_BACK).book.setups;
   assert.deepEqual(once.map((s) => `${s.name} ${s.side}`), ['first touch long', 'first touch short', 'walk back long', 'walk back short']);
@@ -159,7 +166,9 @@ test('a drawing of five numbered moves becomes a playbook that finds the drawing
   assert.deepEqual(marks.map((k) => k.line!.replace(/ by .*/, '')), ['touch upper band', 'walk upper band for 5 candles', 'bounce at ema 9 from above', 'repeat 2 to 3', 'plateau for 6 candles', 'close below ema 9', 'touch lower band']);
   const text = writeSketch(marks);
   assert.deepEqual(wrong(text), []);
-  assert.match(text, /setup as drawn, short\n {2}1 touch upper band\n {2}2 walk upper band for 5 candles\n {2}3 bounce at ema 9 .*\n {2}repeat 2 to 3, at least 2 times\n {2}4 plateau .*\n {2}5 close below ema 9, within 10 candles\n {2}start over if close below middle, before stage 5\n {2}stop pattern high \+ 0\.02\n {2}exit if touch lower band\n {2}expect touch lower band within \d+ candles\n$/);
+  assert.match(text, /setup as drawn, short\n {2}1 touch upper band\n {2}2 walk upper band for 5 candles\n {2}3 bounce at ema 9 .*\n {2}repeat 2 to 3, at least 2 times\n {2}4 plateau .*\n {2}5 close below ema 9, within 10 candles\n {2}start over if close below middle, before stage 5\n {2}stop pullback high \+ 0\.02\n {2}exit if touch lower band\n {2}expect touch lower band within \d+ candles\n$/);
+  // As it was written before 0.35.0, to know a script that only follows its drawing.
+  assert.match(writeSketch(marks, { old: true }), /stop pattern high \+ 0\.02/);
   const check = checkSketch(text, bars, marks);
   assert.equal(check.ok, true, JSON.stringify(check));
   assert.equal(check.stages.every((s) => s.ok), true, JSON.stringify(check));
@@ -172,6 +181,91 @@ test('a drawing of five numbered moves becomes a playbook that finds the drawing
   const [t] = run(text, bars);
   assert.equal(t!.side, 'short');
   assert.equal(t!.exitWhy, 'touch lower band');
+});
+
+test('looser never loses what exactly finds, and what ends a pattern or a trade is not loosened', () => {
+  const words = WORDS.filter((g) => /^Moves|by name$|^Comparing/.test(g.group)).flatMap((g) => g.lines.flatMap(([w]) => [w, condText(parsePlaybook(`setup a, long\n1 ${w}\nstop 1\nmirrored`).book.setups[1]!.stages[0]!.cond)]));
+  let more = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const bars = day(seed);
+    const m = new Market({ period: 20, mult: 2 }).see(bars, 0);
+    for (const w of words) {
+      const c = condition(w);
+      const hits = [0, 0.15, 0.35, 0.6].map((give) => bars.map((_b, j) => j > 60 && m.holds(c, j, { ...NOTHING, after: j - 30, from: j - 40, give })));
+      for (let k = 1; k < hits.length; k++) hits[k - 1]!.forEach((h, j) => assert.ok(!h || hits[k]![j], `${w} at ${j}, day ${seed}: found at step ${k - 1}, not at ${k}`));
+      more += hits[3]!.filter(Boolean).length - hits[0]!.filter(Boolean).length;
+    }
+  }
+  assert.ok(more > 1000);
+  // The way out stays exact: at 10.5 and not a cent before, however loosely the pattern is looked for.
+  const t = (how: string) => run(`match ${how}\nsetup a, long\n  1 close below 9.9\n  2 close above 10.1\n  stop 0.5\n  exit if touch 10.5\n`, shaped([9.8, 10.2, 10.3, 10.48, 10.49, 10.52, 10.52], 24, 0));
+  assert.deepEqual(['exactly', 'very loosely'].map((h) => t(h).map((x) => x.out)), [['10:00'], ['10:00']]);
+  // Near enough does not end a pattern either.
+  const over = (how: string) => run(`match ${how}\nsetup a, long\n  1 close below 9.9\n  2 close above 10.3\n  start over if close below 9.7\n  exit if touch 12\n`, shaped([9.8, 9.69, 10, 10.35, 10.35], 24, 0.05)).length;
+  assert.deepEqual([over('exactly'), over('loosely')], [0, 1]);
+  // One stage on its own; what it is said to be wins over the line above.
+  const { book } = parsePlaybook('match loosely\nsetup a, long\n1 touch middle\n2 exactly touch middle\nstop 1');
+  assert.deepEqual(book.setups[0]!.stages.map((s) => s.give), [0.35, 0]);
+  assert.match(wrong('match roughly\nsetup a, long\n1 touch middle\nstop 1').join(), /^1: say how/);
+  assert.equal(withMatch('bands 20 2\nsetup a', 'loosely'), 'bands 20 2\nmatch loosely\nsetup a');
+  assert.equal(withMatch('match closely\nsetup a', 'exactly'), 'match exactly\nsetup a');
+});
+
+test('the new words: slow, given back, held, retested, reclaimed, failed, and the swings', () => {
+  const m = (closes: number[], wick?: number) => new Market({ period: 20, mult: 2 }).see(shaped(closes, 24, wick), 0);
+  const last = (closes: number[], line: string, x = {}, wick?: number) => {
+    const k = m(closes, wick);
+    return k.holds(condition(line), k.bars.length - 1, { ...NOTHING, ...x });
+  };
+  const slow = Array.from({ length: 10 }, (_, i) => 10.5 - 0.004 * i);
+  assert.equal(last([10.5, ...slow], 'drift down for 10 candles'), true);
+  assert.equal(last([10.5, ...slow.slice(0, 5), ...slow.slice(5).map((x) => x - 0.25)], 'drift down for 10 candles'), false, 'a jump is not a drift');
+  assert.equal(last([10.1, 10.2, 10.4, 10.3, 10.2], 'pull back 40%', { from: 22 }), true);
+  assert.equal(last([10.1, 10.2, 10.4, 10.38], 'pull back 40%', { from: 22 }), false);
+  assert.equal(last([10.1, 10.12, 10.09, 10.11, 10.1], 'hold at 10.1 for 5 candles by 0.03'), true);
+  assert.equal(last([10.1, 10.12, 10.02, 10.11, 10.1], 'hold at 10.1 for 5 candles by 0.03'), false);
+  assert.equal(last([9.9, 9.9, 9.9, 10.1], 'reclaim 10'), true);
+  assert.equal(last([10.2, 10.2, 9.9, 10.1], 'reclaim 10'), false, 'one close on the other side is not enough');
+  assert.equal(last([10.3, 10.31, 10.3, 10.45, 10.35], 'failed break above 10.4'), true);
+  assert.equal(last([10.3, 10.31, 10.3, 10.45, 10.5], 'failed break above 10.4'), false, 'it held');
+  assert.equal(last([10.2, 10.4, 10.5, 10.3, 10.11], 'retest 10.1 from above'), true);
+  const zig = [10.4, 10.35, 10.3, 10.2, 10.1, 10.05, 10.1, 10.2, 10.3, 10.2, 10.15, 10.12, 10.2, 10.3, 10.4];
+  assert.equal(last(zig, 'higher low'), true);
+  assert.equal(last(zig, 'lower low'), false);
+  assert.equal(last(zig.slice(0, -1), 'higher low'), false, 'a swing is known three candles later, not before');
+});
+
+test('stops from the pullback or from any stage; what is at risk and what there is to gain; a name of its own', () => {
+  const bars = shaped([9.7, 9.9, 10.2, 10.6, 10.5, 10.4, 10.35, 10.45, 10.5, 10.7, 10.7], 24, 0);
+  const text = (stop: string) => `setup a, long\n  1 close below 9.8\n  2 close above 10.55\n  3 close below 10.45\n  4 close above 10.4\n  stop ${stop}\n  target 1\n  exit if touch 10.7\n`;
+  const stops = ['pattern low - 0.02', 'pullback low - 0.02', 'pattern low since 3 - 0.02', 'pattern low since 2'].map((s) => tradesOn(text(s), 100, bars)[0]!.stop!.toFixed(2));
+  assert.deepEqual(stops, ['9.68', '10.33', '10.33', '10.20']);
+  assert.match(wrong(text('pattern low since 9')).join(), /no stage 9/);
+  const [t] = tradesOn(text('pullback low - 0.02'), 100, bars);
+  assert.deepEqual([t!.entry, t!.aim, t!.aimAt, t!.risk!.toFixed(2), t!.reward!.toFixed(2)], [10.45, 10.7, 'touch 10.7', '0.12', '0.25']);
+  assert.equal(t!.in - t!.decided, 1, 'filled at the open of the candle after the one it was decided on');
+  // The very trades of the test, seen on a chart.
+  for (const e of EXAMPLES) for (const seed of [1, 2, 3]) assert.deepEqual(tradesOn(e.text, 100, day(seed), 0).map((x) => [x.side, x.entry, x.exit, x.pl]), run(e.text, day(seed)).map((x) => [x.side, x.entry, x.exit, x.pl]), e.id);
+  const n = nameOf(parsePlaybook('setup x, long\n1 close crosses above upper band\n2 drift down for 10 candles and near vwap\n3 close above ema 9\nstop pullback low - 0.02\nexit if touch upper band').book, { symbol: 'RGTI', day: '2026-12-09' })!;
+  assert.equal(n.name, 'Upper cross, slow pullback (long)');
+  assert.match(n.description, /^Buy when close above ema 9, after close crosses above upper band, then drift down .* Out: touch upper band; stop at the pullback's low\. Drawn on RGTI, 2026-12-09\.$/);
+});
+
+test('an oval is read by what is in it, moved by any side, and can be only a place', () => {
+  const bars = pictureDay('2026-12-09');
+  const m = new Market({ period: 20, mult: 2 }).see(bars, 0);
+  const area: StrategyMark = { id: 'o', kind: 'area', t1: bars[90]!.time, p1: 10.75, t2: bars[98]!.time, p2: 10.68, labels: ['exhaustion'], match: 'loosely' };
+  assert.deepEqual(StrategyMarkSchema.parse(area), area);
+  assert.match(readMark(m, area)[0]!.line, /^plateau for \d+ candles/);
+  assert.match(writeSketch([{ ...area, line: 'plateau for 6 candles by 1 atr' }]), /1 loosely plateau for 6 candles by 1 atr/);
+  const at = (x: StrategyMark) => [bars.findIndex((b) => b.time === x.t1), x.p1, bars.findIndex((b) => b.time === x.t2), x.p2];
+  assert.deepEqual(at(moved(area, 'left', -4, 9, bars)), [86, 10.75, 98, 10.68]);
+  assert.deepEqual(at(moved(area, 'right', -99, 0, bars)), [90, 10.75, 92, 10.68]);
+  assert.deepEqual(at(moved(area, 'top', 9, 0.05, bars)), [90, 10.8, 98, 10.68]);
+  assert.deepEqual(at(moved(area, 'bottom', 0, 5, bars)), [90, 10.75, 98, 10.74]);
+  assert.equal(reread(m, { ...area, line: '' }, []).line, '', 'only a place, wherever it is put');
+  assert.match(writeSketch([{ ...area, line: '' }, { ...area, id: 'p', kind: 'in', side: 'long', match: undefined, line: 'green candle' }]), /as drawn, long\n {2}1 green candle\n/);
+  for (const g of allReadings(m, area)) for (const i of g.items) assert.doesNotThrow(() => condition(i.line), i.line);
 });
 
 test('a day opens on a part one can draw on: the session, or where it was drawn', () => {
@@ -250,4 +344,66 @@ test('Find: every stage counted once, the expectation beside what happens anyway
   assert.ok(top.score > rigged.goesWith.luck!, JSON.stringify(rigged.goesWith.items.slice(0, 2)));
   assert.match(top.line, /^time after 1\d:\d\d$/);
   assert.ok(top.later.with.hits / top.later.with.of > 0.9 && top.later.without.hits / top.later.without.of < 0.2, JSON.stringify(top));
+});
+
+test('the coach draws: by number, by time, read from the candles; and is told what does not fit', () => {
+  const bars = pictureDay('2026-12-09');
+  const got = { symbol: 'RGTI', day: '2026-12-09', bars };
+  const bands = { period: 20, mult: 2 };
+  const hm = (i: number) => `${String(9 + Math.floor((30 + i) / 60)).padStart(2, '0')}:${String((30 + i) % 60).padStart(2, '0')}`;
+  const draw = (e: Record<string, unknown>, was?: StrategySketch) => {
+    const r = drawFor(e, was, got, bands);
+    assert.ok('sketch' in r, JSON.stringify(r));
+    return r.sketch;
+  };
+  const one = draw({ marks: [{ kind: 'point', from: hm(52) }, { kind: 'move', from: hm(53), to: hm(59), note: 'the walk' }, { kind: 'area', from: hm(90), to: hm(98), labels: ['exhaustion'], line: null }, { kind: 'in', side: 'short', from: hm(100), line: 'close below ema 9' }] });
+  const marks = numbered(one.marks);
+  assert.deepEqual(marks.map((k) => [k.kind, k.line?.replace(/ (for|by) .*/, '')]), [['point', 'touch upper band'], ['move', 'walk upper band'], ['area', ''], ['in', 'close below ema 9']]);
+  assert.equal(marks[0]!.p1, bars[52]!.close, 'without a price, the candle\'s own');
+  assert.ok(marks[2]!.p1 >= bars[95]!.high && marks[2]!.p2 <= bars[95]!.low, 'an oval goes round what traded there');
+  assert.equal(one.match, 'closely');
+  assert.ok(one.from < marks[0]!.t1 && one.to > marks[3]!.t1, 'in view');
+  // Changed by number: the rest of it stays, and it is read again only where it was moved.
+  const two = numbered(draw({ marks: [{ no: 2, color: '#FF0000', width: 4 }], remove: [3], match: 'loosely' }, one).marks);
+  assert.deepEqual([two.length, two[1]!.color, two[1]!.width, two[1]!.note, two[1]!.line, two[1]!.id], [3, '#ff0000', 4, 'the walk', marks[1]!.line, marks[1]!.id]);
+  assert.equal(numbered(draw({ marks: [{ no: 1, from: hm(65) }] }, one).marks).find((k) => k.id === marks[0]!.id)!.t1, bars[65]!.time);
+  assert.equal(draw({ marks: [{ kind: 'in', side: 'long', from: hm(70) }] }, one).marks.filter((k) => k.kind === 'in').length, 1, 'one way in');
+  assert.equal(draw({ clear: true, marks: [{ kind: 'point', from: hm(60) }] }, one).marks.length, 1);
+  const no = (e: Record<string, unknown>) => (drawFor(e, one, got, bands) as { error: string }).error;
+  assert.match(no({ marks: [{ no: 9, note: 'x' }] }), /there is no mark 9/);
+  assert.match(no({ remove: [7] }), /no mark 7 to remove/);
+  assert.match(no({ marks: [{ kind: 'move', from: 'half past', to: hm(9) }] }), /is a time/);
+  assert.match(no({ marks: [{ kind: 'blob', from: hm(5) }] }), /"kind" is one of/);
+  assert.match(no({ marks: [{ no: 1, line: 'wiggle upper band' }] }), /mark 1: "wiggle upper band": "wiggle" is not a word/);
+  StrategySketchSchema.parse(one);
+});
+
+test('the coach looks: days, candles, trades, Find and Test, as the person\'s own page does; what fails is said', async () => {
+  const days = ['2026-12-08', '2026-12-09'];
+  const load = (d: string) => (d === days[1] ? pictureDay(d) : day(3, d));
+  const text = EXAMPLES.find((e) => e.id === 'walk-back')!.text;
+  const asked: unknown[] = [];
+  const desk = {
+    api: {
+      day: async (symbol: string, d = days[1]!) => ({ symbol, day: d, days, bars: load(d) }),
+      find: async (t: string, symbol: string) => findSpec(parsePlaybook(t).book, { symbol, days: days.map((d) => ({ day: d, feed: 'sip' })), load: async (d) => load(d.day) }),
+      test: async (what: { spec: StrategySpec }, o: { symbol: string; cost: number; from?: string; to?: string }) => {
+        asked.push(o);
+        return testSpec(what.spec, { symbol: o.symbol, days: days.filter((d) => !o.to || d <= o.to).map((d) => ({ day: d, feed: 'sip' })), load: async (d) => load(d.day), cost: o.cost });
+      },
+    },
+    symbol: 'RGTI', cost: 0.01, spec: { ...spec(text), name: '' }, found: (f: { days: number }) => `found on ${f.days} days`,
+  };
+  const r = await look(desk, [{ see: 'days' }, { see: 'day', day: days[1], from: '10:20', to: '10:30' }, { see: 'trades', day: days[1] }, { see: 'find' }, { see: 'test', to: days[0] }, { see: 'compare', text: 'setup a, long\n1 touch upper band\nstop 1\nexpect touch middle within 10 candles' }]);
+  assert.equal(r.failed, 0, r.text);
+  assert.match(r.text, /The stored days of RGTI:\n2026-12-08: open .*\n2026-12-09: open/);
+  assert.equal(r.text.split('\n').filter((l) => /^10:[23]\d /.test(l)).length, 11);
+  assert.match(r.text, /Its trades on RGTI, 2026-12-09: \n(long|short): decided when \d\d:\d\d closed, in at/);
+  assert.match(r.text, /found on 2 days/);
+  assert.match(r.text, /Test on 1 stored days of RGTI to 2026-12-08/);
+  assert.deepEqual(asked, [{ symbol: 'RGTI', cost: 0.01, to: days[0] }]);
+  assert.match(r.text, /exactly: "a" \(long\) found \d+ times on 2 days, \d+ of \d+ did[\s\S]*very loosely: "a"/);
+  const bad = await look(desk, [{ see: 'the future' }, { see: 'readings', mark: 1 }, { see: 'find', text: 'setup a\n1 jiggle' }, { see: 'days' }]);
+  assert.equal(bad.failed, 3);
+  assert.match(bad.text, /"see" is one of days, day[\s\S]*no mark 1[\s\S]*line 2 of the playbook[\s\S]*The stored days/);
 });

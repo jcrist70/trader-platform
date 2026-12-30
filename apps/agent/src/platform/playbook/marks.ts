@@ -4,7 +4,7 @@ import type { ChartBar } from "@ta/shared";
 import type { Market } from "../../../packages/strategies/src/playbook/market.js";
 import { indexAt, readMark } from "../../../packages/strategies/src/playbook/read.js";
 
-export type Part = "body" | "from" | "to";
+export type Part = "body" | "from" | "to" | "left" | "right" | "top" | "bottom";
 const cents = (p: number) => Number(p.toFixed(4));
 
 /** The mark with that part of it moved by so many candles and so much in price. It stays on the day; an arrow stays an arrow. */
@@ -12,7 +12,15 @@ export function moved(m: StrategyMark, part: Part, di: number, dp: number, bars:
   const last = bars.length - 1;
   let [i1, i2] = [indexAt(bars, m.t1), indexAt(bars, m.t2)];
   let [p1, p2] = [m.p1, m.p2];
-  if (m.kind !== "move" || part === "body") {
+  if (m.kind === "area" && part !== "body") {
+    // One side of the oval; it stays two candles wide, and is not turned inside out.
+    if (i1 > i2) [i1, i2] = [i2, i1];
+    if (p1 < p2) [p1, p2] = [p2, p1];
+    if (part === "left") i1 = Math.max(0, Math.min(i2 - 2, i1 + di));
+    if (part === "right") i2 = Math.min(last, Math.max(i1 + 2, i2 + di));
+    if (part === "top") p1 = Math.max(p2 + 0.01, p1 + dp);
+    if (part === "bottom") p2 = Math.min(p1 - 0.01, p2 + dp);
+  } else if (m.kind !== "move" || part === "body") {
     const d = Math.max(-Math.min(i1, i2), Math.min(last - Math.max(i1, i2), di));
     [i1, i2, p1, p2] = [i1 + d, i2 + d, p1 + dp, p2 + dp];
   } else {
@@ -32,6 +40,8 @@ export function moved(m: StrategyMark, part: Part, di: number, dp: number, bars:
 
 /** Read again where it now is: the words chosen for it stay if they are still true there. */
 export function reread(market: Market, m: StrategyMark, before: string[]): StrategyMark {
+  // Only a place, by the person's choice: it stays one.
+  if (m.line === "") return m;
   const reads = readMark(market, m, before);
   const line = reads.some((r) => r.line === m.line) ? m.line : reads[0]?.line;
   const { line: _old, ...rest } = m;

@@ -4,6 +4,7 @@
  */
 import { useState } from "react";
 import type { PlaybookFindings } from "@tp/contracts";
+import type { Match } from "../../../packages/strategies/src/playbook/lang.js";
 import type { Viewing } from "./Sketch";
 
 const pct = (h: number, of: number) => (of ? `${Math.round((100 * h) / of)}%` : "—");
@@ -139,6 +140,48 @@ export function Found({ r, stale, drawn, onView, onAdd }: { r: PlaybookFindings;
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/** The same pattern, from exactly to very loosely (0.35.0): how often it comes up, and whether what is expected still follows. */
+export function Ways({ w, stale, now, onPick }: { w: { rows: { match: Match; setups: Setup[] }[] }; stale: boolean; now: Match | undefined; onPick: (m: Match) => void }) {
+  const names = w.rows[0]!.setups;
+  return (
+    <div className={stale ? "se-old" : ""}>
+      {stale && <p className="se-none">The script changed since this comparison.</p>}
+      {names.map((n, i) => (
+        <table key={i} className="pb-exact">
+          <thead>
+            <tr>
+              <th>
+                {n.name}
+                {n.side ? ` (${n.side})` : ""}
+              </th>
+              <th>found</th>
+              <th>did what you expect</th>
+              <th>any candle there</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {w.rows.map((r) => {
+              const s = r.setups[i]!;
+              const e = s.expect;
+              return (
+                <tr key={r.match} className={now === r.match ? "on" : ""}>
+                  <td>{r.match}</td>
+                  <td>{s.found}×</td>
+                  <td>{!e ? "—" : e.of < FEW ? `${e.hits} of ${e.of}: too few` : `${pct(e.hits, e.of)} (${Math.round(e.range[0] * 100)}–${Math.round(e.range[1] * 100)}%), ${e.hits} of ${e.of}`}</td>
+                  <td>{e ? pct(e.base.hits, e.base.of) : "—"}</td>
+                  <td>{now === r.match ? "in use" : <button type="button" className="se-more" onClick={() => onPick(r.match)}>use</button>}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      ))}
+      <p className="se-none">Looser finds more, not better: pick one for what you mean by the pattern, not for the best line here.</p>
     </div>
   );
 }

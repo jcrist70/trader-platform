@@ -372,6 +372,8 @@ pre.recovery { font-family: ui-monospace, Menlo, monospace; font-size: 15px; col
 .strat-sum .loss { color: #fca5a5; }
 .strat-preview { margin-top: 10px; }
 /* The strip in the strategy editor (0.31.0): what was said, and the box; the rules themselves are in the editor. */
+.coach-looked { font-size: 12.5px; color: var(--muted, #8a9bad); } .coach-looked summary { cursor: pointer; } .coach-looked pre { white-space: pre-wrap; max-height: 260px; overflow: auto; font-size: 11.5px; margin: 6px 0; }
+.coach-more { gap: 10px; align-items: center; padding: 4px 12px; } .draft.wall { border-color: #b98a2f; } .coach-report { align-self: center; }
 .coach.in-editor .coach-head { display: none; }
 .coach.in-editor .coach-chat { height: 100vh; }
 .embed-shell:has(.in-editor) { padding: 0; }

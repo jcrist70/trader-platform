@@ -27,13 +27,17 @@ type CoachFrame = Pick<CoachPanelProps, "screen" | "news"> & {
   open: boolean;
   /** `asked` (0.31.0): the answer to a question just sent from this frame, not a draft picked by hand. */
   onStrategy?: (spec: StrategySpec, more: { forId?: string; chat?: string; asked: boolean }) => void;
+  /** The editor looks and draws for the coach (0.36.0). `reply`: the coach waits for what came of it. */
+  onWork?: (w: { looks?: unknown; sketch?: unknown }) => Promise<{ text: string; seen: string[]; reply: boolean }>;
   /** The strategy editor's strip (0.31.0): whether anything has been said in it yet. */
   onTalk?: (said: boolean) => void;
 };
 /** Where the coach's page is, and the talk between it and this page. */
-export function useCoachFrame({ tool, open, screen, news, onStrategy, onTalk }: CoachFrame): { community: string | null | undefined; frame: RefObject<HTMLIFrameElement | null>; src: string } {
+export function useCoachFrame({ tool, open, screen, news, onStrategy, onTalk, onWork }: CoachFrame): { community: string | null | undefined; frame: RefObject<HTMLIFrameElement | null>; src: string } {
   const onStrategyRef = useRef(onStrategy);
   onStrategyRef.current = onStrategy;
+  const onWorkRef = useRef(onWork);
+  onWorkRef.current = onWork;
   const onTalkRef = useRef(onTalk);
   onTalkRef.current = onTalk;
   const newsRef = useRef(news);
@@ -73,6 +77,11 @@ export function useCoachFrame({ tool, open, screen, news, onStrategy, onTalk }: 
       if (e.data && e.data.type === "tp-coach-need-screen") frame.current?.contentWindow?.postMessage({ type: "tp-coach-screen", screen: screenRef.current(), news: newsRef.current?.() }, origin);
       // Checked by the community before it was shown, and by the editor again before it can be saved.
       if (e.data && e.data.type === "tp-coach-strategy" && e.data.spec) onStrategyRef.current?.(e.data.spec as StrategySpec, { asked: e.data.asked === true, ...(typeof e.data.for === "string" ? { forId: e.data.for } : {}), ...(typeof e.data.chat === "string" ? { chat: e.data.chat } : {}) });
+      if (e.data && e.data.type === "tp-coach-work") {
+        const back = (r: { text: string; seen: string[]; reply: boolean }) => frame.current?.contentWindow?.postMessage({ type: "tp-coach-worked", n: e.data.n, ...r }, origin);
+        const none = { text: "There is nothing here to look with: this works in the strategy editor.", seen: ["not available here"], reply: true };
+        void (onWorkRef.current?.({ looks: e.data.looks, sketch: e.data.sketch }) ?? Promise.resolve(none)).then(back, (x: Error) => back({ text: `It failed: ${x.message}`, seen: [x.message], reply: true }));
+      }
       if (e.data && e.data.type === "tp-coach-talk") onTalkRef.current?.(e.data.said === true);
     };
     window.addEventListener("message", on);

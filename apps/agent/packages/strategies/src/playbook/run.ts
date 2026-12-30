@@ -4,11 +4,11 @@
  */
 import type { ChartBar, OrderIntent, Strategy, StrategyBarFeedback, StrategyBarResult, StrategyContext } from "@ta/shared";
 import { round } from "../indicators.js";
-import { condText, type Cond, type Out, type Playbook, type Setup } from "./lang.js";
+import { condText, type Cond, levelText, LINE, type Out, type Playbook, type Setup } from "./lang.js";
 import { type Around, doneAt, Market, startsAt } from "./market.js";
 
 /** How many candles the word itself takes, for where a pattern begins. */
-const length = (c: Cond) => Math.max(1, ...c.flat().map((t) => ("n" in t.atom && ["walk", "hold", "plateau", "move"].includes(t.atom.w) ? (t.atom as { n: number }).n : 1)));
+const length = (c: Cond) => Math.max(1, ...c.flat().map((t) => ("n" in t.atom && ["walk", "hold", "stay", "drift", "row", "plateau", "move"].includes(t.atom.w) ? (t.atom as { n: number }).n : 1)));
 const speaks = (c: Cond, w: string) => c.flat().some((t) => t.atom.w === w);
 
 export interface Step {
@@ -28,6 +28,8 @@ export class Tracker {
   steps: Step[] = [];
   /** The last stage came on this candle. */
   done = false;
+  /** The candle each stage began on, by its number: the first time in this pattern. */
+  starts: (number | undefined)[] = [];
   /** How often each stage was reached; the last entry counts completions. */
   readonly reached: number[];
   private readonly keeps: boolean;
@@ -41,6 +43,7 @@ export class Tracker {
     this.at = -1;
     this.passes = 0;
     this.steps = [];
+    this.starts = [];
     this.done = false;
   }
   /** The stages that may come next, the one that ends a repeat first. */
@@ -56,15 +59,18 @@ export class Tracker {
   step(m: Market, j: number, x: Omit<Around, "after" | "from">, find = false): void {
     if (this.done && find) this.reset();
     this.done = false;
-    const around: Around = { ...x, after: this.at, from: this.from };
+    const around: Around = { ...x, after: this.at, from: this.from, starts: this.starts };
     const s = this.s;
+    // What ends a pattern has to be plainer the looser it is looked for: near enough does not cancel it.
+    const strict = s.stages[0]?.give ? { ...around, give: -s.stages[0].give } : around;
     const mine = s.side === "long" ? x.held > 0 : s.side === "short" ? x.held < 0 : false;
-    if (this.pos && s.over.some((c) => (c.before === undefined || this.pos + 1 < c.before) && m.holds(c.cond, j, around))) return this.reset();
+    if (this.pos && s.over.some((c) => (c.before === undefined || this.pos + 1 < c.before) && m.holds(c.cond, j, strict))) return this.reset();
     const back = s.back.find((b) => this.pos > b.to && m.holds(b.cond, j, around));
     if (back) {
       this.pos = back.to;
       this.at = this.clock = j;
       this.steps = this.steps.filter((t) => t.stage <= back.to);
+      this.starts = this.starts.slice(0, back.to + 1);
       this.passes = 0;
       return;
     }
@@ -72,13 +78,15 @@ export class Tracker {
     if (this.pos && mine && !this.keeps) return this.reset();
     for (const n of this.next()) {
       const stage = s.stages[n - 1]!;
-      if (!m.holds(stage.cond, j, around)) continue;
+      if (!m.holds(stage.cond, j, stage.give ? { ...around, give: stage.give } : around)) continue;
+      const began = Math.max(0, this.at + 1, j - length(stage.cond) + 1);
       if (n === s.stages.length) {
         // It stays ready: a later candle may do as well, until it starts over or a trade is made.
         this.done = true;
         if (this.steps.at(-1)?.stage !== n) {
           this.reached[n - 1]!++;
           if (n === 1) this.from = Math.max(0, j - length(stage.cond) + 1);
+          this.starts[n] ??= began;
           this.steps.push({ stage: n, at: j });
         } else this.steps.at(-1)!.at = j;
         return;
@@ -86,7 +94,9 @@ export class Tracker {
       if (n === 1) {
         this.from = Math.max(0, j - length(stage.cond) + 1);
         this.steps = [];
+        this.starts = [];
       }
+      this.starts[n] ??= n === 1 ? this.from : began;
       if (this.steps.at(-1)?.stage === s.stages.length) this.steps.pop();
       this.pos = n;
       this.at = this.clock = j;
@@ -97,9 +107,9 @@ export class Tracker {
       return;
     }
     if (!this.pos) return;
-    const late = this.next().map((n) => s.stages[n - 1]!.within).filter((w) => w !== undefined);
+    const late = this.next().map((n) => s.stages[n - 1]!).map((k) => (k.within === undefined ? undefined : Math.round(k.within * (1 + 1.5 * k.give)))).filter((w) => w !== undefined);
     // The first stage again, with nothing after it yet: the clock starts from the latest.
-    if (this.pos === 1 && m.holds(s.stages[0]!.cond, j, { ...around, after: -1 })) {
+    if (this.pos === 1 && m.holds(s.stages[0]!.cond, j, { ...around, after: -1, give: s.stages[0]!.give })) {
       // Only the clock: what is counted (a walk, a plateau) still counts from the first one.
       this.clock = j;
       return;
@@ -139,7 +149,15 @@ interface Opened {
   /** The pattern's stop, fixed when the trade was decided. */
   stop?: number;
 }
-export function createPlaybookStrategy(opts: { id: string; version: string; qty: number; book: Playbook }): Strategy {
+/** What a trade goes by: where it is wrong, and where it means to get. */
+export interface Plan {
+  stop?: number;
+  aim?: number;
+  /** The line it means to get to, when it is one: "touch upper band". */
+  aimAt?: string;
+}
+export type PlaybookStrategy = Strategy & { plan: (side: "long" | "short", entry: number, i: number) => Plan };
+export function createPlaybookStrategy(opts: { id: string; version: string; qty: number; book: Playbook }): PlaybookStrategy {
   const { book } = opts;
   const need = warmupOfBook(book);
   let m = new Market(book.bands);
@@ -147,9 +165,35 @@ export function createPlaybookStrategy(opts: { id: string; version: string; qty:
   let seen = { first: 0, last: 0, open: 0 };
   /** Each side's latest complete setup: what its position goes by. */
   let opened: { long?: Opened; short?: Opened } = {};
+  const outOf = (side: "long" | "short"): Out => {
+    const by = opened[side];
+    return { exits: [...(by?.s.exits ?? book.setups.filter((s) => s.side === side).flatMap((s) => s.exits)), ...book.exits], ...(by?.s.stop ?? book.stop ? { stop: by?.s.stop ?? book.stop! } : {}), ...(by?.s.target ?? book.target ? { target: by?.s.target ?? book.target! } : {}) };
+  };
+  const placeOf = (side: "long" | "short", entry: number, i: number): { stopAt?: number; goal?: number } => {
+    const own = outOf(side);
+    const long = side === "long";
+    const stopAt = !entry || !own.stop ? undefined : "pattern" in own.stop ? opened[side]?.stop : long ? entry - m.size(own.stop, i) : entry + m.size(own.stop, i);
+    const risk = stopAt !== undefined ? Math.abs(entry - stopAt) : NaN;
+    const far = own.target ? (own.target.unit === "risk" ? own.target.v * risk : m.size(own.target as { v: number; unit: "usd" | "atr" }, i)) : NaN;
+    const goal = entry && Number.isFinite(far) ? (long ? entry + far : entry - far) : undefined;
+    return { ...(stopAt !== undefined ? { stopAt } : {}), ...(goal !== undefined ? { goal } : {}) };
+  };
   return {
     id: opts.id,
     version: opts.version,
+    // As things stand at candle i, the one it was decided on.
+    plan(side, entry, i) {
+      const { stopAt, goal } = placeOf(side, entry, i);
+      const d = side === "long" ? 1 : -1;
+      const lines = outOf(side)
+        .exits.flatMap((e) => e.cond.flat().map((t) => t.atom))
+        .flatMap((a) => (a.w === "touch" || a.w === "near" ? [{ at: a.at, w: a.w }] : a.w === "compare" && ["high", "low", "close"].includes(a.a.k) && LINE.has(a.b.k) ? [{ at: a.b, w: "touch" }] : []))
+        .map((x) => ({ px: m.value(x.at, i), text: `${x.w} ${levelText(x.at)}` }))
+        .filter((x) => d * (x.px - entry) > 0)
+        .sort((a, b) => d * (a.px - b.px));
+      const [near] = goal !== undefined && (!lines[0] || d * (goal - lines[0].px) <= 0) ? [{ px: goal, text: "target" }] : lines;
+      return { ...(stopAt !== undefined ? { stop: stopAt } : {}), ...(near ? { aim: near.px, aimAt: near.text } : {}) };
+    },
     mandate: { instruments: [], maxPositionShares: opts.qty, maxOrderQty: opts.qty, maxDailyLossUsd: 0 },
     onBar(ctx: StrategyContext): StrategyBarResult {
       const bars = ctx.bars;
@@ -172,7 +216,7 @@ export function createPlaybookStrategy(opts: { id: string; version: string; qty:
       if (bars.length < need) return say("warmup", `Warmup — ${bars.length} of ${need} candles`, [`Decides from candle ${need} on.`]);
 
       const past = (side?: string) => (name: string, n: number) => trackers.some((t) => t.s.name === name && t.s.side === side && t.pos >= n);
-      const shutBy = (j: number, held: number) => (s: Setup, t: Tracker): boolean => !s.only.every((o) => m.holds(o.cond, j, { after: t.at, from: t.from, held, last: j === i ? (ctx.lastSide ?? null) : null, past: past(s.side) }));
+      const shutBy = (j: number, held: number) => (s: Setup, t: Tracker): boolean => !s.only.every((o) => m.holds(o.cond, j, { after: t.at, from: t.from, starts: t.starts, give: book.give, held, last: j === i ? (ctx.lastSide ?? null) : null, past: past(s.side) }));
       let ready: Tracker[] = [];
       for (let j = Math.max(open, need - 1); j <= i; j++) {
         if (bars[j]!.time <= seen.last) continue;
@@ -184,7 +228,7 @@ export function createPlaybookStrategy(opts: { id: string; version: string; qty:
         if (!held || j < i)
           for (const t of ready) {
             const p = t.s.stop && "pattern" in t.s.stop ? t.s.stop : book.stop && "pattern" in book.stop ? book.stop : undefined;
-            opened[t.s.side!] = { s: t.s, ...(p ? { stop: m.value({ k: p.pattern === "high" ? "pathigh" : "patlow" }, j, t.from) + m.size(p.add, j) } : {}) };
+            opened[t.s.side!] = { s: t.s, ...(p ? { stop: m.value({ k: `${p.since === "pullback" ? "pull" : "pat"}${p.pattern}` }, j, typeof p.since === "number" ? (t.starts[p.since] ?? t.from) : t.from) + m.size(p.add, j) } : {}) };
           }
       }
       seen.last = bar.time;
@@ -205,13 +249,9 @@ export function createPlaybookStrategy(opts: { id: string; version: string; qty:
       if (pos !== 0) {
         const long = pos > 0;
         const side = long ? "long" : "short";
-        const by = opened[side];
         const entry = ctx.avgEntry ?? 0;
-        const own: Out = { exits: [...(by?.s.exits ?? book.setups.filter((s) => s.side === side).flatMap((s) => s.exits)), ...book.exits], ...(by?.s.stop ?? book.stop ? { stop: by?.s.stop ?? book.stop! } : {}), ...(by?.s.target ?? book.target ? { target: by?.s.target ?? book.target! } : {}) };
-        const stopAt = !entry || !own.stop ? undefined : "pattern" in own.stop ? by?.stop : long ? entry - m.size(own.stop, i) : entry + m.size(own.stop, i);
-        const risk = stopAt !== undefined ? Math.abs(entry - stopAt) : NaN;
-        const far = own.target ? (own.target.unit === "risk" ? own.target.v * risk : m.size(own.target as { v: number; unit: "usd" | "atr" }, i)) : NaN;
-        const goal = entry && Number.isFinite(far) ? (long ? entry + far : entry - far) : undefined;
+        const own = outOf(side);
+        const { stopAt, goal } = placeOf(side, entry, i);
         let out = "";
         if (stopAt !== undefined && (long ? bar.low <= stopAt : bar.high >= stopAt)) out = `stop: the candle reached ${round(stopAt, 2)}, entry ${round(entry)}`;
         if (!out && goal !== undefined && (long ? bar.high >= goal : bar.low <= goal)) out = `target: the candle reached ${round(goal, 2)}, entry ${round(entry)}`;

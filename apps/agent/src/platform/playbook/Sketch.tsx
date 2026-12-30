@@ -8,17 +8,21 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { StrategyMark, StrategySketch } from "@tp/contracts";
+import { LABELS } from "../../../packages/strategies/src/playbook/events.js";
+import { MATCHES, type Match } from "../../../packages/strategies/src/playbook/lang.js";
 import type { ChartBar } from "@ta/shared";
 import { Market, startsAt } from "../../../packages/strategies/src/playbook/market.js";
-import { checkSketch, indexAt, readMark, viewOf } from "../../../packages/strategies/src/playbook/read.js";
+import { allReadings, checkSketch, indexAt, readMark, viewOf } from "../../../packages/strategies/src/playbook/read.js";
 import { sessionOpen } from "../../../packages/strategies/src/playbook/run.js";
+import { type DrawnTrade, tradesOn } from "../../../packages/strategies/src/playbook/trade.js";
 import { moved, type Part, reread } from "./marks";
 import { makePlot, type Plot } from "./plot";
 
-type Tool = "pointer" | "draw" | "long" | "short" | "out" | "expect";
+type Tool = "pointer" | "draw" | "area" | "long" | "short" | "out" | "expect";
 const TOOLS: [Tool, string, string][] = [
   ["pointer", "✥ Move", "Drag the chart to scroll, the wheel or a pinch zooms; click a mark to change it, drag it to move it (Esc)"],
   ["draw", "✎ Draw moves", "Drag an arrow over a move; click a candle for a touch, a bounce or a break"],
+  ["area", "◯ Area", "Drag an oval around candles that belong together: a plateau, a level that holds, a slow stretch"],
   ["long", "▲ Buy here", "Click the candle where you would get in long"],
   ["short", "▼ Short here", "Click the candle where you would get in short"],
   ["out", "✕ Out here", "Click where you would get out"],
@@ -33,7 +37,7 @@ export interface Viewing {
 /** Trader's widths, and colors that read on the dark chart. */
 const WIDTHS = [1, 2, 3, 4] as const;
 const COLORS = ["#fde3b0", "#5ec8e5", "#4ade80", "#f87171", "#c4b5fd", "#f59e0b", "#e5edf7"];
-const KINDS: Record<StrategyMark["kind"], string> = { move: "Arrow", point: "Candle", in: "In", out: "Out", expect: "Expect" };
+const KINDS: Record<StrategyMark["kind"], string> = { move: "Arrow", point: "Candle", area: "Area", in: "In", out: "Out", expect: "Expect" };
 const colorOf = (m: StrategyMark) => m.color ?? (m.kind === "in" ? (m.side === "long" ? "#4ade80" : "#f87171") : m.kind === "out" ? "#e5edf7" : m.kind === "expect" ? "#c4b5fd" : "#fde3b0");
 const styleOf = (m: StrategyMark) => m.style ?? (m.kind === "expect" ? "dashed" : "solid");
 const KEEP = "tp-sketch-keep-drawing";
@@ -49,16 +53,21 @@ export const markOrder = (marks: readonly StrategyMark[]) => [...marks].sort((a,
 /** The lines before a mark: what "again" can refer to. */
 export const linesBefore = (marks: readonly StrategyMark[], id: string) => {
   const o = markOrder(marks);
-  return o.slice(0, o.findIndex((k) => k.id === id)).filter((k) => (k.kind === "move" || k.kind === "point") && k.line && !/^repeat/.test(k.line)).map((k) => k.line!);
+  return o.slice(0, o.findIndex((k) => k.id === id)).filter((k) => (k.kind === "move" || k.kind === "point" || k.kind === "area") && k.line && !/^repeat/.test(k.line)).map((k) => k.line!);
 };
 
-export function Sketch({ sketch, symbol, bands, text, viewing, onView, onChange }: { sketch: StrategySketch | undefined; symbol: string; bands: { period: number; mult: number }; text: string; viewing: Viewing | null; onView: (v: Viewing | null) => void; onChange: (s: StrategySketch) => void }) {
+const cents = (x: number) => `${(Math.abs(x) * 100).toFixed(Math.abs(x) < 0.1 ? 1 : 0).replace(/\.0$/, "")}¢`;
+const money = (x: number) => `${x < 0 ? "−" : "+"}$${Math.abs(x).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+
+export function Sketch({ sketch, symbol, bands, text, qty, cost, match, onMatch, viewing, onView, onChange }: { sketch: StrategySketch | undefined; symbol: string; bands: { period: number; mult: number }; text: string; qty: number; cost: number; match: Match | undefined; onMatch: (m: Match) => void; viewing: Viewing | null; onView: (v: Viewing | null) => void; onChange: (s: StrategySketch) => void }) {
   const [day, setDay] = useState<{ symbol: string; day: string; days: string[]; bars: ChartBar[] } | null>(null);
   const [err, setErr] = useState("");
   const [tool, setTool] = useState<Tool>("pointer");
   const [keepOn, setKeepOn] = useState(kept);
   const [hover, setHover] = useState<number | null>(null);
   const [on, setOn] = useState("");
+  const [trading, setTrading] = useState(true);
+  const [open, setOpen] = useState("");
   const box = useRef<HTMLDivElement>(null);
   const holder = useRef<HTMLDivElement>(null);
   const [plot, setPlot] = useState<Plot | null>(null);
@@ -128,16 +137,33 @@ export function Sketch({ sketch, symbol, bands, text, viewing, onView, onChange 
   const marks = useMemo(() => (viewing || sketch?.day !== day?.day ? [] : (sketch?.marks ?? [])), [viewing, sketch, day]);
   const order = markOrder(marks);
   const check = useMemo(() => (marks.length && text.trim() ? checkSketch(text, bars, marks) : null), [marks, text, bars]);
+  // What the script would have done that day, by the same rules as the test.
+  const trades = useMemo(() => (trading && bars.length ? tradesOn(text, qty, bars, cost) : []), [trading, text, qty, cost, bars]);
+  const wanted = marks.find((k) => k.kind === "in");
+  const inAt = wanted ? indexAt(bars, wanted.t1) : -1;
+  // The one that was drawn: entered within five candles of where it says so.
+  const mine = wanted ? trades.filter((t) => t.side === wanted.side && Math.abs(t.in - inAt) <= 5).sort((a, b) => Math.abs(a.in - inAt) - Math.abs(b.in - inAt))[0] : undefined;
   // Measured once a drawing, not at every move of the pointer.
   const readings = useMemo(() => new Map(bars.length ? marks.map((m) => [m.id, readMark(market, m, linesBefore(marks, m.id))]) : []), [marks, market]);
-  const base = (): StrategySketch => (sketch && sketch.day === day!.day && sketch.symbol === day!.symbol ? sketch : { symbol: day!.symbol, day: day!.day, from: 0, to: 0, marks: [] });
+  const base = (): StrategySketch => (sketch && sketch.day === day!.day && sketch.symbol === day!.symbol ? (sketch.marks.length || sketch.match ? sketch : { ...sketch, match: match ?? "closely" }) : { symbol: day!.symbol, day: day!.day, from: 0, to: 0, marks: [], match: sketch?.match ?? match ?? "closely" });
+  // Changed from outside, by the coach or by how exactly it is looked for: ↶ takes that back first, not a mark of the person's.
+  const last = useRef(sketch);
+  useEffect(() => {
+    const was = last.current;
+    last.current = sketch;
+    if (!was || !sketch || was === sketch || was.day !== sketch.day || was.symbol !== sketch.symbol) return;
+    past.current = { was: [...past.current.was.slice(-99), was], undone: [], tag: "", at: 0 };
+    setBump((n) => n + 1);
+  }, [sketch]);
+  const [, setBump] = useState(0);
+  const pass = (s: StrategySketch) => ((last.current = s), onChange(s));
   /** `tag`: changes with the same one, in quick succession, are undone as one. */
   const put = (next: StrategyMark[], tag = "") => {
     const h = past.current;
     if (!tag || tag !== h.tag || Date.now() - h.at > 1000) h.was = [...h.was.slice(-99), base()];
     Object.assign(h, { undone: [], tag, at: Date.now() });
     const [a, b] = plot!.range();
-    onChange({ ...base(), from: bars[a]!.time, to: bars[b - 1]!.time, marks: next });
+    pass({ ...base(), from: bars[a]!.time, to: bars[b - 1]!.time, marks: next });
   };
   const back = (undo: boolean) => {
     const h = past.current;
@@ -145,7 +171,7 @@ export function Sketch({ sketch, symbol, bands, text, viewing, onView, onChange 
     if (!s) return;
     (undo ? h.undone : h.was).push(base());
     h.tag = "";
-    onChange(s);
+    pass(s);
   };
   const change = (id: string, over: Partial<StrategyMark>, tag = "") => put(marks.map((z) => (z.id === id ? { ...z, ...over } : z)), tag && `${tag} ${id}`);
   /** A mark was moved: read again where it now is. */
@@ -168,7 +194,9 @@ export function Sketch({ sketch, symbol, bands, text, viewing, onView, onChange 
   };
   /** Drawn from one place to another; a click is both at once. */
   const drew = (d: Drawn) => {
-    if (tool === "draw") {
+    if (tool === "area") {
+      if (Math.abs(d.i2 - d.i) >= 2 && d.far) add("area", Math.min(d.i, d.i2), Math.max(d.p, d.p2), Math.max(d.i, d.i2), Math.min(d.p, d.p2));
+    } else if (tool === "draw") {
       if (Math.abs(d.i2 - d.i) >= 2 && d.far) add("move", d.i, d.p, d.i2, d.p2);
       else add("point", d.i, d.p, d.i, d.p);
     } else if (tool === "long" || tool === "short") add("in", d.i, d.p, d.i, d.p, tool);
@@ -253,13 +281,27 @@ export function Sketch({ sketch, symbol, bands, text, viewing, onView, onChange 
           </>
         )}
         <span className="pb-gap" />
+        <label className="pb-keep" title="How exactly the pattern is looked for. Ways out, stops, times and fills are always exact.">
+          look for it
+          <select aria-label="How exactly to look for it" value={match ?? ""} onChange={(e) => onMatch(e.target.value as Match)}>
+            {!match && <option value="">as the script says</option>}
+            {MATCHES.map((m) => (
+              <option key={m}>{m}</option>
+            ))}
+          </select>
+        </label>
+        <label className="pb-keep" title="What the script would have done on this day: entry, stop, where it meant to get, and where it got out">
+          <input type="checkbox" checked={trading} onChange={(e) => setTrading(e.target.checked)} />
+          trades
+        </label>
+        <span className="pb-view">
         <select
           aria-label="Day to draw on"
           value={want ?? day?.day ?? ""}
           disabled={!!viewing}
           onChange={(e) => {
             if (sketch?.marks.length && !confirm("Draw on another day? The marks on this one are cleared (Undo brings them back).")) return;
-            onChange({ symbol: sym, day: e.target.value, from: 0, to: 0, marks: [] });
+            onChange({ symbol: sym, day: e.target.value, from: 0, to: 0, marks: [], ...(sketch?.match ? { match: sketch.match } : {}) });
           }}
         >
           {[...(day?.days ?? [])].reverse().map((d) => (
@@ -286,6 +328,7 @@ export function Sketch({ sketch, symbol, bands, text, viewing, onView, onChange 
         <button type="button" className="btnTiny" title="Everything stored for the day, before and after hours too" disabled={!any} onClick={() => plot!.show(0, bars.length)}>
           All day
         </button>
+        </span>
       </div>
       {err && <p className="se-err">{err}</p>}
       {!err && !bars.length && <p className="se-none">{day && (!want || day.day === want) ? "No candles are stored for this day. Choose another." : "Opening the day…"}</p>}
@@ -293,7 +336,7 @@ export function Sketch({ sketch, symbol, bands, text, viewing, onView, onChange 
         <div ref={box} className={`pb-chart ${tool === "pointer" || viewing ? "" : "pb-draws"}`} tabIndex={0} role="group" aria-label={`${sym} on ${day!.day}, one-minute candles to draw on`} onKeyDown={key}>
           <div ref={holder} className="pb-plot" />
           {plot && (
-            <Layer plot={plot} painted={painted} bars={bars} marks={viewing ? [] : order} on={on} draws={!viewing && tool !== "pointer" ? tool : null} steps={viewing?.steps ?? []} onPick={(id) => (setOn(id), box.current?.focus({ preventScroll: true }))} onPlace={place} onDraw={drew} onHover={setHover} />
+            <Layer plot={plot} painted={painted} bars={bars} marks={viewing ? [] : order} on={on} draws={!viewing && tool !== "pointer" ? tool : null} steps={viewing?.steps ?? []} trades={trades} mine={mine} onPick={(id) => (setOn(id), box.current?.focus({ preventScroll: true }))} onPlace={place} onDraw={drew} onHover={setHover} />
           )}
           {k && (
             <div className="pb-legend">
@@ -329,6 +372,12 @@ export function Sketch({ sketch, symbol, bands, text, viewing, onView, onChange 
                 <option value="dashed">Dashed</option>
                 <option value="dotted">Dotted</option>
               </select>
+              <select aria-label="How exactly to look for this one" title="How exactly to look for this one" value={picked.match ?? ""} onChange={(e) => change(picked.id, { match: (e.target.value || undefined) as Match | undefined })}>
+                <option value="">as exactly as the rest</option>
+                {MATCHES.map((m) => (
+                  <option key={m}>{m}</option>
+                ))}
+              </select>
               <input
                 className="pb-note"
                 aria-label="Note"
@@ -338,6 +387,12 @@ export function Sketch({ sketch, symbol, bands, text, viewing, onView, onChange 
                 onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
                 onChange={(e) => change(picked.id, { note: e.target.value || undefined }, "note")}
               />
+              {(picked.labels ?? []).map((l) => (
+                <button key={l} type="button" className="btnTiny pb-label" title="Take this label off" onClick={() => change(picked.id, { labels: picked.labels!.filter((x) => x !== l) })}>
+                  {l} ✕
+                </button>
+              ))}
+              {(picked.labels?.length ?? 0) < 8 && <Labels key={`${picked.id}${picked.labels?.length ?? 0}`} onAdd={(l) => !picked.labels?.includes(l) && change(picked.id, { labels: [...(picked.labels ?? []), l] })} />}
               <button type="button" className="btnTiny" title="Delete (⌫)" onClick={() => drop(picked.id)}>
                 Delete
               </button>
@@ -360,14 +415,27 @@ export function Sketch({ sketch, symbol, bands, text, viewing, onView, onChange 
               <div key={id} className={`pb-row ${on === id ? "on" : ""}`} onClick={() => setOn(id)}>
                 <b className="pb-no">{no}</b>
                 {what && <span className="pb-what">{what}</span>}
-                <select aria-label={`How mark ${no} is read`} value={m.line ?? ""} onChange={(e) => change(id, { line: e.target.value })}>
-                  {!m.line && <option value="">no words fit here: write it in the script</option>}
+                <select aria-label={`How mark ${no} is read`} value={m.line ?? ""} onFocus={() => setOpen(id)} onPointerDown={() => setOpen(id)} onChange={(e) => change(id, { line: e.target.value })}>
+                  <option value="">{m.line === undefined ? "no words fit here: write it in the script" : "only a place: not part of the script"}</option>
                   {m.line && !reads.some((r) => r.line === m.line) && <option value={m.line}>{m.line}</option>}
                   {reads.map((r) => (
                     <option key={r.line} value={r.line}>
                       {r.line}
                     </option>
                   ))}
+                  {open === id &&
+                    allReadings(market, m).map((g) => (
+                      <optgroup key={g.group} label={g.group}>
+                        {g.items
+                          .filter((i) => !reads.some((r) => r.line === i.line) && i.line !== m.line)
+                          .map((i) => (
+                            <option key={i.line} value={i.line}>
+                              {i.line}
+                              {i.here ? " ✓" : ""}
+                            </option>
+                          ))}
+                      </optgroup>
+                    ))}
                 </select>
                 <span className="pb-why">{reads.find((r) => r.line === m.line)?.why ?? ""}</span>
                 {ok !== undefined && <span className={ok ? "pb-ok" : "pb-no-fit"}>{ok ? "✓ found here" : "✗ not found here"}</span>}
@@ -377,7 +445,8 @@ export function Sketch({ sketch, symbol, bands, text, viewing, onView, onChange 
               </div>
             );
           })}
-          {check && (check.ok ? <p className="pb-ok">✓ The script finds what you drew, on the day you drew it.</p> : order.some((z) => ["move", "point", "in"].includes(z.kind)) && <p className="pb-no-fit">The script does not find the whole of your drawing yet. Try another reading where it says ✗.</p>)}
+          {check && (check.ok ? <p className="pb-ok">✓ Every stage is there, on the day you drew it. Whether it is worth trading is what Find and Test say.</p> : order.some((z) => ["move", "point", "area", "in"].includes(z.kind)) && <p className="pb-no-fit">The script does not find the whole of your drawing yet. Try another reading where it says ✗, or look for it more loosely.</p>)}
+          {trading && wanted?.line && text.trim() && (mine ? <Trade t={mine} bars={bars} more={trades.length - 1} qty={qty} /> : <p className="pb-why">The script does not enter within five candles of your mark{trades.length ? `; it makes ${trades.length} trade${trades.length === 1 ? "" : "s"} elsewhere that day` : ""}.</p>)}
         </div>
       )}
     </section>
@@ -393,7 +462,7 @@ interface Drawn {
   far: boolean;
 }
 /** The marks over the chart, placed again whenever the chart paints. */
-function Layer({ plot, painted, bars, marks, on, draws, steps, onPick, onPlace, onDraw, onHover }: { plot: Plot; painted: React.RefObject<() => void>; bars: ChartBar[]; marks: StrategyMark[]; on: string; draws: Tool | null; steps: Viewing["steps"]; onPick: (id: string) => void; onPlace: (m: StrategyMark) => void; onDraw: (d: Drawn) => void; onHover: (i: number | null) => void }) {
+function Layer({ plot, painted, bars, marks, on, draws, steps, trades, mine, onPick, onPlace, onDraw, onHover }: { plot: Plot; painted: React.RefObject<() => void>; bars: ChartBar[]; marks: StrategyMark[]; on: string; draws: Tool | null; steps: Viewing["steps"]; trades: DrawnTrade[]; mine: DrawnTrade | undefined; onPick: (id: string) => void; onPlace: (m: StrategyMark) => void; onDraw: (d: Drawn) => void; onHover: (i: number | null) => void }) {
   const [, tick] = useState(0);
   const [live, setLive] = useState<StrategyMark | null>(null);
   const [drawn, setDrawn] = useState<Drawn | null>(null);
@@ -494,6 +563,9 @@ function Layer({ plot, painted, bars, marks, on, draws, steps, onPick, onPlace, 
   const { w, h } = plot.size();
   return (
     <svg ref={svg} width={w} height={h} className={`pb-layer ${draws ? "pb-pen" : ""}`}>
+      {trades.map((t) => (
+        <TradeShape key={`${t.in}${t.side}`} t={t} main={t === mine} x={plot.x} y={plot.y} w={w} />
+      ))}
       {/* The one chosen last, over the others: where arrows meet, its ends are the ones to take hold of. */}
       {[...marks.entries()].sort((a, b) => Number(a[1].id === on) - Number(b[1].id === on)).map(([i, was]) => {
         const m = live?.id === was.id ? live : was;
@@ -502,6 +574,28 @@ function Layer({ plot, painted, bars, marks, on, draws, steps, onPick, onPlace, 
         const now = on === m.id;
         const move = m.kind === "move";
         const size = m.width ?? 2;
+        const beside = [m.note, m.labels?.join(", ")].filter(Boolean).join(" · ");
+        const said = beside && (
+          <tspan className="pb-said" dx="6">
+            {beside.length > 48 ? `${beside.slice(0, 47)}…` : beside}
+          </tspan>
+        );
+        if (m.kind === "area") {
+          const [cx, cy, rx, ry] = [(x1 + x2) / 2, (y1 + y2) / 2, Math.max(6, Math.abs(x2 - x1) / 2), Math.max(6, Math.abs(y2 - y1) / 2)];
+          const sides: [Part, number, number][] = [["left", cx - rx, cy], ["right", cx + rx, cy], ["top", cx, cy - ry], ["bottom", cx, cy + ry]];
+          return (
+            <g key={m.id} className={`pb-mark ${now ? "on" : ""}`} data-mark={i + 1} onPointerDown={(e) => grab(e, m, "body")}>
+              {/* Taken by its edge or its number: the chart under it can still be dragged. */}
+              <ellipse cx={cx} cy={cy} rx={rx} ry={ry} fill="none" stroke="transparent" strokeWidth="14" pointerEvents="stroke" />
+              <ellipse cx={cx} cy={cy} rx={rx} ry={ry} fill={colorOf(m)} fillOpacity={now ? 0.12 : 0.06} stroke={colorOf(m)} strokeWidth={size} strokeDasharray={dashOf(styleOf(m), size)} pointerEvents="none" />
+              <text x={Math.max(4, cx - rx * 0.7)} y={cy - ry - 7} className="pb-num pb-grab" style={{ fontSize: 16 + size * 3 }} fill={m.color ?? "#5ec8e5"}>
+                {i + 1}
+                {said}
+              </text>
+              {now && !draws && sides.map(([part, hx, hy]) => <circle key={part} className="pb-end" data-end={part} cx={hx} cy={hy} r="6" stroke={colorOf(m)} onPointerDown={(e) => grab(e, m, part)} />)}
+            </g>
+          );
+        }
         // A point is an arrow to the candle, from the side with more room.
         const under = y1 < h / 2;
         const long = 34 + size * 6;
@@ -509,18 +603,16 @@ function Layer({ plot, painted, bars, marks, on, draws, steps, onPick, onPlace, 
         // Its number and note on the side the arrow leaves free: above it, to the left of one that rises.
         const falls = move && (by - ay) * (bx - ax) > 0;
         const [lx, ly] = move ? [(ax + bx) / 2 + (falls ? 4 + size : -4 - size), (ay + by) / 2 - 4 - size] : [ax - 5 - size, ay + (under ? 12 : -2)];
+        // At the left edge there is no room to end there: it begins at the arrow instead.
+        const cut = !falls && lx < 24 + Math.min(48, beside.length) * 6.2;
         return (
           <g key={m.id} className={`pb-mark ${now ? "on" : ""}`} data-mark={i + 1} onPointerDown={(e) => grab(e, m, "body")}>
             {now && <line x1={ax} y1={ay} x2={bx} y2={by} stroke={colorOf(m)} strokeWidth={size + 8} strokeLinecap="round" opacity="0.18" />}
             <line x1={ax} y1={ay} x2={bx} y2={by} stroke="transparent" strokeWidth="16" />
             <Arrow at={[ax, ay, bx, by]} color={colorOf(m)} size={size} style={styleOf(m)} />
-            <text x={lx} y={ly} className="pb-num" textAnchor={falls ? "start" : "end"} style={{ fontSize: 16 + size * 3 }} fill={m.kind === "move" || m.kind === "point" ? (m.color ?? "#5ec8e5") : colorOf(m)}>
+            <text x={cut ? Math.max(4, ax + 8) : lx} y={cut ? ay + (move ? 16 : 0) : ly} className="pb-num" textAnchor={falls || cut ? "start" : "end"} style={{ fontSize: 16 + size * 3 }} fill={m.kind === "move" || m.kind === "point" ? (m.color ?? "#5ec8e5") : colorOf(m)}>
               {i + 1}
-              {m.note && (
-                <tspan className="pb-said" dx="6">
-                  {m.note.length > 40 ? `${m.note.slice(0, 39)}…` : m.note}
-                </tspan>
-              )}
+              {said}
             </text>
             {now && !draws && move && ([["from", ax, ay], ["to", bx, by]] as const).map(([part, cx, cy]) => <circle key={part} className="pb-end" data-end={part} cx={cx} cy={cy} r="6" stroke={colorOf(m)} onPointerDown={(e) => grab(e, m, part)} />)}
           </g>
@@ -537,8 +629,79 @@ function Layer({ plot, painted, bars, marks, on, draws, steps, onPick, onPlace, 
           </g>
         );
       })}
+      {drawn && draws === "area" && drawn.far && <ellipse cx={(plot.x(drawn.i) + plot.x(drawn.i2)) / 2} cy={(plot.y(drawn.p) + plot.y(drawn.p2)) / 2} rx={Math.abs(plot.x(drawn.i2) - plot.x(drawn.i)) / 2} ry={Math.abs(plot.y(drawn.p2) - plot.y(drawn.p)) / 2} fill="none" stroke="#fde3b0" strokeWidth="2" />}
       {drawn && draws === "draw" && drawn.far && Math.abs(drawn.i2 - drawn.i) >= 2 && <Arrow at={[plot.x(drawn.i), plot.y(drawn.p), plot.x(drawn.i2), plot.y(drawn.p2)]} color="#fde3b0" size={2} style="solid" />}
     </svg>
+  );
+}
+const dashOf = (style: "solid" | "dashed" | "dotted", size: number) => (style === "dashed" ? `${size * 3} ${size * 3}` : style === "dotted" ? `0.1 ${size * 2.5}` : undefined);
+/** A trade as it would be drawn by hand: what is at risk in red, what there is to gain in green, from the fill to the way out. */
+function TradeShape({ t, main, x, y, w }: { t: DrawnTrade; main: boolean; x: (i: number) => number; y: (p: number) => number; w: number }) {
+  const [x1, x2] = [x(t.in), Math.max(x(t.in) + 4, x(t.out))];
+  if (x2 < 0 || x1 > w) return null;
+  const up = t.side === "long";
+  const [ye, yx] = [y(t.entry), y(t.exit)];
+  const box = (p: number, color: string) => <rect x={x1} y={Math.min(ye, y(p))} width={x2 - x1} height={Math.max(1, Math.abs(y(p) - ye))} fill={color} opacity={main ? 0.2 : 0.09} />;
+  const tip = (cx: number, cy: number, d: number) => `M${cx - 5} ${cy + 9 * d}L${cx} ${cy}L${cx + 5} ${cy + 9 * d}Z`;
+  return (
+    <g className="pb-trade" data-trade={main ? "main" : "other"} pointerEvents="none">
+      {t.aim !== undefined && box(t.aim, "#26a69a")}
+      {t.stop !== undefined && box(t.stop, "#ef5350")}
+      <line x1={x1} y1={ye} x2={x2} y2={yx} stroke={t.pl > 0 ? "#6ee7b7" : "#fca5a5"} strokeWidth={main ? 1.5 : 1} strokeDasharray="3 3" />
+      <path d={tip(x1, ye, up ? 1 : -1)} fill={up ? "#4ade80" : "#f87171"} opacity={main ? 1 : 0.6} />
+      <circle cx={x2} cy={yx} r={main ? 4 : 3} fill="#0f1419" stroke={t.pl > 0 ? "#6ee7b7" : "#fca5a5"} strokeWidth="1.5" />
+      {main && (
+        <text x={x2 + 8} y={ye} className="pb-rr">
+          {t.stop !== undefined && (
+            <tspan x={x2 + 8} y={y(t.stop) + 4} fill="#fca5a5">
+              stop {t.stop.toFixed(2)}, {cents(t.risk!)}
+            </tspan>
+          )}
+          {t.aim !== undefined && (
+            <tspan x={x2 + 8} y={y(t.aim) + 4} fill="#6ee7b7">
+              {t.aimAt} {t.aim.toFixed(2)}, {cents(t.reward!)}
+            </tspan>
+          )}
+        </text>
+      )}
+    </g>
+  );
+}
+function Trade({ t, bars, more, qty }: { t: DrawnTrade; bars: ChartBar[]; more: number; qty: number }) {
+  const ratio = t.risk && t.risk > 0 && t.reward !== undefined ? t.reward / t.risk : undefined;
+  return (
+    <p className="pb-tradeline">
+      <b>{t.side === "long" ? "Buys" : "Shorts"}</b> at {t.entry.toFixed(2)}, the open of {startsAt(bars[t.in]!.time)}, decided when {startsAt(bars[t.decided]!.time)} closed.{" "}
+      {t.risk !== undefined && (
+        <>
+          Risks <span className="pb-lose">{cents(t.risk)}</span>
+          {t.reward !== undefined && (
+            <>
+              {" "}
+              to make <span className="pb-win">{cents(t.reward)}</span>
+              {ratio !== undefined && <> (1 to {ratio.toFixed(1)})</>}
+            </>
+          )}
+          .{" "}
+        </>
+      )}
+      {t.side === "long" ? "Sells" : "Covers"} at {t.exit.toFixed(2)}, the open of {startsAt(bars[t.out]!.time)}: <span className={t.pl > 0 ? "pb-win" : "pb-lose"}>{money(t.pl)}</span> on {qty.toLocaleString("en-US")} shares after costs ({t.exitWhy}).
+      {ratio !== undefined && ratio < 1 && <span className="pb-why"> It risks more than it can make.</span>}
+      {more > 0 && <span className="pb-why"> {more} more trade{more === 1 ? "" : "s"} that day.</span>}
+    </p>
+  );
+}
+/** A label of the list, or one's own. */
+function Labels({ onAdd }: { onAdd: (l: string) => void }) {
+  const all = LABELS.flatMap((g) => g.items);
+  const add = (s: string) => s.trim() && onAdd(s.trim().slice(0, 40));
+  return (
+    <>
+      <input className="pb-note pb-newlabel" list="pb-labels" aria-label="Add a label" placeholder="+ label" maxLength={40} onChange={(e) => all.includes(e.target.value) && add(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add(e.currentTarget.value)} />
+      <datalist id="pb-labels">
+        {LABELS.flatMap((g) => g.items.map((i) => <option key={i} value={i} label={g.group} />))}
+      </datalist>
+    </>
   );
 }
 function Arrow({ at: [x1, y1, x2, y2], color, size, style }: { at: [number, number, number, number]; color: string; size: number; style: "solid" | "dashed" | "dotted" }) {
@@ -546,7 +709,7 @@ function Arrow({ at: [x1, y1, x2, y2], color, size, style }: { at: [number, numb
   const tip = (d: number) => `${(x2 - (7 + size * 2.5) * Math.cos(a + d)).toFixed(1)} ${(y2 - (7 + size * 2.5) * Math.sin(a + d)).toFixed(1)}`;
   return (
     <g fill="none" stroke={color} strokeWidth={size} strokeLinecap="round" strokeLinejoin="round" pointerEvents="none">
-      <line x1={x1} y1={y1} x2={x2} y2={y2} strokeDasharray={style === "dashed" ? `${size * 3} ${size * 3}` : style === "dotted" ? `0.1 ${size * 2.5}` : undefined} />
+      <line x1={x1} y1={y1} x2={x2} y2={y2} strokeDasharray={dashOf(style, size)} />
       <path d={`M${tip(0.5)}L${x2.toFixed(1)} ${y2.toFixed(1)}L${tip(-0.5)}`} />
     </g>
   );

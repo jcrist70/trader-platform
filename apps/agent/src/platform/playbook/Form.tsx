@@ -2,11 +2,12 @@
  * The playbook as a form (0.33.0): every line of the text is a row with lists to choose from. A row changes its own line
  * and no other, so remarks and what the form has no lists for stay as they are written.
  */
+import { EVENTS, eventText } from "../../../packages/strategies/src/playbook/events.js";
 import { atomText, type Atom, condition, condText, type Cond, type Level, levelText, lineKind, type LineKind } from "../../../packages/strategies/src/playbook/lang.js";
 
 const LEVELS: [string, Level][] = [
   ["upper band", { k: "upper" }], ["middle", { k: "middle" }], ["lower band", { k: "lower" }], ["ema 9", { k: "ema", n: 9 }], ["ema 20", { k: "ema", n: 20 }], ["ema 100", { k: "ema", n: 100 }], ["vwap", { k: "vwap" }],
-  ["high of day", { k: "dayhigh" }], ["low of day", { k: "daylow" }], ["premarket high", { k: "prehigh" }], ["premarket low", { k: "prelow" }], ["pattern high", { k: "pathigh" }], ["pattern low", { k: "patlow" }],
+  ["high of day", { k: "dayhigh" }], ["low of day", { k: "daylow" }], ["premarket high", { k: "prehigh" }], ["premarket low", { k: "prelow" }], ["opening 15 high", { k: "orhigh", n: 15 }], ["opening 15 low", { k: "orlow", n: 15 }], ["opening price", { k: "sopen" }], ["swing high", { k: "swinghigh" }], ["swing low", { k: "swinglow" }], ["round number", { k: "round" }], ["pullback high", { k: "pullhigh" }], ["pullback low", { k: "pulllow" }], ["pattern high", { k: "pathigh" }], ["pattern low", { k: "patlow" }],
 ];
 const SERIES: [string, Level][] = [["close", { k: "close" }], ["high", { k: "high" }], ["low", { k: "low" }], ["rsi 14", { k: "rsi", n: 14 }], ["macd", { k: "macd" }], ...LEVELS.slice(0, 9)];
 const mid: Level = { k: "middle" };
@@ -18,6 +19,14 @@ const MAKE: [string, string, () => Atom][] = [
   ["turn", "turns at", () => ({ w: "turn", at: mid, from: "below" })],
   ["walk", "walks", () => ({ w: "walk", at: { k: "upper" }, n: 3 })],
   ["hold", "holds", () => ({ w: "hold", side: "above", at: { k: "ema", n: 9 }, n: 3 })],
+  ["stay", "holds at", () => ({ w: "stay", at: mid, n: 5, by: atr(0.5) })],
+  ["drift", "drifts, slowly", () => ({ w: "drift", up: false, n: 8 })],
+  ["retrace", "gives back part of the move", () => ({ w: "retrace", up: true, min: 50 })],
+  ["retest", "retests", () => ({ w: "retest", at: { k: "vwap" }, from: "above" })],
+  ["reclaim", "reclaims or loses", () => ({ w: "reclaim", at: { k: "vwap" }, up: true })],
+  ["fail", "fails to break", () => ({ w: "fail", at: { k: "dayhigh" }, up: true })],
+  ["row", "candles in a row", () => ({ w: "row", up: true, n: 3 })],
+  ["event", "a thing by its name", () => ({ w: "event", id: "hammer", up: true })],
   ["plateau", "goes flat", () => ({ w: "plateau", n: 6, by: atr(1) })],
   ["move", "rises or falls", () => ({ w: "move", up: true, by: atr(2), n: 10 })],
   ["extreme", "new high or low", () => ({ w: "extreme", high: true, n: 20 })],
@@ -76,7 +85,32 @@ function AtomRow({ a, onChange }: { a: Atom; onChange: (a: Atom) => void }) {
       </select>
       {a.w === "hold" && <Choice label="side" value={a.side} of={[["above", "above"], ["below", "below"]]} onChange={(side) => onChange({ ...a, side })} />}
       {"at" in a && <Pick label="which line" value={a.at} from={LEVELS} onChange={(at) => onChange({ ...a, at } as Atom)} />}
-      {(a.w === "bounce" || a.w === "turn") && <Choice label="from" value={a.from ?? "above"} of={[["above", "from above"], ["below", "from below"]]} onChange={(from) => onChange({ ...a, from })} />}
+      {a.w === "event" && (
+        <select aria-label="Which" value={eventText(a.id, a.up)} onChange={(e) => {
+          const x = EVENTS.find((k) => k.up === e.target.value || k.down === e.target.value)!;
+          onChange({ ...a, id: x.id, up: x.up === e.target.value });
+        }}>
+          {[...new Set(EVENTS.map((x) => x.group))].map((g) => (
+            <optgroup key={g} label={g}>
+              {EVENTS.filter((x) => x.group === g).flatMap((x) => (x.down ? [x.up, x.down] : [x.up])).map((t) => (
+                <option key={t}>{t}</option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+      )}
+      {a.w === "drift" && <Choice label="direction" value={a.up ? "up" : "down"} of={[["up", "up"], ["down", "down"]]} onChange={(v) => onChange({ ...a, up: v === "up" })} />}
+      {a.w === "row" && <Choice label="colour" value={a.up ? "green" : "red"} of={[["green", "green"], ["red", "red"]]} onChange={(v) => onChange({ ...a, up: v === "green" })} />}
+      {a.w === "reclaim" && <Choice label="which way" value={a.up ? "up" : "down"} of={[["up", "reclaims it"], ["down", "loses it"]]} onChange={(v) => onChange({ ...a, up: v === "up" })} />}
+      {a.w === "fail" && <Choice label="which way" value={a.up ? "up" : "down"} of={[["up", "above it"], ["down", "below it"]]} onChange={(v) => onChange({ ...a, up: v === "up" })} />}
+      {a.w === "retrace" && (
+        <>
+          <Choice label="of what" value={a.up ? "up" : "down"} of={[["up", "of a rise"], ["down", "of a fall"]]} onChange={(v) => onChange({ ...a, up: v === "up" })} />
+          <Count label="at least, percent" value={a.min} step={5} onChange={(min) => onChange({ ...a, min: Math.round(min) })} />
+          <span>% or more</span>
+        </>
+      )}
+      {(a.w === "bounce" || a.w === "turn" || a.w === "retest") && <Choice label="from" value={a.from ?? "above"} of={[["above", "from above"], ["below", "from below"]]} onChange={(from) => onChange({ ...a, from })} />}
       {a.w === "move" && <Choice label="direction" value={a.up ? "up" : "down"} of={[["up", "rises"], ["down", "falls"]]} onChange={(v) => onChange({ ...a, up: v === "up" })} />}
       {a.w === "extreme" && <Choice label="high or low" value={a.high ? "high" : "low"} of={[["high", "new high of"], ["low", "new low of"]]} onChange={(v) => onChange({ ...a, high: v === "high" })} />}
       {a.w === "candle" && <Choice label="colour" value={a.up ? "green" : "red"} of={[["green", "green"], ["red", "red"]]} onChange={(v) => onChange({ ...a, up: v === "green" })} />}
@@ -102,7 +136,7 @@ function AtomRow({ a, onChange }: { a: Atom; onChange: (a: Atom) => void }) {
       )}
       {candles && (
         <>
-          {a.w === "walk" || a.w === "hold" || a.w === "plateau" || a.w === "trend" ? <span>for</span> : a.w === "move" ? <span>in</span> : null}
+          {a.w === "walk" || a.w === "hold" || a.w === "stay" || a.w === "drift" || a.w === "plateau" || a.w === "trend" ? <span>for</span> : a.w === "move" ? <span>in</span> : null}
           {candles}
           <span>candles</span>
         </>
@@ -112,13 +146,13 @@ function AtomRow({ a, onChange }: { a: Atom; onChange: (a: Atom) => void }) {
   );
 }
 
-const TITLES: Partial<Record<LineKind, string>> = { bands: "Bands", entries: "Entries", flat: "Flat at", most: "At most", wait: "Wait", turn: "Turn round", mirrored: "And the other way round", stop: "Stop", target: "Target", repeat: "Repeat stages" };
+const TITLES: Partial<Record<LineKind, string>> = { bands: "Bands", match: "Look for it", entries: "Entries", flat: "Flat at", most: "At most", wait: "Wait", turn: "Turn round", mirrored: "And the other way round", stop: "Stop", target: "Target", repeat: "Repeat stages" };
 const COND: Partial<Record<LineKind, string>> = { over: "Start over if", back: "Back to", only: "Only if", exit: "Out if", expect: "Expect" };
 /** Lines that take a condition: what stands before it and after it in the text. */
 function split(kind: LineKind, s: string): { head: string; cond: string; tail: string } {
   if (kind === "stage" || kind === "expect") {
-    const m = /^(.*?)((?:,? within \d+ candles?)?)$/.exec(s)!;
-    return { head: "", cond: m[1]!, tail: m[2]! };
+    const m = /^((?:(?:exactly|closely|loosely|very loosely) )?)(.*?)((?:,? within \d+ candles?)?)$/.exec(s)!;
+    return { head: m[1]!, cond: m[2]!, tail: m[3]! };
   }
   if (kind === "back") {
     const m = /^(\d+ if )(.+)$/.exec(s);

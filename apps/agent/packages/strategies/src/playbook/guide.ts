@@ -1,16 +1,26 @@
+import { EVENTS } from "./events.js";
+
 /** The playbook's words, once (0.33.0): the editor shows them, and the coach is told them. */
 export const WORDS: { group: string; lines: [string, string][] }[] = [
   { group: "Moves, for stages", lines: [
-    ["touch upper band", "the candle reaches it; also middle, lower band, ema 9, sma 20, vwap, high of day, low of day, premarket high, a price"],
+    ["touch upper band", "the candle reaches it; also middle, lower band, ema 9, sma 20, vwap, high of day, low of day, premarket high, opening 15 high, opening price, swing high, swing low, round number, a price"],
     ["near middle by 0.3 atr", "comes that close"],
     ["bounce at middle from above by 0.3 atr", "comes that close to it, stays on its side and turns back; near bounces count"],
     ["turn at middle from below", "reaches it and closes back, on one candle or over two"],
     ["walk upper band for 5 candles", "touches it candle after candle; one miss is allowed"],
     ["hold above ema 9 for 5 candles", "every close on that side"],
+    ["hold at middle for 5 candles by 0.5 atr", "stays around it, on either side"],
+    ["drift down for 10 candles", "slowly, without a jump: a slow pullback; or drift up"],
+    ["pull back 50%", "gives back that much of the rise so far; also pull back 30% to 60%; after a fall, bounce back 50%"],
+    ["retest vwap from above", "went through it, got an ATR away, and is back at it"],
+    ["reclaim vwap", "closes back above it after three closes below; or lose vwap"],
+    ["failed break above high of day", "goes past it and closes back within three candles: a trap, a stop run; or below low of day"],
+    ["3 green candles in a row", "or red"],
     ["plateau for 6 candles by 1 atr", "closes stay within that range"],
     ["rise 2 atr in 10 candles", "or fall"],
     ["new high of 20 candles", "or new low of"],
   ] },
+  ...[...new Set(EVENTS.map((e) => e.group))].map((g) => ({ group: `${g}, by name`, lines: EVENTS.filter((e) => e.group === g).map((e): [string, string] => [e.up, `${e.what}${e.down ? `; the other way, ${e.down}` : ""}`]) })),
   { group: "Comparing", lines: [
     ["close above ema 9", "above, below, at or above, at or below, crosses above, crosses below; with + 0.05 or - 0.5 atr after a level"],
     ["rsi 14 below 40", "also macd, and close change 10 above 1 atr"],
@@ -26,7 +36,9 @@ export const WORDS: { group: string; lines: [string, string][] }[] = [
     ["start over if close below middle, before stage 4", "forgets it all; without 'before', at any stage"],
     ["back to 1 if holding long", "keeps the stages up to there"],
     ["only if rsi 14 above 60", "checked when the last stage comes"],
-    ["stop pattern high + 0.02", "or stop 0.10, stop 1 atr"],
+    ["stop pullback low - 0.02", "the lowest since the pattern's high; for a short, stop pullback high + 0.02"],
+    ["stop pattern high + 0.02", "of the whole pattern; stop pattern low since 2 - 0.02 counts from stage 2 on; or stop 0.10, stop 1 atr"],
+    ["2 loosely touch middle", "one stage looked for more or less exactly than the rest"],
     ["target 2 x risk", "or target 0.30, target 2 atr"],
     ["exit if touch lower band", "as many as you like; any is enough"],
     ["expect touch lower band within 30 candles", "what should follow: Find counts how often it did"],
@@ -34,6 +46,7 @@ export const WORDS: { group: string; lines: [string, string][] }[] = [
   ] },
   { group: "Above the first setup, for all of them", lines: [
     ["bands 20 2", "the Bollinger Bands: length and width"],
+    ["match loosely", "how exactly the pattern is looked for: exactly, closely, loosely, very loosely, or match within 0.3 atr. Near enough counts as there, some candles may miss, a stage may come later. Ways out, stops, targets, times and fills stay exact"],
     ["entries 09:45 to 15:30", "New York time"],
     ["flat at 15:55", ""],
     ["at most 5 trades a day", ""],
@@ -49,6 +62,7 @@ description: Short when a walk up the band goes flat
 qty: 100
 ---
 bands 20 2
+match closely
 flat at 15:55
 
 setup walk then fade, short
@@ -59,11 +73,11 @@ setup walk then fade, short
   4 plateau for 6 candles by 1 atr
   5 close below ema 9, within 10 candles
   start over if close below middle, before stage 5
-  stop pattern high + 0.02
+  stop pullback high + 0.02
   exit if touch lower band
   expect touch lower band within 30 candles
 \`\`\`
 - How a playbook runs: one line, one thing. A stage can only come on a later candle than the one before it; "within N candles" after a stage makes it start over when it is late. Conditions join with "and" / "or", and "not" goes before one. A setup without long or short is only looked for. Every setup that trades needs a way out. Anything after # is a remark.
 - Its words, and nothing else: ${WORDS.map((g) => `${g.group}: ${g.lines.map(([l, w]) => (w ? `"${l}" (${w})` : `"${l}"`)).join("; ")}`).join(". ")}.
-- A playbook can come from a drawing: numbered marks on a real day, listed on their screen with how each was read. Keep to what they drew; when a stage is not found where it was drawn, loosen that stage.
+- A playbook can come from a drawing: numbered marks on a real day, listed on their screen with how each was read. Keep to what they drew; when a stage is not found where it was drawn, loosen that stage. Day traders do not mean exact numbers: prefer "match closely" or "match loosely" to stretching the numbers of every line, and never loosen what gets them out.
 - Find looks for the setup on their stored days. Read its result with them in this order: is it found at all, and at which stage does it stop; does what they expect follow more often than from any candle on that side of the middle band (if the ranges overlap, say that it is not shown to add anything); then what went with success. What goes with it was picked on the earlier days and counted again on the later ones: suggest a line as an "only if" only when it scores above what luck alone reaches and still helps on the later days, one at a time, and say how many times it rests on. If nothing passes, say so plainly, and suggest another idea of theirs to look at rather than more filters.`;

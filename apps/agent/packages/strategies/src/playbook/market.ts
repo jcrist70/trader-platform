@@ -5,7 +5,8 @@
  */
 import type { ChartBar } from "@ta/shared";
 import { bollingerAt, emaSeries, macdSeries, rsiSeries, smaAt } from "../indicators.js";
-import type { Atom, Cond, Dist, Level } from "./lang.js";
+import { eventOf, SWING } from "./events.js";
+import { type Atom, type Cond, type Dist, type Level, LINE } from "./lang.js";
 
 const ny = new Intl.DateTimeFormat("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 /** New York time at which a one-minute candle is finished, HH:MM. */
@@ -19,6 +20,10 @@ export interface Around {
   after: number;
   /** The candle the pattern began on. */
   from: number;
+  /** The candle each stage began on, by its number. */
+  starts?: readonly (number | undefined)[];
+  /** How much is given away, in ATRs (0.35.0). Below 0: more than what is written is asked. */
+  give?: number;
   held: number;
   last: "long" | "short" | null;
   past: (setup: string, n: number) => boolean;
@@ -141,6 +146,39 @@ export class Market {
         return this.open ? Math.max(...this.bars.slice(0, this.open).map((x) => x.high)) : NaN;
       case "prelow":
         return this.open ? Math.min(...this.bars.slice(0, this.open).map((x) => x.low)) : NaN;
+      // The first minutes' high and low, once they are over.
+      case "orhigh":
+      case "orlow": {
+        const until = (this.bars[this.open]?.time ?? 0) + l.n! * 60;
+        if (j < this.open || b.time < until) return NaN;
+        const s = this.series(`${l.k}${l.n}`, () => {
+          const w = this.bars.slice(this.open).filter((x) => x.time < until);
+          return [l.k === "orhigh" ? Math.max(...w.map((x) => x.high)) : Math.min(...w.map((x) => x.low))];
+        });
+        return s[0]!;
+      }
+      case "sopen":
+        return j >= this.open ? (this.bars[this.open]?.open ?? NaN) : NaN;
+      case "swinghigh":
+      case "swinglow": {
+        const at = this.swings(j - 1, l.k === "swinghigh").at(-1);
+        return at === undefined ? NaN : l.k === "swinghigh" ? this.bars[at]!.high : this.bars[at]!.low;
+      }
+      // Every half dollar under 20, every dollar under 100, every five above.
+      case "round": {
+        const by = b.close < 20 ? 0.5 : b.close < 100 ? 1 : 5;
+        return Math.round(b.close / by) * by;
+      }
+      // A pullback begins at the pattern's farthest candle: its low is the lowest since the high, and the other way round.
+      case "pulllow":
+      case "pullhigh": {
+        const w = this.bars.slice(from, j + 1);
+        const low = l.k === "pulllow";
+        let top = 0;
+        w.forEach((x, i) => (low ? x.high >= w[top]!.high : x.low <= w[top]!.low) && (top = i));
+        const after = w.slice(Math.min(top + 1, w.length - 1));
+        return low ? Math.min(...after.map((x) => x.low)) : Math.max(...after.map((x) => x.high));
+      }
       case "pathigh":
         return Math.max(...this.bars.slice(from, j + 1).map((x) => x.high));
       case "patlow":
@@ -153,6 +191,21 @@ export class Market {
         return NaN;
     }
   }
+  /** Candles that stand out from the three on either side of them, up to j, as they are known at j. */
+  swings(j: number, high: boolean): number[] {
+    const all = this.series(high ? "swinghighs" : "swinglows", () => {
+      const out: number[] = [];
+      const v = (k: number) => (high ? this.bars[k]!.high : -this.bars[k]!.low);
+      for (let i = SWING; i < this.bars.length - SWING; i++) {
+        let stands = true;
+        // Two alike count once, as the first.
+        for (let k = 1; k <= SWING && stands; k++) stands = v(i) > v(i - k) && v(i) >= v(i + k);
+        if (stands) out.push(i);
+      }
+      return out;
+    });
+    return all.filter((i) => i + SWING <= j);
+  }
   size(d: Dist, j: number): number {
     return d.unit === "atr" ? d.v * this.atr(j) : d.v;
   }
@@ -162,36 +215,42 @@ export class Market {
     return l.change ? v - (this.raw(l, j - l.change, from) + (l.add ? this.size(l.add, j) : 0)) : v;
   }
 
-  /** The upper band is touched from below and the lower from above, however far the candle goes; other lines by being crossed. */
-  touch(at: Level, j: number, from = 0): boolean {
+  /** The upper band is touched from below and the lower from above, however far the candle goes; other lines by being crossed. `give`: near enough. */
+  touch(at: Level, j: number, from = 0, give = 0): boolean {
     const b = this.bars[j]!;
     const v = this.value(at, j, from);
-    if (at.k === "upper") return b.high >= v;
-    if (at.k === "lower") return b.low <= v;
-    if (b.low <= v && b.high >= v) return true;
+    const by = give ? give * this.atr(j) : 0;
+    if (at.k === "upper") return b.high >= v - by;
+    if (at.k === "lower") return b.low <= v + by;
+    if (b.low <= v + Math.max(0, by) && b.high >= v - Math.max(0, by)) return true;
     const p = this.bars[j - 1];
     const w = this.value(at, j - 1, from);
     return !!p && ((p.close < w && b.close > v) || (p.close > w && b.close < v));
   }
-  near(at: Level, by: Dist, j: number, from = 0): boolean {
+  near(at: Level, by: Dist, j: number, from = 0, give = 0): boolean {
     const b = this.bars[j]!;
     const v = this.value(at, j, from);
     const d = b.low > v ? b.low - v : b.high < v ? v - b.high : Number.isFinite(v) ? 0 : NaN;
-    return d <= this.size(by, j);
+    return d <= this.size(by, j) + (give ? give * this.atr(j) : 0);
   }
   /**
    * Candles walked along a line so far, counted after `after`: from a touch on; one candle away from it is still
    * walking, two in a row are not, nor is one that goes back to the middle band. Lines other than the outer bands are
-   * walked by staying within half an ATR of them.
+   * walked by staying within half an ATR of them. Loosely, two or three candles in a row may be away.
    */
-  walked(at: Level, j: number, after: number, from = 0): number {
+  walked(at: Level, j: number, after: number, from = 0, give = 0): number {
     const outer = at.k === "upper" || at.k === "lower";
-    const on = (k: number) => (outer ? this.touch(at, k, from) : this.near(at, { v: 0.5, unit: "atr" }, k, from));
+    const on = (k: number) => (outer ? this.touch(at, k, from, give) : this.near(at, { v: 0.5, unit: "atr" }, k, from, give));
     const back = (k: number) => outer && (at.k === "lower" ? this.bars[k]!.high >= this.band(k).middle : this.bars[k]!.low <= this.band(k).middle);
+    const may = 1 + (give >= 0.35 ? 1 : 0) + (give >= 0.6 ? 1 : 0);
     let n = 0;
+    let away = 0;
     for (let k = Math.max(after + 1, this.open, 0); k <= j; k++) {
-      if (n) n = back(k) || (!on(k) && !on(k - 1)) ? 0 : n + 1;
-      else if (on(k)) n = 1;
+      if (n) {
+        away = on(k) ? 0 : away + 1;
+        // Looked for loosely, a candle that ends one walk may begin the next.
+        n = back(k) || away > may ? (give > 0 && on(k) ? 1 : 0) : n + 1;
+      } else if (on(k)) [n, away] = [1, 0];
     }
     return n && on(j) ? n : 0;
   }
@@ -199,23 +258,30 @@ export class Market {
   atom(a: Atom, j: number, x: Around): boolean {
     const b = this.bars[j]!;
     const p = this.bars[j - 1];
-    const v = (l: Level, k = j) => this.value(l, k, x.from);
+    const from = (l: Level) => (l.since ? (x.starts?.[l.since] ?? x.from) : x.from);
+    const v = (l: Level, k = j) => this.value(l, k, from(l));
     const first = Math.max(x.after, 0);
+    /** What is given away: a distance, and a share of what is asked. */
+    const g = x.give ?? 0;
+    const G = g ? g * this.atr(j) : 0;
+    const share = Math.max(0.1, 1 - 0.6 * g);
+    /** So many candles of n have to do it. */
+    const enough = (n: number) => (g > 0 ? Math.max(1, Math.ceil(n * share - 1e-9)) : n);
     switch (a.w) {
       case "touch":
-        return this.touch(a.at, j, x.from);
+        return this.touch(a.at, j, from(a.at), g);
       case "near":
-        return this.near(a.at, a.by, j, x.from);
+        return this.near(a.at, a.by, j, from(a.at), g);
       case "turn": {
         if (!p) return false;
         const [now, was] = [v(a.at), v(a.at, j - 1)];
         const below = a.from ? a.from === "below" : p.close < was || (p.close === was && b.open < now);
-        return below ? (b.high >= now && b.close < now) || (p.close >= was && b.close < now) : (b.low <= now && b.close > now) || (p.close <= was && b.close > now);
+        return below ? (b.high >= now - G && b.close < now) || (p.close >= was && b.close < now) : (b.low <= now + G && b.close > now) || (p.close <= was && b.close > now);
       }
       case "bounce": {
         if (!p) return false;
         const now = v(a.at);
-        const d = this.size(a.by, j);
+        const d = this.size(a.by, j) + G;
         const above = a.from ? a.from === "above" : b.close > now;
         const two = j - 1 > x.after ? [p, b] : [b];
         // It was on that side already: coming through the line is not bouncing off it.
@@ -225,26 +291,92 @@ export class Market {
         if (before && (above ? before.close < v(a.at, j - 2) - d : before.close > v(a.at, j - 2) + d)) return false;
         return above ? Math.min(...two.map((k) => k.low)) <= now + d && b.close > now && b.close > p.close : Math.max(...two.map((k) => k.high)) >= now - d && b.close < now && b.close < p.close;
       }
+      case "retest": {
+        const above = a.from === "above";
+        const d = above ? 1 : -1;
+        const now = v(a.at);
+        if (!(d * (b.close - now) > 0) || !this.near(a.at, { v: 0.25, unit: "atr" }, j, from(a.at), g)) return false;
+        // Through it lately, an ATR away since, and back at it.
+        for (let k = j - 2; k > Math.max(this.open, j - 30); k--) {
+          const [q, r] = [this.bars[k]!, this.bars[k - 1]];
+          if (!r || !(d * (q.close - v(a.at, k)) > 0 && d * (r.close - v(a.at, k - 1)) <= 0)) continue;
+          return this.bars.slice(k, j).some((c, i) => d * ((above ? c.high : c.low) - v(a.at, k + i)) >= share * this.atr(j));
+        }
+        return false;
+      }
+      case "reclaim": {
+        const d = a.up ? 1 : -1;
+        if (j < 3 || !(d * (b.close - v(a.at)) > -Math.max(0, G))) return false;
+        const other = [1, 2, 3].filter((k) => d * (this.bars[j - k]!.close - v(a.at, j - k)) < 0).length;
+        // Exactly: three closes on the other side, and this one back.
+        return d * (this.bars[j - 1]!.close - v(a.at, j - 1)) < 0 && other >= (g >= 0.35 ? 2 : 3);
+      }
+      case "fail": {
+        if (j < 3) return false;
+        const d = a.up ? 1 : -1;
+        const at = v(a.at, j - 2);
+        const past = (k: number) => d * ((a.up ? this.bars[k]!.high : this.bars[k]!.low) - at) > -Math.max(0, G);
+        // From this side of it, past it, and closed back within three candles.
+        return d * (this.bars[j - 3]!.close - at) <= 0 && d * (b.close - at) < 0 && (past(j) || d * (p!.close - at) > 0);
+      }
       case "walk":
-        return this.walked(a.at, j, x.after, x.from) >= a.n;
+        return this.walked(a.at, j, x.after, from(a.at), g) >= enough(a.n);
       case "hold": {
         if (j - a.n + 1 < first) return false;
-        for (let k = j - a.n + 1; k <= j; k++) if (!(a.side === "above" ? this.bars[k]!.close > v(a.at, k) : this.bars[k]!.close < v(a.at, k))) return false;
-        return true;
+        let on = 0;
+        for (let k = j - a.n + 1; k <= j; k++) if (a.side === "above" ? this.bars[k]!.close > v(a.at, k) - G : this.bars[k]!.close < v(a.at, k) + G) on++;
+        return on >= enough(a.n);
       }
+      case "stay": {
+        if (j - a.n + 1 < first) return false;
+        const by = this.size(a.by, j) + G;
+        let on = 0;
+        for (let k = j - a.n + 1; k <= j; k++) if (Math.abs(this.bars[k]!.close - v(a.at, k)) <= by) on++;
+        return on >= enough(a.n) && Math.abs(b.close - v(a.at)) <= by;
+      }
+      // Slowly one way: some way made, at most 0.3 ATR a candle over all, and no single jump of more than 1.5.
+      case "drift": {
+        if (j - a.n + 1 < first) return false;
+        const d = a.up ? 1 : -1;
+        const c = this.bars.slice(j - a.n + 1, j + 1).map((k) => (d * k.close) / this.atr(j));
+        const net = c.at(-1)! - c[0]!;
+        let jump = 0;
+        for (let k = 1; k < c.length; k++) jump = Math.max(jump, c[k]! - c[k - 1]!);
+        return net >= Math.max(0.5, 0.04 * a.n) * share && net <= (0.3 * a.n) / share && jump <= 1.5 / share;
+      }
+      // How much of the move so far was given back: from its farthest point, against all of it.
+      case "retrace": {
+        const start = x.after < 0 ? Math.max(this.open, j - 60) : x.from;
+        const w = this.bars.slice(start, j + 1);
+        const far = (k: ChartBar) => (a.up ? k.high : -k.low);
+        const near = (k: ChartBar) => (a.up ? k.low : -k.high);
+        let top = 0;
+        w.forEach((k, i) => far(k) >= far(w[top]!) && (top = i));
+        if (top === w.length - 1) return false;
+        const all = far(w[top]!) - Math.min(...w.slice(0, top + 1).map(near));
+        const back = (100 * (far(w[top]!) - Math.min(...w.slice(top + 1).map(near)))) / all;
+        return all >= share * this.atr(j) && back >= a.min * share && (a.max === undefined || back <= a.max / share);
+      }
+      case "row": {
+        if (j - a.n + 1 < first) return false;
+        const w = this.bars.slice(j - a.n + 1, j + 1).filter((k) => (a.up ? k.close > k.open : k.close < k.open));
+        return w.length >= enough(a.n);
+      }
+      case "event":
+        return j > 0 && eventOf(a.id).is(this, j, a.up, g);
       case "plateau": {
         if (j - a.n + 1 < first) return false;
         const c = this.bars.slice(j - a.n + 1, j + 1).map((k) => k.close);
-        return Math.max(...c) - Math.min(...c) <= this.size(a.by, j);
+        return Math.max(...c) - Math.min(...c) <= this.size(a.by, j) + G;
       }
       case "move": {
         const w = this.bars.slice(Math.max(first, j - a.n + 1), j + 1);
-        return (a.up ? b.close - Math.min(...w.map((k) => k.low)) : Math.max(...w.map((k) => k.high)) - b.close) >= this.size(a.by, j);
+        return (a.up ? b.close - Math.min(...w.map((k) => k.low)) : Math.max(...w.map((k) => k.high)) - b.close) >= this.size(a.by, j) * share;
       }
       case "extreme": {
         if (j < a.n) return false;
         const w = this.bars.slice(j - a.n, j);
-        return a.high ? b.high > Math.max(...w.map((k) => k.high)) : b.low < Math.min(...w.map((k) => k.low));
+        return a.high ? b.high > Math.max(...w.map((k) => k.high)) - G : b.low < Math.min(...w.map((k) => k.low)) + G;
       }
       case "candle":
         return a.up ? b.close > b.open : b.close < b.open;
@@ -259,29 +391,43 @@ export class Market {
       case "pattern": {
         const n = j - x.from + 1;
         const tall = (v({ k: "pathigh" }) - v({ k: "patlow" })) / this.atr(j);
-        return a.what === "longer" ? n > a.v : a.what === "shorter" ? n < a.v : a.what === "taller" ? tall > a.v : tall < a.v;
+        return a.what === "longer" ? n > a.v * share : a.what === "shorter" ? n < a.v / share : a.what === "taller" ? tall > a.v * share : tall < a.v / share;
       }
       case "compare": {
         const at = (k: number): [number, number] => [v(a.a, k), a.b.k === "atr" && a.b.n !== undefined ? a.b.n * this.atr(k) : a.normal ? a.b.n! * this.normal(a.a.k, k) : v(a.b, k)];
         const [l, r] = at(j);
+        // Near enough, in what is compared: a price in ATRs, RSI in points, a multiple of normal by its share. The clock is exact.
+        const price = LINE.has(a.a.k) || ["close", "high", "low"].includes(a.a.k);
+        const by = !g ? 0 : a.normal ? Math.abs(r) * 0.4 * g : a.a.k === "rsi" ? 12 * g : price ? G : 0;
         switch (a.op) {
           case ">":
-            return l > r;
+            return l > r - by;
           case ">=":
-            return l >= r;
+            return l >= r - by;
           case "<":
-            return l < r;
+            return l < r + by;
           case "<=":
-            return l <= r;
+            return l <= r + by;
           default: {
+            const up = a.op === "crossesAbove";
             const [l0, r0] = at(j - 1);
-            return a.op === "crossesAbove" ? l0 <= r0 && l > r : l0 >= r0 && l < r;
+            if (up ? l0 <= r0 && l > r + Math.max(0, -by) : l0 >= r0 && l < r - Math.max(0, -by)) return true;
+            if (g <= 0) return false;
+            // It came from the other side within a few candles, and is as good as across.
+            if (!(up ? l > r - by : l < r + by)) return false;
+            for (let k = 1; k <= 1 + Math.round(6 * g); k++) {
+              const [q, s] = at(j - k);
+              if (up ? q <= s - by : q >= s + by) return true;
+            }
+            return false;
           }
         }
       }
     }
   }
   holds(c: Cond, j: number, x: Around): boolean {
-    return c.some((g) => g.every((t) => this.atom(t.atom, j, x) !== !!t.not));
+    // "not" is given away the other way: less of it is enough to be none.
+    const no: Around = x.give ? { ...x, give: -x.give } : x;
+    return c.some((g) => g.every((t) => (t.not ? !this.atom(t.atom, j, no) : this.atom(t.atom, j, x))));
   }
 }

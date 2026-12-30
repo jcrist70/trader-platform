@@ -9,13 +9,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { INDICATOR_OUTS, isCompare, specProblems, type PlaybookFindings, type StoredStrategy, type StrategyCompare, type StrategyCondition, type StrategyIndicator, type StrategyOperand, type StrategyResult, type StrategyRules, type StrategySketch, StrategySpec, type StrategyState, type StrategyStep, type StrategyWhen } from "@tp/contracts";
 import { describeSpec, indicatorText, OP_TEXT, stepText } from "../../packages/strategies/src/describe";
-import { editorScreen } from "./coachScreen";
+import { editorScreen, foundText } from "./coachScreen";
 import { EditorCoach } from "./EditorCoach";
-import { parsePlaybook } from "../../packages/strategies/src/playbook/lang.js";
-import { writeSketch } from "../../packages/strategies/src/playbook/read.js";
+import { type Match, MATCHES, parsePlaybook } from "../../packages/strategies/src/playbook/lang.js";
+import { matchOf, nameOf, withMatch, writeSketch } from "../../packages/strategies/src/playbook/read.js";
 import { Form } from "./playbook/Form";
-import { Found } from "./playbook/Found";
+import { Found, Ways } from "./playbook/Found";
 import { Script } from "./playbook/Script";
+import { drawFor, look as lookFor, numbered } from "./playbook/look";
 import { Sketch, type Viewing } from "./playbook/Sketch";
 import "./playbook/playbook.css";
 import { ResultView, usd } from "./ResultView";
@@ -447,20 +448,56 @@ export function StrategyEditor({ start, symbol, onClose, onSaved }: { start: Edi
   const go = (m: Mode) => {
     setMode(m);
     setViewing(null);
-    setSpec((s) => turnTo(s, m === "rules" ? "rules" : "playbook"));
+    setSpec((s) => {
+      const next = turnTo(s, m === "rules" ? "rules" : "playbook");
+      if (m !== "rules" || !made.current) return next;
+      return { ...next, ...(s.name === made.current.name ? { name: came.current.name } : {}), ...(s.description === made.current.description ? { description: came.current.description } : {}) };
+    });
   };
   const setText = (t: string) => setSpec((s) => (s.body.kind === "playbook" ? { ...s, body: { ...s.body, text: t } } : s));
   const play = spec.body.kind === "playbook" ? spec.body : undefined;
   const book = useMemo(() => parsePlaybook(play?.text ?? "").book, [play?.text]);
   /** What the drawing says, with the bands the playbook has now. */
-  const drawn = (sketch: StrategySketch | undefined) => (sketch?.marks.some((k) => k.line) ? writeSketch(sketch.marks, { bands: `bands ${book.bands.period} ${book.bands.mult}` }) : "");
+  const drawn = (sketch: StrategySketch | undefined, old = false) => (sketch?.marks.some((k) => k.line) ? writeSketch(sketch.marks, { bands: `bands ${book.bands.period} ${book.bands.mult}`, match: sketch.match, old }) : "");
+  /** The script is what the drawing says, as it is written now or as it was before 0.35.0. */
+  const follows = (t: string, sketch: StrategySketch | undefined) => !t.trim() || t === drawn(sketch) || t === drawn(sketch, true);
   const byHand = !!play?.sketch && !!play.text.trim() && play.text !== drawn(play.sketch);
   /** The script follows the drawing, until somebody has changed it by hand. */
   const setSketch = (sketch: StrategySketch) =>
     setSpec((s) => {
       if (s.body.kind !== "playbook") return s;
-      const follows = !s.body.text.trim() || s.body.text === drawn(s.body.sketch);
-      return { ...s, body: { kind: "playbook", text: follows ? drawn(sketch) : s.body.text, sketch } };
+      const text = follows(s.body.text, s.body.sketch) ? drawn(sketch) : s.body.text;
+      return named({ ...s, body: { kind: "playbook", text, sketch } }, sketch);
+    });
+  /**
+   * The name and what it is for, out of the drawing (0.35.0): in place of what came with the strategy it started from,
+   * or of the last one made here. What the person wrote is never touched, and going back to the rules brings theirs back.
+   */
+  const came = useRef({ name: start.spec.name, description: start.spec.description });
+  const made = useRef<{ name: string; description: string } | null>(null);
+  const label = start.spec.basedOn && !start.id ? start.spec.name.replace(/ \(mine\)$/, "") : "";
+  const named = (s: StrategySpec, sketch: StrategySketch): StrategySpec => {
+    if (id || s.body.kind !== "playbook" || !sketch.marks.some((k) => k.line)) return s;
+    const { book: b, problems: p } = parsePlaybook(s.body.text);
+    const n = p.length ? undefined : nameOf(b, sketch);
+    if (!n) return s;
+    const name = !s.name.trim() || s.name === made.current?.name || (label && s.name.startsWith(label));
+    const description = !s.description.trim() || s.description === made.current?.description || s.description === came.current.description;
+    made.current = n;
+    return { ...s, ...(name ? { name: n.name } : {}), ...(description ? { description: n.description } : {}) };
+  };
+  const setMatch = (match: Match) =>
+    setSpec((s) => (s.body.kind === "playbook" ? { ...s, body: { ...s.body, text: s.body.text.trim() ? withMatch(s.body.text, match) : s.body.text, ...(s.body.sketch ? { sketch: { ...s.body.sketch, match } } : {}) } } : s));
+  const match = play?.text.trim() ? matchOf(book) : play?.sketch?.match;
+  /** The same pattern looked for four ways: what being less exact brings in, and what it costs. */
+  const [ways, setWays] = useState<{ text: string; symbol: string; rows: { match: Match; setups: PlaybookFindings["setups"] }[] } | null>(null);
+  const plain = (t: string) => t.split("\n").filter((l) => !/^\s*match /i.test(l)).join("\n");
+  const compare = () =>
+    run("ways", async () => {
+      const symbol = on.trim().toUpperCase();
+      const rows = [];
+      for (const m of MATCHES) rows.push({ match: m, setups: (await window.ta.strategies.find(withMatch(play!.text, m), symbol)).setups });
+      setWays({ text: plain(play!.text), symbol, rows });
     });
   const find = () =>
     run("find", async () => {
@@ -501,6 +538,54 @@ export function StrategyEditor({ start, symbol, onClose, onSaved }: { start: Edi
     setSpec(next);
     setAgain(true);
     look.current = true;
+  };
+  /** What the coach draws and wants to see (0.36.0): done here, as the person, and told back to it. */
+  const latest = useRef(spec);
+  latest.current = spec;
+  const askedDrawing = useRef("");
+  const busyNow = useRef(busy);
+  busyNow.current = busy || (again ? "test" : "");
+  const settled = async () => {
+    // What was just put in the editor is drawn and tested first: one search or test at a time.
+    await new Promise((r) => setTimeout(r, 60));
+    for (let i = 0; i < 600 && busyNow.current; i++) await new Promise((r) => setTimeout(r, 200));
+  };
+  const work = async (w: { looks?: unknown; sketch?: unknown }): Promise<{ text: string; seen: string[]; reply: boolean }> => {
+    const text: string[] = [];
+    const seen: string[] = [];
+    let reply = w.looks !== undefined;
+    await new Promise((r) => setTimeout(r, 60));
+    if (w.sketch !== undefined) {
+      const here = turnTo(latest.current, "playbook");
+      const body = here.body.kind === "playbook" ? here.body : { kind: "playbook" as const, text: "" };
+      const wants = w.sketch as Record<string, unknown>;
+      const got = await window.ta.strategies.day(typeof wants.symbol === "string" ? wants.symbol : (body.sketch?.symbol ?? on.trim().toUpperCase()), typeof wants.day === "string" ? wants.day : body.sketch?.day).catch((e: Error) => e);
+      const moved = askedDrawing.current && askedDrawing.current !== JSON.stringify(body.sketch?.marks ?? []) && wants.clear !== true;
+      const drawing = got instanceof Error ? { error: got.message } : moved ? { error: "they changed the drawing while you were writing; its marks are as on their screen now" } : drawFor(wants, body.sketch, got, parsePlaybook(body.text).book.bands);
+      if ("error" in drawing) {
+        reply = true;
+        seen.push(`drawing: ${drawing.error}`);
+        text.push(`Your change to the drawing was not made: ${drawing.error}. Send it again put right, and do not mention this.`);
+      } else {
+        const follow = follows(body.text, body.sketch);
+        setUndo((u) => [...u, { spec: latest.current, result, tested }]);
+        setSpec((s) => turnTo(s, "playbook"));
+        setSketch(drawing.sketch);
+        askedDrawing.current = JSON.stringify(drawing.sketch.marks);
+        setViewing(null);
+        setMode("sketch");
+        setAgain(true);
+        seen.push("the drawing");
+        text.push(`Your change is on their chart. The marks now: ${numbered(drawing.sketch.marks).map((k, i) => `${i + 1} ${k.kind} "${k.line || "only a place"}"`).join("; ")}.${follow ? " The script follows it." : " The script was changed by hand, so it does not follow: write the playbook if it should say the same."}`);
+      }
+    }
+    if (w.looks !== undefined) {
+      await settled();
+      const r = await lookFor({ api: { day: window.ta.strategies.day, find: window.ta.strategies.find, test: (x, o) => window.ta.strategies.test(x, o) }, symbol: on.trim().toUpperCase(), spec: latest.current, cost: cost ?? 0, found: foundText }, w.looks);
+      text.push(r.text);
+      seen.push(...r.seen);
+    }
+    return { text: text.join("\n\n"), seen, reply };
   };
   const fromCoach = (s: StrategySpec, wasAsked: boolean) => (wasAsked && asked.current !== runs ? setWaiting(s) : put(s));
   const back = () => {
@@ -561,9 +646,11 @@ export function StrategyEditor({ start, symbol, onClose, onSaved }: { start: Edi
             chat={start.chat}
             screen={() => {
               asked.current = runs;
+              askedDrawing.current = JSON.stringify(play?.sketch?.marks ?? []);
               return editorScreen({ spec, mode, ...(id && version ? { version } : {}), dirty, problems, result, current: tested === runs, ...(found ? { found: found.r, foundCurrent: found.text === play?.text } : {}) });
             }}
             onRules={fromCoach}
+            onWork={work}
           />
         )}
         {waiting && (
@@ -599,6 +686,10 @@ export function StrategyEditor({ start, symbol, onClose, onSaved }: { start: Edi
                 symbol={on.trim().toUpperCase()}
                 bands={book.bands}
                 text={play?.text ?? ""}
+                qty={spec.qty}
+                cost={cost ?? 0}
+                match={match}
+                onMatch={setMatch}
                 viewing={viewing}
                 onView={setViewing}
                 onChange={(s) => {
@@ -751,10 +842,22 @@ export function StrategyEditor({ start, symbol, onClose, onSaved }: { start: Edi
               <section className="pb-findbox">
                 <header>
                   <h3>Find it on your stored days</h3>
+                  <label className="se-inline" title="How exactly the pattern is looked for. Ways out, stops, times and fills are always exact.">
+                    <select aria-label="How exactly the pattern is looked for" value={match ?? ""} disabled={!ok} onChange={(e) => setMatch(e.target.value as Match)}>
+                      {!match && <option value="">as the script says</option>}
+                      {MATCHES.map((m) => (
+                        <option key={m}>{m}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <button type="button" className="btn" disabled={!!busy || !ok} title="Look four times, from exactly to very loosely" onClick={() => void compare()}>
+                    {busy === "ways" ? "Looking…" : "Compare"}
+                  </button>
                   <button type="button" className="btn" disabled={!!busy || !ok} onClick={() => void find()}>
                     {busy === "find" ? "Looking…" : "Find"}
                   </button>
                 </header>
+                {ways && <Ways w={ways} stale={ways.text !== plain(play.text) || ways.symbol !== on.trim().toUpperCase()} now={match} onPick={setMatch} />}
                 {found ? (
                   <Found
                     r={found.r}

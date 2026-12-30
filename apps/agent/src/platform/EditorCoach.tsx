@@ -6,9 +6,9 @@ import { useState } from "react";
 import type { StrategySpec } from "@tp/contracts";
 import { useCoachFrame } from "../../../tutor/src/renderer/src/CoachPanel";
 
-export function EditorCoach({ chat, screen, onRules }: { chat?: string | undefined; screen: () => string; onRules: (spec: StrategySpec, asked: boolean) => void }) {
+export function EditorCoach({ chat, screen, onRules, onWork }: { onWork: (w: { looks?: unknown; sketch?: unknown }) => Promise<{ text: string; seen: string[]; reply: boolean }>; chat?: string | undefined; screen: () => string; onRules: (spec: StrategySpec, asked: boolean) => void }) {
   const [said, setSaid] = useState(false);
-  const { community, frame, src } = useCoachFrame({ tool: "agent", open: true, screen, onStrategy: (spec, m) => onRules(spec, m.asked), onTalk: setSaid });
+  const { community, frame, src } = useCoachFrame({ tool: "agent", open: true, screen, onStrategy: (spec, m) => onRules(spec, m.asked), onTalk: setSaid, onWork });
   // The address stays the one it opened with: another would start the page, and its chat, again.
   const [first] = useState(chat);
   return (

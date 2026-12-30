@@ -23,6 +23,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import type { StrategySpec } from '@tp/contracts';
+import { PLATFORM_VERSION } from '@tp/service-kit';
 import { parseSpec } from '../../master/src/strategy/strategies.ts';
 import { ApiError, type ApiRoute, type Lan } from './lan.ts';
 import type { Practice } from './practice.ts';
@@ -90,6 +91,20 @@ export interface CoachMessage {
   at?: string;
   /** Who asked (0.27.0): the chat's owner today; more than one person once people can be invited into a chat. */
   by?: string;
+  /** What the person's page found when the coach asked to look, or what was wrong with its drawing (0.36.0): sent by the page, not written by them. */
+  auto?: true;
+  /** What was looked at, in a word or two each, for the line that shows it. */
+  seen?: string[];
+}
+/** An answer that did not come, or did not check out: kept with its chat, to be downloaded for the developer (0.36.0). */
+export interface Trouble {
+  ts: string;
+  question: string;
+  what: string;
+  /** What the provider said, or the drafts that did not check out, as they came. Never a key. */
+  detail?: string;
+  provider: Provider;
+  model: string;
 }
 export interface Thread {
   id: string;
@@ -101,6 +116,7 @@ export interface Thread {
   createdAt: string;
   updatedAt: string;
   messages: CoachMessage[];
+  trouble?: Trouble[];
 }
 interface CoachState {
   config?: CoachConfig;
@@ -145,6 +161,29 @@ const DRAFTING = `Drafting strategies for Trade Agent:
 ${PLAYBOOK_GUIDE}
 - It is a draft: say that it is untested, and that Test shows what it would have done on their stored days. Never say that it works or what it will earn.`;
 
+/**
+ * Working on it with them (0.36.0): the coach looks for itself and draws. It only writes what it wants; the person's own
+ * page looks (with their session, on their own cell) and draws, and answers it. This service still reaches no market data.
+ */
+const WORKING = `Working in the strategy editor (only when their screen begins with "Strategy editor"):
+- You can look for yourself before you answer. Add one block, a JSON list of what you want to see, and nothing after it; what is found comes back to you at once, as a message from the platform, and you go on. They see that you are looking.
+\`\`\`look
+[{"see":"trades","day":"2026-12-09"},{"see":"compare"}]
+\`\`\`
+  "days": every stored day in a line each. "day" with "day", "from", "to" (HH:MM): its candles with the lines, and what has a name there. "find": the playbook in the editor on all stored days. "test": the same as trades, day by day; optional "from" and "to" are dates. "compare": found exactly to very loosely. "trades" with "day": what it does on that day, with stops and aims. "readings" with "mark": every way a mark can be read. Any of find, test, compare and trades also take "text", a whole playbook to try without putting it in the editor. "symbol" is theirs unless you name another.
+- Look before you judge: do not guess at a day, a trade or a count that you can see. Ask for all you need at once, and look again when what you found raises a question. When you have what you need, answer without a look block.
+- You can change their drawing. Marks are numbered as on their screen:
+\`\`\`sketch
+{"remove":[3],"marks":[{"no":2,"to":"09:47","line":"drift down for 10 candles and near vwap by 0.5 atr"},{"kind":"area","from":"09:44","to":"09:52","labels":["buyers step in"],"note":"holds at vwap"}],"match":"loosely"}
+\`\`\`
+  With "no" it changes that mark; without, it is a new one: "kind" move (an arrow), point, area (an oval), in, out or expect; "side" long or short; "from" and "to" in HH:MM; "at" and "toAt" prices, or leave them out for the candle's own; "line" the playbook's words for it, null for only a place, or leave it out to have it read from the candles; "note", "labels", "color" (#rrggbb), "width" 1 to 4, "style" solid, dashed or dotted, "match". "day" draws on another stored day, "clear":true starts empty. The script follows the drawing by itself, unless it was changed by hand: then write the playbook too, in the same answer.
+- Every change shows at once and they can undo it. Change what they asked for; when you see something better, say it and offer it. When they ask what you think of their drawing or script, look first (its trades that day, find, and compare), then say plainly: what it says against what they seem to mean, where it gets in and out, what it risks for what it can make, how often it comes up and whether that beats what happens anyway, and the one or two changes you would make first.
+- Trying many versions on the same days finds one that looks good by luck. Say how many you tried. When you tune, use the earlier days ("test" with "to") and keep the later ones for the end.
+- When you cannot do what they need, because a word, a number, a picture of the data or a tool is missing, do not pretend and do not stop at an apology: say so in a sentence, give the nearest thing that works, and add this block. They can download it for the developer.
+\`\`\`wall
+{"wanted":"what they want, in their words","missing":"exactly what is missing","tried":"what you tried and what came of it","nearest":"the nearest thing that works today","build":"what would have to be built, as precisely as you can"}
+\`\`\``;
+
 const PLAY = /```playbook\s*\n([\s\S]*?)```/;
 /** A playbook is written as text, with its name above it; it goes on as a strategy block like any other. */
 function playbookBlock(text: string): string {
@@ -162,7 +201,17 @@ function playbookBlock(text: string): string {
 
 const BLOCK = /```strategy\s*\n([\s\S]*?)```/;
 /** The draft in an answer, checked: the answer with the draft in its final form, or what is wrong with it. */
+const JSONS = /```(look|sketch|wall)\s*\n([\s\S]*?)```/g;
 export function checkDraft(answer: string): { text: string; draft?: { spec: StrategySpec; for?: string } } | { error: string } {
+  // What it asks to see, draws or misses (0.36.0): that it can be read. What it says is the person's page's to judge.
+  for (const [, kind, json] of answer.matchAll(JSONS)) {
+    try {
+      const x: unknown = JSON.parse(json!);
+      if (kind === 'look' ? !Array.isArray(x) || !x.length || x.some((y) => typeof (y as { see?: unknown })?.see !== 'string') : !x || typeof x !== 'object' || Array.isArray(x)) return { error: kind === 'look' ? 'the look block is a list of {"see":…}' : `the ${kind} block is one {…}` };
+    } catch (e) {
+      return { error: `the ${kind} block is not JSON: ${(e as Error).message}` };
+    }
+  }
   const text = playbookBlock(answer);
   const m = BLOCK.exec(text);
   if (!m) return { text };
@@ -180,6 +229,8 @@ export function checkDraft(answer: string): { text: string; draft?: { spec: Stra
 }
 
 const r = (x: unknown) => (typeof x === 'string' ? x : '');
+/** Some providers quote part of a key when they refuse it: nothing that looks like one is kept or shown. */
+export const noKeys = (s: string) => s.replace(/\b(sk|pk|key|xai|gsk)[-_][\w*.\-]{4,}/gi, '[key]').replace(/(bearer\s+)[\w*.\-]{8,}/gi, '$1[key]');
 
 /**
  * trendstat's findings and claims for the coach (0.20.3), when the person allows it in Settings: the platform's
@@ -276,7 +327,7 @@ export class Coach {
     const unreachable = (e: unknown) =>
       new ApiError(502, c.provider === 'ollama' ? 'Ollama does not answer on this Mac. Start it (ollama serve) or choose another provider in Settings.' : `The coach could not reach ${c.provider === 'anthropic' ? 'Anthropic' : 'OpenAI'}: ${(e as Error).name === 'TimeoutError' ? 'no answer in 15 minutes' : 'no connection'}.`);
     const failed = (status: number, j: Record<string, unknown>) => {
-      const msg = r((j.error as { message?: unknown } | undefined)?.message) || r(j.error) || `${status}`;
+      const msg = noKeys(r((j.error as { message?: unknown } | undefined)?.message) || r(j.error) || `${status}`);
       this.log('coach_provider_error', { provider: c.provider, model: c.model, status, message: msg.slice(0, 300) });
       if (status === 400 && /prompt is too long|context_length|maximum context/i.test(`${msg} ${r((j.error as { code?: unknown } | undefined)?.code)}`)) return new TooLong(502, 'This chat is longer than the model can read. Start a new chat, or choose a model that reads more.');
       return new ApiError(502, status === 401 || status === 403 ? 'The AI provider did not accept the key. Replace it in Settings.' : status === 429 ? 'The AI provider says too many requests right now: try again in a minute.' : status === 529 ? 'The AI provider is overloaded right now: try again shortly.' : `The AI provider answered with an error: ${msg.slice(0, 300)}`);
@@ -451,6 +502,7 @@ export class Coach {
   }
   /** What was said, for the provider: a question asked in a tool says which screen it was asked on. */
   private said(m: CoachMessage): string {
+    if (m.auto) return `[From the platform, not the person: what you asked to see]\n${m.text}`;
     return m.role === 'user' && (m.from === 'tutor' || m.from === 'agent') ? `[${m.at ?? `Asked in ${TOOL_NAME[m.from]}`}]\n${m.text}` : m.text;
   }
   /**
@@ -459,12 +511,13 @@ export class Coach {
    */
   private others(me: Member, t: Thread, tokens: number | null): string {
     if (tokens === 0) return '';
+    // What was only looked up for an answer is not told again in other chats.
     const list = this.st.threads.filter((x) => x.memberId === me.id && x.id !== t.id && x.messages.length).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     const out: string[] = [];
     let left = tokens === null ? Infinity : tokens * CHARS_PER_TOKEN;
     let whole = true;
     for (const x of list) {
-      const lines = x.messages.map((m) => `${m.role === 'user' ? me.name : 'You'}: ${this.said(m)}`);
+      const lines = x.messages.filter((m) => !m.auto).map((m) => `${m.role === 'user' ? me.name : 'You'}: ${this.said(m)}`);
       const kept: string[] = [];
       while (lines.length && left >= lines.at(-1)!.length) {
         left -= lines.at(-1)!.length;
@@ -477,6 +530,27 @@ export class Coach {
       }
     }
     return out.length ? `## Your other chats with them, most recent first${whole ? '' : ' (older ones left out)'}\n${out.join('\n\n')}` : '';
+  }
+  private keepTrouble(t: Thread, question: string, what: string, detail?: string): void {
+    const c = this.config();
+    (t.trouble ??= []).push({ ts: new Date().toISOString(), question: question.slice(0, 4000), what: noKeys(what), ...(detail ? { detail: noKeys(detail).slice(0, 60_000) } : {}), provider: c.provider, model: c.model });
+    t.trouble = t.trouble.slice(-20);
+    this.store.changed();
+  }
+  /** Everything about a chat that a developer needs to see what went wrong or what is missing (0.36.0). The person downloads it; it is sent to no one. */
+  private report(t: Thread): string {
+    const c = this.config();
+    const wall = t.messages.flatMap((m) => [...m.text.matchAll(/```wall\s*\n([\s\S]*?)```/g)].map((x) => ({ ts: m.ts, text: x[1]! })));
+    const quote = (s: string) => `\`\`\`\`text\n${s.replaceAll('````', "'''")}\n\`\`\`\``;
+    return noKeys(
+      [
+        `# Coach report: ${t.title}`,
+        `Platform ${PLATFORM_VERSION} · ${c.provider}, ${c.model}, effort ${c.effort ?? 'default'} · chat ${t.id} · written ${new Date().toISOString()}`,
+        `## Walls\n${wall.length ? wall.map((w) => `${w.ts}\n${quote(w.text.trim())}`).join('\n\n') : 'None: nothing was said to be missing.'}`,
+        `## What failed\n${t.trouble?.length ? t.trouble.map((x) => `### ${x.ts} · ${x.provider}, ${x.model}\n${x.what}\n\nAsked:\n${quote(x.question)}${x.detail ? `\n\nAs it came:\n${quote(x.detail)}` : ''}`).join('\n\n') : 'Nothing.'}`,
+        `## The chat\n${t.messages.map((m) => `### ${m.role === 'assistant' ? 'Coach' : m.auto ? 'The page, for the coach' : 'The person'} · ${m.ts}${m.at ? ` · ${m.at}` : ''}\n${quote(m.text)}`).join('\n\n')}`,
+      ].join('\n\n'),
+    );
   }
   private summary(t: Thread) {
     return { id: t.id, title: t.title, sessionId: t.sessionId ?? null, createdAt: t.createdAt, updatedAt: t.updatedAt, count: t.messages.length, last: t.messages.at(-1)?.text.slice(0, 120) ?? '', tools: this.fromTool(t), at: t.messages.findLast((m) => m.at)?.at ?? null };
@@ -706,6 +780,13 @@ export class Coach {
         },
       },
       {
+        // A chat as a file for the developer (0.36.0): its walls, its failures as they came, and what was said. No keys.
+        method: 'GET',
+        path: /^\/api\/coach\/threads\/([^/]+)\/report$/,
+        who: 'member',
+        handler: ({ me, params }) => ({ body: { report: this.report(this.mine(me!, params[0]!)) } }),
+      },
+      {
         method: 'DELETE',
         path: /^\/api\/coach\/threads\/([^/]+)$/,
         who: 'member',
@@ -725,6 +806,9 @@ export class Coach {
           const t = this.mine(me!, params[0]!);
           const text = typeof body.text === 'string' ? body.text.trim() : '';
           if (!text) throw new ApiError(400, 'Write a question first.');
+          // The page's answer to a look block (0.36.0); only as an answer to one.
+          const auto = body.auto === true && /```(look|sketch)/.test(t.messages.at(-1)?.text ?? '');
+          if (body.auto === true && !auto) throw new ApiError(409, 'The coach did not ask to see anything.');
           const ready = this.ready(me);
           if (!ready.ok) throw new ApiError(409, ready.why!);
           const provider = this.config().provider;
@@ -737,6 +821,8 @@ export class Coach {
           const fixed = (tokens: number | null) => [
             SYSTEM,
             DRAFTING,
+            // Only where it can look and draw: elsewhere it is only longer.
+            screen.startsWith('Strategy editor') ? WORKING : '',
             '# What you may use',
             `The person is ${me!.name}${me!.role === 'owner' ? ' (the owner of this community)' : ''}. Today is ${new Date().toISOString().slice(0, 10)}.`,
             me!.ai.own ? '' : 'They have switched off access to their own record: answer in general terms only.',
@@ -750,8 +836,10 @@ export class Coach {
           ]
             .filter(Boolean)
             .join('\n\n');
-          const user: CoachMessage = { role: 'user', text, ts: new Date().toISOString(), from: tool ?? 'community', by: me!.id, ...(screen ? { at: screen.split('\n')[0]!.slice(0, 300) } : {}) };
-          const history = t.messages.map((m) => ({ role: m.role, content: this.said(m) }));
+          const user: CoachMessage = { role: 'user', text, ts: new Date().toISOString(), from: tool ?? 'community', by: me!.id, ...(auto ? { auto: true as const, ...(Array.isArray(body.seen) ? { seen: body.seen.map((x) => String(x).slice(0, 200)).slice(0, 40) } : {}) } : {}), ...(screen ? { at: screen.split('\n')[0]!.slice(0, 300) } : {}) };
+          // What was looked at for earlier questions is cut short: the answers it led to say what mattered.
+          const lastAsked = t.messages.findLastIndex((m) => m.role === 'user' && !m.auto);
+          const history = t.messages.map((m, i) => ({ role: m.role, content: m.auto && (i < lastAsked || !auto) && m.text.length > 1500 ? `${this.said(m).slice(0, 1500)}\n(cut short: ask again to see it all)` : this.said(m) }));
           // The answer as it is written (0.20.3): to this person's own screens only, at most ~7 times a second.
           let lastPush = 0;
           let pending: NodeJS.Timeout | undefined;
@@ -776,9 +864,10 @@ export class Coach {
               try {
                 const asked = [...history, { role: 'user' as const, content: this.said(user) }];
                 const a = await this.complete({ fixed: fixed(budget), now }, asked, onText, key);
-                this.count(me!.id, a.use);
+                this.count(me!.id, a.use, !auto);
                 answer = a.text;
                 // A drafted strategy is checked before it is shown; what is wrong goes back, twice at most.
+                const drafts: string[] = [];
                 for (let tries = 0; ; tries++) {
                   const c = checkDraft(answer);
                   if (!('error' in c)) {
@@ -786,11 +875,13 @@ export class Coach {
                     break;
                   }
                   this.log('coach_draft_wrong', { thread: t.id, error: c.error });
+                  drafts.push(`--- try ${tries + 1}, wrong because: ${c.error}\n${answer}`);
                   if (tries === 2) {
-                    answer = `${answer.replace(BLOCK, '').replace(PLAY, '').trim()}\n\n(The rules I wrote for this do not check out: ${c.error}. Ask me to try again, or build it in the editor.)`;
+                    this.keepTrouble(t, text, `The coach's rules did not check out three times: ${c.error}`, drafts.join('\n\n'));
+                    answer = `${answer.replace(BLOCK, '').replace(PLAY, '').replace(JSONS, '').trim()}\n\n(What I wrote for this does not check out: ${c.error}. Ask me to try again, build it in the editor, or download the report for the developer.)`;
                     break;
                   }
-                  const again = await this.complete({ fixed: fixed(budget), now }, [...asked, { role: 'assistant', content: answer }, { role: 'user', content: `[From the platform, not the person] The strategy block does not check out: ${c.error}. Send your whole answer again with the block put right, and do not mention this.` }], onText, key);
+                  const again = await this.complete({ fixed: fixed(budget), now }, [...asked, { role: 'assistant', content: answer }, { role: 'user', content: `[From the platform, not the person] A block in your answer does not check out: ${c.error}. Send your whole answer again with the block put right, and do not mention this.` }], onText, key);
                   this.count(me!.id, again.use, false);
                   answer = again.text;
                 }
@@ -801,6 +892,10 @@ export class Coach {
                 budget = sent > 2000 ? Math.floor(sent / 2) : 0;
               }
             }
+          } catch (e) {
+            // Kept, so that it can be downloaded: what was asked, what came back, and what had been written so far.
+            this.keepTrouble(t, text, (e as Error).message, [e instanceof ApiError ? '' : ((e as Error).stack ?? ''), latest ? `Written before it stopped:\n${latest}` : ''].filter(Boolean).join('\n\n'));
+            throw e;
           } finally {
             if (pending) clearTimeout(pending);
           }
@@ -808,7 +903,7 @@ export class Coach {
           t.messages.push(user, reply);
           t.updatedAt = reply.ts;
           if (tool) t.tools = true;
-          if (t.title === NEW_CHAT || t.title === 'A question') t.title = text.split('\n')[0]!.slice(0, 60);
+          if (!auto && (t.title === NEW_CHAT || t.title === 'A question')) t.title = text.split('\n')[0]!.slice(0, 60);
           if (!this.st.asked.includes(me!.id)) {
             this.st.asked.push(me!.id);
             this.lan.milestonesMoved();
@@ -816,7 +911,7 @@ export class Coach {
           this.store.changed();
           // The same conversation open on another of their screens (0.26.0) shows it too.
           this.lan.push({ type: 'coach-thread', thread: t.id }, (id) => id === me!.id);
-          this.log('coach_answered', { member: me!.id, thread: t.id, chars: answer.length, provider: this.config().provider });
+          this.log('coach_answered', { member: me!.id, thread: t.id, ...(auto ? { auto } : {}), chars: answer.length, provider: this.config().provider });
           return { body: { thread: t, reply } };
         },
       },

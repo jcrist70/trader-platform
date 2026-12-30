@@ -75,13 +75,13 @@ function cuts(trades: readonly StrategyTrade[]): string[] {
 /** The drawing, in words: what was marked where, and how it was read. */
 function sketchText(k: StrategySketch): string {
   const hm = (t: number) => et(t * 1000).hm;
-  const kinds = { move: 'an arrow', point: 'a candle', in: 'where to get in', out: 'where to get out', expect: 'what should follow' };
-  return `They drew it on ${k.symbol}, ${k.day}:\n${[...k.marks]
+  const kinds = { move: 'an arrow', point: 'a candle', area: 'an oval around an area', in: 'where to get in', out: 'where to get out', expect: 'what should follow' };
+  return `They drew it on ${k.symbol}, ${k.day}${k.match ? `, to be found ${k.match}` : ''}:\n${[...k.marks]
     .sort((a, b) => a.t1 - b.t1)
-    .map((m, i) => `${i + 1}. ${kinds[m.kind]}${m.side && m.kind === 'in' ? ` ${m.side}` : ''}, ${hm(m.t1)} at ${m.p1}${m.kind === 'move' ? ` to ${hm(m.t2)} at ${m.p2}` : ''}, read as "${m.line ?? 'nothing yet'}"${m.note ? `, their note on it: "${m.note}"` : ''}`)
+    .map((m, i) => `${i + 1}. ${kinds[m.kind]}${m.side && m.kind === 'in' ? ` ${m.side}` : ''}, ${hm(m.t1)} at ${m.p1}${m.kind === 'move' ? ` to ${hm(m.t2)} at ${m.p2}` : ''}, read as "${m.line ?? 'nothing yet'}"${m.match ? `, to be found ${m.match}` : ''}${m.labels?.length ? `, labelled ${m.labels.join(', ')}` : ''}${m.note ? `, their note on it: "${m.note}"` : ''}`)
     .join('\n')}`;
 }
-function foundText(f: PlaybookFindings): string {
+export function foundText(f: PlaybookFindings): string {
   const share = (s: { hits: number; of: number }) => `${s.hits} of ${s.of}`;
   return f.setups
     .map((s) =>

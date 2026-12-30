@@ -12,7 +12,7 @@
 .se-err { margin: 0; padding: 7px 14px; background: #2a1a1d; color: #fecaca; }
 .se-err.se-todo { background: #14202b; color: #9fb0c2; }
 .se .se-on-now { border-color: #e6c66a; color: #e6c66a; }
-.se-coach { flex: none; height: 108px; border-bottom: 1px solid #22303d; background: #0b0f14; display: flex; } .se-coach.said { height: clamp(150px, 27vh, 230px); }
+.se-coach { flex: none; height: 108px; border-bottom: 1px solid #22303d; background: #0b0f14; display: flex; } .se-coach.said { height: clamp(170px, 34vh, 340px); min-height: 108px; resize: vertical; overflow: hidden; }
 .se-coach iframe { flex: 1; border: 0; } .se-coach .se-none { margin: auto; }
 .se-wait { margin: 0; padding: 7px 14px; background: #2b2411; color: #f3e2ae; display: flex; gap: 8px; align-items: center; } .se-wait span { flex: 1; }
 .se-for { flex: none; display: flex; gap: 5px; align-items: center; color: #9fb0c2; }

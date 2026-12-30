@@ -26,3 +26,17 @@ BB Fade + Walk as an 18-line playbook makes the same trades as the built-in, can
 - **Code** as a fifth mode, in a sandbox, for words of one's own.
 - **Order flow and liquidity** as words: the store has every trade and the best bid and ask with sizes; which side a trade was on is an estimate, and there is no depth beyond the best quotes. **Volume by time of day** needs several stored days.
 - A drawing read from a screenshot; other symbols beside the one traded; acting inside a candle.
+
+## Added in 0.35.0
+
+- **Patterns are meant, not measured; money and time are not.** `match` gives something away when stages and *only if* lines are looked for, in ATRs, and grows one way: whatever is found exactly is found at every looser step (tested for every word). What cancels a pattern is asked for more plainly the looser it is. Exits, stops, targets, expectations, clock times and fills are never loosened.
+- **Compare shows all four steps at once,** beside what happens from any candle, so that a step is chosen for what is meant and not for the best number.
+- **Named events** (`events.ts`) have their numbers written down in one place. Candle shapes measure as the Tutor's (`candlePatternGeom.ts`). A swing is known three candles after it, never before.
+- **Labels are not rules.** What nothing measures is kept with the mark and told to the coach.
+- **The trade on the chart is the test's own trade** (`trade.ts` runs `testDay`), so the picture and the numbers cannot differ.
+
+## Added in 0.36.0
+
+- **The coach asks, the person's page looks.** The community service still reaches no market data, no cell and no order engine. The coach writes a `look` or `sketch` block; the page in front of the person does it with their own session, by the same functions as their own clicks (`look.ts`), and sends back text. It works the same with every provider, because it is text and not a provider's tool format.
+- **Nothing it does is final.** Its changes are in the editor only, can be undone, and are saved by the person. It cannot save, run, share or trade.
+- **A wall is an answer.** What is missing is written down as data (`wall`), and what failed is kept with the chat, so that both can be handed to a developer. Anything that looks like a key is taken out before it is kept, shown or downloaded.

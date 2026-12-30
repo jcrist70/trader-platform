@@ -2,6 +2,46 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.36.0] — 2026-12-30 — the coach looks, draws, and says when it cannot
+
+### Added
+
+- **The coach looks for itself** in the strategy editor: your stored days, a day's candles, what the script does on a day with stops and aims, Find, Test (also on some of the days only), and the four ways of matching; also for a script of its own that it only tries. It asks, your page looks, and it goes on by itself; a line shows what it looked at, to open. *Stop* ends it; after 12 rounds it asks to go on.
+- **It edits your drawing:** arrows, ovals, entries and exits, moved, added, removed, re-worded, labelled, on this day or another. The script follows. ↶ in Sketch, or *Undo* beside the script, takes it back. What does not fit the day or the language is not drawn: it is told why and puts it right.
+- **It says what it would change first** about a drawing and its script, by what it found, with how many versions it tried.
+- **When it hits a wall** it says what is missing, what works today and what would have to be built, with *Download for the developer*. The same file is there for every failure (the provider's answer, or rules that did not check out three times, as they came), and at any time with *Report*. It holds the chat, the failures and what was on the screen; never a key.
+
+### Changed
+
+- The coach's strip in the editor is taller, and can be dragged taller still.
+- What was looked up for one question is not sent whole again with the next ones, and does not count as a question.
+
+### How to see it
+
+- Trade Agent → *Copy and edit* → *Sketch*, draw, then ask *Review this: what would you change first?*
+- `pnpm test`: `playbook` (the coach draws; the coach looks) and `strategies` (asking to see, going on, walls, failures and the report without keys).
+
+## [0.35.0] — 2026-12-30 — meant, not measured: looser patterns, areas, and the trade on the chart
+
+### Added
+
+- **How exactly a pattern is looked for:** *exactly, closely, loosely, very loosely*, for a whole playbook (`match loosely`) or a single stage (`2 loosely touch middle`). Near enough counts as there, some candles may miss, moves may be smaller and stages later. Ways out, stops, targets, times and fills stay exact, and near enough does not cancel a pattern. New drawings start with *closely*; what was saved before stays exact. **Compare** looks four times and shows what each step brings in, beside what happens anyway.
+- **◯ Area** in Sketch: an oval around candles that belong together. It is read by what is in it (a plateau, a level that holds, a slow stretch), moved by its edge or number, stretched by its sides. Any mark can also be *only a place*, and no part of the script.
+- **The trade on the chart**, as one draws: the fill, the stop in red, what it means to get to in green, and where it got out; under it the times and prices, and the risk against the reward. *trades* turns them off.
+- **Stops from the pullback:** `stop pullback low - 0.02`, now what a drawing starts with; or from any stage, `stop pattern low since 2 - 0.02`.
+- **Words:** `drift down for 10 candles` (a slow pullback), `pull back 50%`, `hold at middle for 5 candles`, `retest`, `reclaim`, `lose`, `failed break above`, `3 green candles in a row`; the opening range, opening price, swing high and low and round number as levels; and by name: hammer, engulfing, stars, long wicks, inside and outside candles, volume spike, climax, drying up, absorption, higher low and the other swings, double top and bottom, fair value gap, divergence, trend, chop, squeeze, expansion. The shapes measure as the Tutor's do. Each mark offers all of them, with a ✓ at those that are true there.
+- **Labels** on a mark (*trap, buyers step in, news…*, or one's own): kept with it and told to the coach, never part of the rules.
+- **A name and a description out of the drawing,** in place of the ones of the strategy it started from. What was typed by hand is left alone.
+
+### Changed
+
+- "✓ The script finds what you drew" now says what it means: the stages are there that day, not that it is worth trading.
+- Contracts 0.18.0: marks have areas, labels and a `match`.
+
+### How to see it
+
+- Trade Agent → *Copy and edit* → *Sketch*. `pnpm test`: `playbook` (looser never loses what exactly finds; the new words; stops from the pullback; an oval).
+
 ## [0.34.0] — 2026-12-30 — Sketch: a TradingView chart, and marks that can be changed
 
 ### Added

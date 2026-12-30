@@ -49,6 +49,8 @@
 | 0.33.0 | Modes in the strategy editor: Rules, Sketch (draw numbered moves on a real day), Playbook (stages as text), Form; Find with base rates and a chance level; the coach comes back by itself (ADR-0030) |
 | 0.33.1 | Sketch: a chosen day opens on its first two hours, not on one candle |
 | 0.34.0 | Sketch on the TradingView chart (scroll, zoom, axes); marks can be moved, stretched, restyled, noted, deleted, undone |
+| 0.35.0 | `match` (exactly to very loosely) for patterns, never for exits or fills; ovals, labels, the trade with risk and reward on the chart; pullback stops; named events from the Tutor's shapes and price action |
+| 0.36.0 | The coach in the editor looks (days, candles, trades, Find, Test) and edits the drawing, through the person's page; walls and failures as a file to download |
 
 ## Bugs worth remembering (and their rules)
 

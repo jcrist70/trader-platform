@@ -10,6 +10,7 @@
  * In the strategy editor (?place=editor, 0.31.0) it is a strip: each time a new chat (or the one a draft came from),
  * and the rules in an answer go straight into the editor.
  */
+import type React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, del, get, post, put, when } from './api';
 import type { Ctx } from './App';
@@ -25,6 +26,9 @@ interface Msg {
   text: string;
   ts: string;
   from?: 'community' | Tool;
+  /** What this page found when the coach asked to look (0.36.0). */
+  auto?: boolean;
+  seen?: string[];
 }
 interface Thread {
   id: string;
@@ -67,7 +71,9 @@ const PLAYING_ASKS = ['How am I doing so far?', 'What do you see on my chart rig
 const GENERAL_ASKS = ['What patterns do you see across my sessions?', 'Help me write a plan for my next session', 'How can VWAP and EMA 9 work together?'];
 const TUTOR_ASKS = ['What do you see on my chart right now?', 'How am I doing on this replay so far?', 'Was my last entry well timed?'];
 const AGENT_ASKS = ['Explain this strategy in plain words', 'Why did the agent take its last trade?', 'What do its losing trades have in common?', 'Help me build a strategy'];
-const EDITOR_ASKS = ['Explain this strategy', 'Out at the middle band, in again only at the opposite one', 'What goes with the times it worked?', 'What do the losing trades have in common?'];
+const EDITOR_ASKS = ['Review this: what would you change first?', 'Look through my stored days: when does it work, and when not?', 'Loosen it to what I mean, not what I drew', 'What do the losing trades have in common?', 'Explain this strategy'];
+/** How often the coach may look again by itself before it is asked to go on. */
+const ROUNDS = 12;
 const PROVIDER: Record<string, string> = { anthropic: 'Claude', openai: 'OpenAI', ollama: 'Ollama' };
 
 /** Where a drafted strategy goes: the page that frames this one. */
@@ -75,6 +81,49 @@ const toEditor = (d: StrategySpec & { for?: string }, chat: string | undefined, 
   const { for: forId, ...spec } = d;
   window.parent.postMessage({ type: 'tp-coach-strategy', spec, asked, ...(forId ? { for: forId } : {}), ...(chat ? { chat } : {}) }, new URLSearchParams(location.search).get('parent') || location.origin);
 };
+/** The editor looks and draws for the coach (0.36.0), and says what came of it. */
+let asks = 0;
+function work(w: { looks?: unknown; sketch?: unknown }): Promise<{ text: string; seen: string[]; reply: boolean }> {
+  const parentOrigin = new URLSearchParams(location.search).get('parent') || location.origin;
+  const n = ++asks;
+  return new Promise((resolve) => {
+    const done = (r: { text: string; seen: string[]; reply: boolean }) => {
+      removeEventListener('message', on);
+      clearTimeout(late);
+      resolve(r);
+    };
+    const on = (e: MessageEvent) => {
+      if (e.origin === parentOrigin && e.data?.type === 'tp-coach-worked' && e.data.n === n) done({ text: String(e.data.text ?? ''), seen: Array.isArray(e.data.seen) ? e.data.seen.map(String) : [], reply: e.data.reply === true });
+    };
+    const late = setTimeout(() => done({ text: 'The page did not answer within three minutes.', seen: ['no answer'], reply: true }), 180_000);
+    addEventListener('message', on);
+    window.parent.postMessage({ type: 'tp-coach-work', n, ...w }, parentOrigin);
+  });
+}
+const blockIn = (text: string, kind: 'look' | 'sketch'): unknown => {
+  const m = new RegExp(`\`\`\`${kind}\\s*\\n([\\s\\S]*?)\`\`\``).exec(text)?.[1];
+  try {
+    return m ? (JSON.parse(m) as unknown) : undefined;
+  } catch {
+    return undefined;
+  }
+};
+/** The chat as a file for the developer, with what was on the screen; made here from what there is if the server cannot. */
+async function downloadReport(thread: Thread | null, err: string): Promise<void> {
+  const base = thread
+    ? await get<{ report: string }>(`/api/coach/threads/${thread.id}/report`).then(
+        (r) => r.report,
+        (e: Error) => `# Coach report: ${thread.title}\n(The server did not write it: ${e.message})\n\n${thread.messages.map((m) => `### ${m.role} ${m.ts}\n${m.text}`).join('\n\n')}`,
+      )
+    : '# Coach report\nNo chat had begun.';
+  const { screen } = await toolScreen();
+  const body = [base, err ? `## The error on the screen\n${err}` : '', screen ? `## What was on the screen\n\`\`\`\`text\n${screen}\n\`\`\`\`` : '', `## The browser\n${navigator.userAgent}, window ${innerWidth}×${innerHeight}, ${location.pathname}`].filter(Boolean).join('\n\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([body], { type: 'text/markdown' }));
+  a.download = `coach-report-${new Date().toISOString().slice(0, 16).replace(/[T:]/g, '-')}.md`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+}
 const inEditor = () => new URLSearchParams(location.search).get('place') === 'editor';
 
 /** A strategy the coach drafted (0.28.0): its rules in plain words, to open in Trade Agent's editor or to save. */
@@ -129,7 +178,25 @@ function Draft({ json, tool, say, chat }: { json: string; tool: Tool | undefined
   );
 }
 /** An answer, with a drafted strategy as a card in its place (while it is being written: a line saying so). */
-function Answer({ text, tool, say, chat }: { text: string; tool: Tool | undefined; say: (m: string) => void; chat?: string | undefined }) {
+function Answer({ text: whole, tool, say, chat, onReport }: { text: string; tool: Tool | undefined; say: (m: string) => void; chat?: string | undefined; onReport?: () => void }) {
+  // What it asked to see, drew or missed is said in a line, not shown as data (0.36.0).
+  const extra: React.ReactNode[] = [];
+  const text = whole
+    .replace(/```(look|sketch|wall)\s*\n([\s\S]*?)(```|$)/g, (_m, kind: string, json: string, closed: string) => {
+      const key = extra.length;
+      if (!closed) extra.push(<p key={key} className="muted small">{kind === 'look' ? 'Choosing what to look at…' : kind === 'sketch' ? 'Drawing…' : 'Writing down what is missing…'}</p>);
+      else if (kind === 'sketch') extra.push(<p key={key} className="muted small">✎ A change to the drawing</p>);
+      else if (kind === 'wall') extra.push(<Wall key={key} json={json} {...(onReport ? { onReport } : {})} />);
+      return '';
+    })
+    .trim();
+  if (extra.length)
+    return (
+      <>
+        {text && <Answer text={text} tool={tool} say={say} chat={chat} />}
+        {extra}
+      </>
+    );
   const [before, rest] = text.split(/```strategy\s*\n?/, 2) as [string, string | undefined];
   if (rest === undefined) return <Rich text={text} />;
   const end = rest.indexOf('```');
@@ -140,6 +207,33 @@ function Answer({ text, tool, say, chat }: { text: string; tool: Tool | undefine
       {end < 0 ? <p className="muted">Writing the rules…</p> : <Draft json={rest.slice(0, end)} tool={tool} say={say} chat={chat} />}
       {after && <Rich text={after} />}
     </>
+  );
+}
+
+/** Where the coach could not go on (0.36.0): what is missing, and a file for the developer. */
+function Wall({ json, onReport }: { json: string; onReport?: () => void }) {
+  let w: Record<string, string>;
+  try {
+    w = JSON.parse(json) as Record<string, string>;
+  } catch {
+    return null;
+  }
+  return (
+    <div className="draft wall">
+      <b>This needs work on the platform</b>
+      <ul>
+        {([['wanted', 'Wanted'], ['missing', 'Missing'], ['tried', 'Tried'], ['nearest', 'Works today'], ['build', 'To build']] as const).map(([k, label]) => w[k] && (
+          <li key={k}>
+            <b>{label}:</b> {String(w[k])}
+          </li>
+        ))}
+      </ul>
+      {onReport && (
+        <button className="btn small" onClick={onReport}>
+          Download for the developer
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -229,6 +323,10 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
   const [fresh, setFresh] = useState(false);
   const [find, setFind] = useState('');
   const [naming, setNaming] = useState<string | null>(null);
+  /** Looking by itself for an answer: which round; what is being looked at. */
+  const [looking, setLooking] = useState('');
+  const [more, setMore] = useState(false);
+  const halt = useRef(false);
   const tool: Tool | undefined = embed ? (new URLSearchParams(location.search).get('tool') === 'agent' ? 'agent' : 'tutor') : undefined;
   const editor = embed && inEditor();
   const target = sessionId ?? (dock ? undefined : ctx.arg);
@@ -313,9 +411,50 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
     [ctx, threadId, busy, load],
   );
 
+  /** An answer put to work: the rules into the editor, the drawing on the chart, and what it wants to see. */
+  const act = async (id: string, said: string): Promise<{ text: string; seen: string[]; reply: boolean } | undefined> => {
+    const rules = /```strategy\s*\n([\s\S]*?)```/.exec(said)?.[1];
+    if (rules) toEditor(JSON.parse(rules) as StrategySpec & { for?: string }, id, true);
+    const [looks, sketch] = [blockIn(said, 'look'), blockIn(said, 'sketch')];
+    if (looks === undefined && sketch === undefined) return undefined;
+    setLooking(looks === undefined ? 'Drawing on your chart…' : `Looking at ${(Array.isArray(looks) ? (looks as Record<string, unknown>[]) : []).map((l) => [l.see, l.day, l.mark].filter(Boolean).join(' ')).join(', ')}…`);
+    return work({ ...(looks !== undefined ? { looks } : {}), ...(sketch !== undefined ? { sketch } : {}) });
+  };
+  /** Go on until it has what it needs, it is stopped, or it has looked often enough to ask first. */
+  const goOn = async (start: Thread) => {
+    let t = start;
+    halt.current = false;
+    setMore(false);
+    for (let n = 0; ; n++) {
+      const got = await act(t.id, t.messages.at(-1)?.text ?? '');
+      if (!got?.reply) return;
+      if (halt.current || n >= ROUNDS) return setMore(true);
+      setPartial('');
+      const { screen } = await toolScreen();
+      t = (await post<{ thread: Thread }>(`/api/coach/threads/${t.id}/messages`, { text: got.text, auto: true, seen: got.seen, from: 'agent', screen })).thread;
+      setThread(t);
+    }
+  };
+  const resume = async () => {
+    if (!thread || busy) return;
+    setBusy(true);
+    setErr('');
+    try {
+      await goOn(thread);
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : 'The coach could not go on.');
+      setMore(true);
+    } finally {
+      setBusy(false);
+      setPartial('');
+      setLooking('');
+      load();
+    }
+  };
   const send = async (q?: string) => {
     const msg = (q ?? text).trim();
     if (!msg || busy) return;
+    setMore(false);
     let t = thread;
     if (!t) {
       const r = await post<{ thread: Thread }>('/api/coach/threads', {});
@@ -336,8 +475,16 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
       const r = await post<{ thread: Thread }>(`/api/coach/threads/${t.id}/messages`, { text: msg, ...(tool ? { from: tool, screen: tut.screen } : {}), ...(news ? { news } : {}) });
       setThread(r.thread);
       load();
-      const rules = editor ? /```strategy\s*\n([\s\S]*?)```/.exec(r.thread.messages.at(-1)?.text ?? '')?.[1] : undefined;
-      if (rules) toEditor(JSON.parse(rules) as StrategySpec & { for?: string }, t.id, true);
+      if (editor) {
+        // From here on the question is answered as far as it goes: a failure keeps what there is, and can go on from it.
+        try {
+          await goOn(r.thread);
+        } catch (e) {
+          setErr(e instanceof ApiError ? e.message : 'The coach could not go on.');
+          setMore(true);
+        }
+        load();
+      }
     } catch (e) {
       setThread(t);
       setText(msg);
@@ -345,8 +492,10 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
     } finally {
       setBusy(false);
       setPartial('');
+      setLooking('');
     }
   };
+  const report = () => void downloadReport(thread, err);
   const remove = async () => {
     if (!thread || !confirm(`Delete the chat "${thread.title}"? It cannot be undone.`)) return;
     await del(`/api/coach/threads/${thread.id}`);
@@ -504,9 +653,14 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
                 </div>
               </div>
             ) : (
-              thread.messages.map((m, i) => (
+              thread.messages.map((m, i) => m.auto ? (
+                <details key={i} className="coach-looked">
+                  <summary>Looked at {m.seen?.join(', ') || 'your screen'}</summary>
+                  <pre>{m.text}</pre>
+                </details>
+              ) : (
                 <div key={i} className={`bubble ${m.role}`}>
-                  {m.role === 'assistant' ? <Answer text={m.text} tool={tool} say={ctx.say} chat={thread.id} /> : <p>{m.text}</p>}
+                  {m.role === 'assistant' ? <Answer text={m.text} tool={tool} say={ctx.say} chat={thread.id} onReport={report} /> : <p>{m.text}</p>}
                   <span className="muted tiny">
                     {m.role === 'assistant' ? 'Coach' : 'You'}
                     {m.from === 'tutor' || m.from === 'agent' ? ` · from ${m.from === 'tutor' ? 'the Tutor' : 'Trade Agent'}` : ''} · {when(m.ts)}
@@ -527,12 +681,27 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
                   <i />
                   <i />
                 </span>{' '}
-                The coach is thinking…
+                {looking || 'The coach is thinking…'}
               </div>
             )}
             <div ref={end} />
           </div>
-          {err && <div className="error small">{err}</div>}
+          {more && !busy && (
+            <div className="row coach-more">
+              <span className="muted small">The coach wanted to look further.</span>
+              <button className="btn small" onClick={() => void resume()}>
+                Go on
+              </button>
+            </div>
+          )}
+          {err && (
+            <div className="error small">
+              {err}{' '}
+              <button className="link small" onClick={report}>
+                Download a report for the developer
+              </button>
+            </div>
+          )}
           <div className="coach-compose">
             <textarea
               ref={box}
@@ -548,9 +717,20 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
                 }
               }}
             />
-            <button className="btn primary" disabled={!ov.ready.ok || busy || !text.trim()} onClick={() => void send()}>
-              Send
-            </button>
+            {busy && looking ? (
+              <button className="btn" title="Stop after what it is doing now" onClick={() => (halt.current = true)}>
+                Stop
+              </button>
+            ) : (
+              <button className="btn primary" disabled={!ov.ready.ok || busy || !text.trim()} onClick={() => void send()}>
+                Send
+              </button>
+            )}
+            {said && (
+              <button className="link tiny coach-report" title="This chat, what failed in it, what was missing and what is on the screen, as a file for the developer. No keys in it." onClick={report}>
+                Report
+              </button>
+            )}
           </div>
         </section>
       </div>
