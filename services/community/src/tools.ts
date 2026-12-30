@@ -8,8 +8,8 @@ export const TOOLS = [
   { id: 'tutor', path: '/tutor', label: 'Tutor', hint: 'Practise on a replayed day with your own simulator account.', prodOk: true },
   { id: 'stat', path: '/stat#page=data', label: 'Trade Stats', hint: 'Your stored days and your trades on their candles, with timing measures.', prodOk: true },
   { id: 'trendstat', path: '/stat#page=studies', label: 'Trend Stats', hint: 'The platform’s statistics research (trendstat): run its studies and read its findings on your own data.', prodOk: true },
-  // Not built yet (R3): shown so everyone sees it is coming, never a link (0.24.8).
-  { id: 'agent', path: null, label: 'Trade Agent', hint: 'Strategies that trade a replayed day on their own, then batch tests and a paper account. Coming in R3.', prodOk: true },
+  // R3, first slice (0.25.0): a strategy trades a replayed day on the simulator account.
+  { id: 'agent', path: '/agent', label: 'Trade Agent', hint: 'A strategy trades a replayed day on your simulator account, with its reasons for every candle.', prodOk: true },
   // The owner's quick-dev page (ADR-0012): the owner's only, here and at the gateway (0.24.8).
   { id: 'desk', path: '/desk', label: 'Desk', hint: 'Your accounts, ledger, record, services and data. Only you, the owner, see it.', prodOk: true, owner: true },
 ] as const;

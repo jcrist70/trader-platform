@@ -191,9 +191,9 @@ test('practice: on your own time, everyone at once, recorded days', async () => 
 
     // ---- tools: everyone's own (0.20.0), by the gateway's paths on this address; no tokens, no ports
     const tools = (await anna.call<{ running: boolean; tools: { id: string; label: string; available: boolean; soon?: boolean; url: string | null }[] }>('GET', '/api/tools')).body;
-    assert.deepEqual(tools.tools.map((t) => [t.id, t.url]), [['trader', '/trader'], ['tutor', '/tutor'], ['stat', '/stat#page=data'], ['trendstat', '/stat#page=studies'], ['agent', null]], 'a member: no desk (0.24.8)');
+    assert.deepEqual(tools.tools.map((t) => [t.id, t.url]), [['trader', '/trader'], ['tutor', '/tutor'], ['stat', '/stat#page=data'], ['trendstat', '/stat#page=studies'], ['agent', '/agent']], 'a member: no desk (0.24.8); Trade Agent open (0.25.0)');
     const agent = tools.tools.find((t) => t.id === 'agent')!;
-    assert.deepEqual([agent.label, agent.available, agent.soon], ['Trade Agent', false, true], 'Trade Agent shows, greyed, until it is built');
+    assert.deepEqual([agent.label, agent.available, agent.soon], ['Trade Agent', true, false], 'Trade Agent is a link since its first slice (0.25.0)');
     const ownerTools = (await owner.call<{ tools: { id: string; label: string; url: string | null }[] }>('GET', '/api/tools')).body.tools;
     assert.deepEqual(ownerTools.map((t) => t.label), ['Live Trader', 'Tutor', 'Trade Stats', 'Trend Stats', 'Trade Agent', 'Desk'], 'the owner has the desk too');
 

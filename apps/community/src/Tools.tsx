@@ -14,7 +14,7 @@ const LOOK: Record<string, { icon: IconName; short: string }> = {
   tutor: { icon: 'tutor', short: 'Practise a past day' },
   stat: { icon: 'stat', short: 'Your days and trades' },
   trendstat: { icon: 'studies', short: 'Studies and findings' },
-  agent: { icon: 'agent', short: 'Coming soon' },
+  agent: { icon: 'agent', short: 'A strategy trades a day' },
   desk: { icon: 'desk', short: 'Services and data' },
 };
 

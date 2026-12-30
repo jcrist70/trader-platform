@@ -14,6 +14,7 @@ import { buildTrader, traderHtml } from '../../../apps/trader/build.ts';
 import { sessionRoutes } from './session.ts';
 import { recordedSteps, storedBars, storedDays } from '../../community/src/days.ts';
 import { buildTutor, tutorHtml } from '../../../apps/tutor/build.ts';
+import { agentHtml, buildAgent } from '../../../apps/agent/build.ts';
 import { MarketHub } from './market/hub.ts';
 import { replayAllowed } from './market/replay.ts';
 import { Simulator } from './sim/sim.ts';
@@ -125,6 +126,10 @@ await runAsMain({
       { method: 'GET', path: '/tutor', auth: false, handler: () => ({ status: 200, body: tutorHtml(), contentType: 'text/html; charset=utf-8' }) },
       { method: 'GET', path: '/tutor/app.js', auth: false, handler: async () => ({ status: 200, body: (await buildTutor()).js, contentType: 'text/javascript; charset=utf-8' }) },
       { method: 'GET', path: '/tutor/app.css', auth: false, handler: async () => ({ status: 200, body: (await buildTutor()).css, contentType: 'text/css; charset=utf-8' }) },
+      // Trade Agent (0.25.0, R3): tradeAgent v01's screens on the Tutor's replay and simulator account.
+      { method: 'GET', path: '/agent', auth: false, handler: () => ({ status: 200, body: agentHtml(), contentType: 'text/html; charset=utf-8' }) },
+      { method: 'GET', path: '/agent/app.js', auth: false, handler: async () => ({ status: 200, body: (await buildAgent()).js, contentType: 'text/javascript; charset=utf-8' }) },
+      { method: 'GET', path: '/agent/app.css', auth: false, handler: async () => ({ status: 200, body: (await buildAgent()).css, contentType: 'text/css; charset=utf-8' }) },
       // tradeStat (0.17.0): the stored days, the record's trades on their candles, and trendstat's studies (pnpm stat).
       { method: 'GET', path: '/stat', auth: false, handler: () => ({ status: 200, body: statHtml(), contentType: 'text/html; charset=utf-8' }) },
       { method: 'GET', path: '/stat/app.js', auth: false, handler: async () => ({ status: 200, body: (await buildStat()).js, contentType: 'text/javascript; charset=utf-8' }) },

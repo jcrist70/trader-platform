@@ -581,7 +581,7 @@ export const RecordApp = z
   .enum(['trader-v01', 'desk', 'trader', 'tutor', 'agent'])
   .meta({ id: 'RecordApp', description: 'The app or screen that wrote a record event: desk, trader (Live Trader on the platform) and tutor are the platform screens, named per order (0.16.7); trader-v01 is an import from the original Trader.' });
 /** The platform screens an order can come from (0.16.7): sent as the x-tp-screen request header. */
-export const Screen = z.enum(['desk', 'trader', 'tutor']).meta({ id: 'Screen', description: 'Which platform screen sent a request to the order engine (header x-tp-screen; desk when absent).' });
+export const Screen = z.enum(['desk', 'trader', 'tutor', 'agent']).meta({ id: 'Screen', description: 'Which platform screen sent a request to the order engine (header x-tp-screen; desk when absent). agent (0.25.0): Trade Agent, which may trade only the simulator account.' });
 export type Screen = z.infer<typeof Screen>;
 export const RecordKind = z
   .enum(['decision', 'order-state', 'journal', 'note'])

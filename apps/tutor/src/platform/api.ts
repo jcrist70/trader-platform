@@ -39,16 +39,19 @@ export interface Wiring {
   version?: string;
   /** The fetch-and-load popup (tests pass their own); default: the page's dialog. */
   fetchDialog?: FetchDialog;
+  /** The screen named on its orders and record lines (0.25.0): Trade Agent runs on this same replay and sim account. */
+  screen?: 'tutor' | 'agent';
 }
 
 const SIM = 'sim';
 const NOT_YET = (what: string): PlaceOrderResult => ({ ok: false, error: `${what} is not on the platform yet (apps/tutor/REVIEW.md). Nothing was sent.` });
 
 export function platformTutor(w: Wiring): TradeTutorApi & { close(): void } {
+  const screen = w.screen ?? 'tutor';
   const master = createClient({ baseUrl: w.master.base, token: w.master.token });
   const engine = w.engine ? createClient({ baseUrl: w.engine.base, token: w.engine.token }) : undefined;
   const call = async <T>(base: { base: string; token: string }, method: string, path: string, body?: unknown): Promise<T> => {
-    const r = await fetch(base.base + path, { method, headers: { authorization: `Bearer ${base.token}`, 'x-tp-screen': 'tutor', ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    const r = await fetch(base.base + path, { method, headers: { authorization: `Bearer ${base.token}`, 'x-tp-screen': screen, ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
     const out = (await r.json().catch(() => ({}))) as T & { detail?: string; error?: string };
     if (!r.ok) throw new Error(out.detail ?? out.error ?? `HTTP ${r.status}`);
     return out;
@@ -552,7 +555,7 @@ export function platformTutor(w: Wiring): TradeTutorApi & { close(): void } {
         if (recordingOn === false) return { ok: true }; // not recording: kept on screen only
         try {
           await call(w.master, 'POST', '/v1/record', {
-            events: [{ id: `tutor-${crypto.randomUUID()}`, app: 'tutor', appVersion: w.version ?? '', account: SIM, kind: 'note', ts: new Date().toISOString(), ...(symbol ? { symbol } : {}), payload: { rowId, tags: patch } }],
+            events: [{ id: `${screen}-${crypto.randomUUID()}`, app: screen, appVersion: w.version ?? '', account: SIM, kind: 'note', ts: new Date().toISOString(), ...(symbol ? { symbol } : {}), payload: { rowId, tags: patch } }],
           });
           return { ok: true };
         } catch (err) {

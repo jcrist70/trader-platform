@@ -35,12 +35,12 @@ import { AlpacaTrading, BrokerError, type BrokerKeys, type FillActivity, normOrd
 import { type BookState, type Change, LotBook } from './lots.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 
-type ScreenName = 'desk' | 'trader' | 'tutor';
+type ScreenName = 'desk' | 'trader' | 'tutor' | 'agent';
 /** The screen behind the request being handled (0.16.7): the x-tp-screen header, desk when absent. */
 const screenNow = new AsyncLocalStorage<ScreenName>();
 const screenOf = (req: { headers: Record<string, string | string[] | undefined> }): ScreenName => {
   const h = String(req.headers['x-tp-screen'] ?? '').toLowerCase();
-  return h === 'trader' || h === 'tutor' ? h : 'desk';
+  return h === 'trader' || h === 'tutor' || h === 'agent' ? h : 'desk';
 };
 import { guardProfiles, loadPolicy, loadProfiles, withSim } from './profiles.ts';
 
@@ -1127,7 +1127,17 @@ export class Accounts {
   }
 
   routes(): Route[] {
-    return this.routesOf(this.first).map((r, i) => ({ ...r, handler: (req, ctx) => screenNow.run(screenOf(req), () => this.routesOf(this.choose(req))[i]!.handler(req, ctx)) }));
+    return this.routesOf(this.first).map((r, i) => ({
+      ...r,
+      handler: (req, ctx) => {
+        const screen = screenOf(req);
+        const t = this.choose(req);
+        // Trade Agent trades the simulator account only (0.25.0): a strategy never reaches a broker account from
+        // here, whatever the page asks. Reading is allowed; every change is refused.
+        if (screen === 'agent' && req.method !== 'GET' && t.activeId !== 'sim') throw new HttpError(403, 'Trade Agent trades only on the simulator account (sim). Nothing was sent.');
+        return screenNow.run(screen, () => this.routesOf(t)[i]!.handler(req, ctx));
+      },
+    }));
   }
 
   start(): () => void {

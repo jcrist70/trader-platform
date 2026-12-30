@@ -49,7 +49,7 @@ export interface Link {
   coveredTo?: number;
   clientTs?: string;
   /** The screen that sent the order (0.16.7), so its fills are recorded under that screen. */
-  screen?: 'desk' | 'trader' | 'tutor';
+  screen?: 'desk' | 'trader' | 'tutor' | 'agent';
   done: boolean;
 }
 
@@ -107,7 +107,7 @@ export class LotBook {
     return { lots: this.lots, pairs: this.pairs, links: [...this.links.values()], unmatched: this.unmatched };
   }
 
-  setScreen(clientOrderId: string, screen: 'desk' | 'trader' | 'tutor'): void {
+  setScreen(clientOrderId: string, screen: 'desk' | 'trader' | 'tutor' | 'agent'): void {
     const l = this.links.get(clientOrderId);
     if (l) l.screen = screen;
   }

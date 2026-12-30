@@ -1,18 +1,30 @@
 {
   "id": "app.agent",
   "kind": "app",
-  "title": "tradeAgent (apps/agent)",
-  "status": "will",
+  "title": "Trade Agent (apps/agent)",
+  "status": "is",
   "milestone": "R3",
   "home": "apps/agent",
-  "summary": "Strategy development: interactive DEV phase, then batch tests, then a broker paper account through the order engine.",
+  "summary": "R3 first slice (0.25.0): tradeAgent v01's own screens and agent (renderer, @ta/shared, @ta/strategies, @ta/strategy-runtime, @ta/risk-engine; copied from tradeAgent-v01 at 9212f86, now the platform's own) served by the master at /agent. Its window.ta runs on the Tutor's platform wiring: the master's replay of a recorded day and the order engine's sim account. StrategyRuntime decides on each finished candle, the RiskEngine checks each intent, and what passes goes to the sim account as Long / Short / Flatten, named agent in the record. The order engine refuses an agent order on any account but sim. Still to come (apps/agent/REVIEW.md): batch tests over stored days with the honest-edge metrics, a broker paper account through the order engine, Pine parity.",
   "dependsOn": [
     "svc.order-engine",
     "comp.replay",
-    "comp.record"
+    "comp.record",
+    "comp.sim",
+    "app.tutor"
   ],
   "adr": [
-    "0007"
+    "0007",
+    "0013",
+    "0023"
   ],
-  "evidence": []
+  "evidence": [
+    "apps/agent/SOURCE.json",
+    "apps/agent/REVIEW.md",
+    "apps/agent/build.ts",
+    "apps/agent/src/platform/agentDesk.ts",
+    "apps/agent/src/platform/web.tsx",
+    "tests/agent-app.test.ts"
+  ],
+  "rev": "0.25.0"
 }

@@ -2,6 +2,26 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.25.0] — 2026-12-29 — Trade Agent, first slice (R3)
+
+### Added
+
+- **Trade Agent** at `/agent`, from its tile in the community (no longer greyed). It is tradeAgent v01's own screens and agent, copied into the platform at 9212f86; tradeAgent v01 itself is unchanged.
+  - **The session is the Tutor's:** Load a recorded day, then Play, Pause, Reset and Speed (1×–30×). Candles form from the replayed trades.
+  - **The agent decides on each finished candle,** never the forming one. It uses v01's StrategyRuntime and its catalog of 22 strategies (EMA cross and stack, price-over-EMA, BB fade, boundary and mid-exit, JC BB 1–3, RSI-2 and RSI mean-revert, MACD histogram, breakout), with each strategy's help.
+  - **The RiskEngine checks each intent.** What passes goes as Long, Short or Flatten to your simulator account, which fills against the replay. A refused order is logged as refused.
+  - **Agent Log:** the verdict, the indicators and the reason for every candle. LONG and SHORT markers are drawn on the chart.
+  - **The ledger** is the sim account's trades, with the replayed day's times.
+  - Manual Long, Short and Flatten stay available for overrides. The agent can be turned off, and its strategy, quantity, maximum position and warm-up can be changed.
+- **Replay only.** Its orders are named `agent` in the record, and the order engine refuses an `agent` order on any account but `sim`, whatever the page sends.
+- `apps/agent/REVIEW.md` lists v01's parts and what replaced them. The open items are: warming the strategy up on the pre-market candles, the risk limits, and the Tutor and Trade Agent sharing one replay. Batch tests, a paper account and Pine parity come later in R3.
+- `ToDos_List1.md`: what is left before R3.
+
+### How to see it
+
+- Tools → Trade Agent. Load a day and choose a strategy (Scalp EMA 3/7 with Warmup 3 trades within minutes), then Play at 30×. Watch the Agent Log and the ledger.
+- `pnpm test`: the strategy trades a replayed day on `sim`, on finished candles only and in order; every order line in the record is the agent's; an `agent` order on another account is refused (403).
+
 ## [0.24.8] — 2026-12-29 — Trade Stats, Trend Stats, Trade Agent; the desk is the owner's
 
 ### Changed
