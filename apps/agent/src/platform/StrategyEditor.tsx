@@ -2,11 +2,16 @@
  * The strategy editor (0.28.0, ADR-0029): a strategy as rules, built from lists, read back in plain words as it is
  * changed, tested on the person's own stored days, and saved in their own cell. It starts empty, from a copy of a
  * built-in, from one of theirs, or from what the coach drafted; nothing is saved until they press Save.
+ *
+ * The coach is in it too (0.31.0): what a person describes there changes these rules at once. What changed is marked,
+ * the test runs again beside the one before, and Undo takes it back.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { INDICATOR_OUTS, isCompare, specProblems, type StoredStrategy, type StrategyCompare, type StrategyCondition, type StrategyIndicator, type StrategyOperand, type StrategyResult, type StrategyRules, StrategySpec, type StrategyState, type StrategyStep, type StrategyWhen } from "@tp/contracts";
 import { describeSpec, indicatorText, OP_TEXT, stepText } from "../../packages/strategies/src/describe";
-import { ResultView } from "./ResultView";
+import { editorScreen } from "./coachScreen";
+import { EditorCoach } from "./EditorCoach";
+import { ResultView, usd } from "./ResultView";
 import "./editor.css";
 
 export interface EditorStart {
@@ -16,6 +21,25 @@ export interface EditorStart {
   version?: number;
   /** What it started as, in words. */
   origin: string;
+  /** The spec is not what that version holds: the coach's change to it, still to be saved. */
+  changed?: boolean;
+  /** The chat the draft came from, to go on with. */
+  chat?: string;
+  /** That version's latest test. */
+  last?: StrategyResult;
+}
+/** The rules in words, with the shares: what a change is shown in. */
+const words = (s: StrategySpec) => [...describeSpec(s), `${s.qty.toLocaleString("en-US")} shares an entry.`];
+const brief = (r: StrategyResult) => `${usd(r.all.net)} in ${r.all.trades} trade${r.all.trades === 1 ? "" : "s"}, ${usd(r.all.perTrade, 2)} each`;
+/** A spec as one string: the same rules give the same one, however they were put together. */
+const norm = (s: StrategySpec) => {
+  const p = StrategySpec.safeParse(s);
+  return JSON.stringify(p.success ? p.data : s);
+};
+interface Before {
+  spec: StrategySpec;
+  result: StrategyResult | null;
+  tested: string;
 }
 type Rules = StrategyRules;
 type Side = "long" | "short" | "exitLong" | "exitShort" | "on" | "off";
@@ -133,7 +157,7 @@ function Operand({ o, inds, onChange, label, steps, onState }: { o: StrategyOper
       {o.k === "num" ? (
         <Num label="number" value={o.value} step={0.01} width={84} onChange={(v) => v !== undefined && onChange({ k: "num", value: v })} />
       ) : (
-        <Num label="candles ago (empty: this one)" placeholder="now" value={o.ago || undefined} min={0} width={50} onChange={(v) => {
+        <Num label="candles ago (empty: this one)" placeholder="now" value={o.ago || undefined} min={0} width={44} onChange={(v) => {
           const { ago: _a, ...rest } = o;
           onChange(v ? { ...rest, ago: Math.max(0, Math.round(v)) } : rest);
         }} />
@@ -293,7 +317,7 @@ function Distance({ label, value, onChange }: { label: string; value: Rules["sto
     <label className="se-field">
       <span>{label}</span>
       <span className="se-inline">
-        <Num label={label} value={value?.value} step={0.01} min={0} placeholder="none" onChange={(v) => onChange(v ? { unit: value?.unit ?? "usd", value: v } : undefined)} />
+        <Num label={label} width={66} value={value?.value} step={0.01} min={0} placeholder="none" onChange={(v) => onChange(v ? { unit: value?.unit ?? "usd", value: v } : undefined)} />
         <select aria-label={`${label}, in`} value={value?.unit ?? "usd"} disabled={!value} onChange={(e) => value && onChange({ ...value, unit: e.target.value as "usd" })}>
           <option value="usd">$ a share</option>
           <option value="pct">%</option>
@@ -307,14 +331,29 @@ export function StrategyEditor({ start, symbol, onClose, onSaved }: { start: Edi
   const [spec, setSpec] = useState(start.spec);
   const [id, setId] = useState(start.id);
   const [version, setVersion] = useState(start.version);
-  const [saved, setSaved] = useState(start.id ? JSON.stringify(start.spec) : "");
+  const [saved, setSaved] = useState(start.id && !start.changed ? norm(start.spec) : "");
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
-  const [result, setResult] = useState<StrategyResult | null>(null);
-  const [tested, setTested] = useState("");
+  const [result, setResult] = useState<StrategyResult | null>(start.last ?? null);
+  const [tested, setTested] = useState(start.last ? norm(start.spec) : "");
+  const [coach, setCoach] = useState(() => {
+    try {
+      return localStorage.getItem("tp.agent.editorCoach") !== "0";
+    } catch {
+      return true;
+    }
+  });
+  /** What the coach's changes took the place of, the latest last. */
+  const [undo, setUndo] = useState<Before[]>([]);
+  /** Rules that came while the person was changing them by hand. */
+  const [waiting, setWaiting] = useState<StrategySpec | null>(null);
+  const [again, setAgain] = useState(false);
+  const asked = useRef("");
+  const side = useRef<HTMLDivElement>(null);
+  const look = useRef(false);
   const [on, setOn] = useState(symbol);
   const [cost, setCost] = useState<number | undefined>(0.01);
-  const now = JSON.stringify(spec);
+  const now = norm(spec);
   const dirty = now !== saved;
   const checked = useMemo(() => StrategySpec.safeParse(spec), [spec]);
   const problems = checked.success ? [] : [...new Set(specProblems(checked.error).map((i) => (i.path[0] === "name" ? "give it a name" : i.path[0] === "qty" ? "shares: a whole number from 1" : i.message)))];
@@ -330,7 +369,7 @@ export function StrategyEditor({ start, symbol, onClose, onSaved }: { start: Edi
       return { ...s, body: { kind: "rules", rules: merged as unknown as Rules } };
     });
   const close = () => {
-    if (!dirty || (!start.id && now === JSON.stringify(start.spec) && !spec.name) || confirm("Close without saving your changes?")) onClose();
+    if (!dirty || (!start.id && now === norm(start.spec) && !spec.name) || confirm("Close without saving your changes?")) onClose();
   };
   const run = async (what: string, f: () => Promise<void>) => {
     setBusy(what);
@@ -347,7 +386,7 @@ export function StrategyEditor({ start, symbol, onClose, onSaved }: { start: Edi
     run("save", async () => {
       const s = await window.ta.strategies.save(checked.success ? checked.data : spec, asNew ? undefined : id);
       setSpec(s.spec);
-      setSaved(JSON.stringify(s.spec));
+      setSaved(norm(s.spec));
       setId(s.id);
       setVersion(s.version);
       onSaved(s);
@@ -358,6 +397,43 @@ export function StrategyEditor({ start, symbol, onClose, onSaved }: { start: Edi
       setResult(r);
       setTested(now);
     });
+  // After the coach's change: the test, as soon as nothing else is running.
+  useEffect(() => {
+    if (!again || busy) return;
+    setAgain(false);
+    if (checked.success) void test();
+  });
+  // What changed, and the test under it, into view: once the test is in, or could not be made.
+  useEffect(() => {
+    if (!look.current || again || busy) return;
+    look.current = false;
+    const col = side.current;
+    const said = col?.querySelector<HTMLElement>(".se-said");
+    if (col && said) col.scrollTo({ top: col.scrollTop + said.getBoundingClientRect().top - col.getBoundingClientRect().top - 12, behavior: "smooth" });
+  }, [again, busy]);
+  const put = (s: StrategySpec) => {
+    setWaiting(null);
+    const next = { ...s, ...(spec.basedOn && !s.basedOn ? { basedOn: spec.basedOn } : {}) };
+    if (norm(next) === now) return;
+    setUndo((u) => [...u, { spec, result, tested }]);
+    setSpec(next);
+    setAgain(true);
+    look.current = true;
+  };
+  const fromCoach = (s: StrategySpec, wasAsked: boolean) => (wasAsked && asked.current !== now ? setWaiting(s) : put(s));
+  const back = () => {
+    const b = undo.at(-1)!;
+    setUndo(undo.slice(0, -1));
+    setAgain(false);
+    setSpec(b.spec);
+    setResult(b.result);
+    setTested(b.tested);
+  };
+  const was = undo.at(-1);
+  const [old, cur] = [was ? words(was.spec) : [], words(spec)];
+  const gone = old.filter((l) => !cur.includes(l));
+  const added = was ? cur.filter((l) => !old.includes(l)) : [];
+  const comparable = was?.result && was.tested === norm(was.spec) && result && tested === now && was.result.symbol === result.symbol && was.result.cost === result.cost;
   const inds = rules?.indicators ?? [];
   const steps = rules?.steps ?? [];
   const setInd = (n: number, i: StrategyIndicator) => setRules({ indicators: inds.map((x, k) => (k === n ? i : x)) });
@@ -368,6 +444,22 @@ export function StrategyEditor({ start, symbol, onClose, onSaved }: { start: Edi
         <header className="se-head">
           <input className="se-name" autoFocus={!spec.name} aria-label="Name" placeholder="Name your strategy" maxLength={60} value={spec.name} onChange={(e) => setSpec({ ...spec, name: e.target.value })} />
           <span className="se-state">{id ? `${dirty ? "changed since" : "saved as"} version ${version}` : start.origin}</span>
+          <button
+            type="button"
+            className={`btn ${coach ? "se-on-now" : ""}`}
+            aria-pressed={coach}
+            title="Describe what you want, or what to change, and the coach writes the rules"
+            onClick={() => {
+              setCoach(!coach);
+              try {
+                localStorage.setItem("tp.agent.editorCoach", coach ? "0" : "1");
+              } catch {
+                // Not remembered, then.
+              }
+            }}
+          >
+            Coach
+          </button>
           {id && (
             <button type="button" className="btn" disabled={!!busy || !checked.success} onClick={() => void save(true)}>
               Save as new
@@ -381,6 +473,27 @@ export function StrategyEditor({ start, symbol, onClose, onSaved }: { start: Edi
           </button>
         </header>
         {(err || problems.length > 0) && <p className="se-err">{err || `To save: ${problems.join("; ")}.`}</p>}
+        {coach && (
+          <EditorCoach
+            chat={start.chat}
+            screen={() => {
+              asked.current = now;
+              return editorScreen({ spec, ...(id && version ? { version } : {}), dirty, problems, result, current: tested === now });
+            }}
+            onRules={fromCoach}
+          />
+        )}
+        {waiting && (
+          <p className="se-wait">
+            <span>You changed the rules while the coach was writing.</span>
+            <button type="button" className="btnTiny" onClick={() => put(waiting)}>
+              Use the coach's
+            </button>
+            <button type="button" className="btnTiny" onClick={() => setWaiting(null)}>
+              Keep mine
+            </button>
+          </p>
+        )}
         <div className="se-cols">
           <div className="se-build">
             <label className="se-field se-wide">
@@ -443,7 +556,7 @@ export function StrategyEditor({ start, symbol, onClose, onSaved }: { start: Edi
               </>
             )}
           </div>
-          <div className="se-side">
+          <div className="se-side" ref={side}>
             <div className="se-grid">
               <label className="se-field">
                 <span>Shares an entry</span>
@@ -477,11 +590,25 @@ export function StrategyEditor({ start, symbol, onClose, onSaved }: { start: Edi
                 </>
               )}
             </div>
-            <section>
-              <h3>In plain words</h3>
+            <section className="se-said">
+              <header>
+                <h3>In plain words</h3>
+                {was && (
+                  <button type="button" className="btnTiny" onClick={back}>
+                    Undo the coach's change
+                  </button>
+                )}
+              </header>
               <ul className="se-words">
-                {describeSpec(spec).map((l) => (
-                  <li key={l}>{l}</li>
+                {gone.map((l) => (
+                  <li key={`was ${l}`} className="se-gone">
+                    <del>{l}</del>
+                  </li>
+                ))}
+                {cur.map((l) => (
+                  <li key={l} className={added.includes(l) ? "se-new" : ""}>
+                    {l}
+                  </li>
                 ))}
               </ul>
             </section>
@@ -498,7 +625,12 @@ export function StrategyEditor({ start, symbol, onClose, onSaved }: { start: Edi
               </header>
               {result ? (
                 <div className={tested === now ? "" : "se-old"}>
-                  {tested !== now && <p className="se-none">You changed it since this test.</p>}
+                  {tested !== now && <p className="se-none">{busy === "test" ? "Testing the new rules…" : "The rules changed since this test."}</p>}
+                  {comparable && (
+                    <p className="se-compare">
+                      Before: {brief(was.result!)}. <b>Now: {brief(result)}</b>
+                    </p>
+                  )}
                   <ResultView r={result} />
                 </div>
               ) : (

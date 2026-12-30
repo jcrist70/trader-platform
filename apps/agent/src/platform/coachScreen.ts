@@ -3,7 +3,8 @@
  * the agent's own part: the strategy with its rules and settings, and its log. Plain text, built when a question
  * is sent, never past the replay's clock (the log holds finished candles only).
  */
-import type { StrategyResult, StrategySpec } from '@tp/contracts';
+import type { StrategyResult, StrategySpec, StrategyTrade } from '@tp/contracts';
+import { describeSpec } from '../../packages/strategies/src/describe.ts';
 import type { AgentDecisionEvent, LedgerRow, StrategyParams } from '../../packages/shared/src/index.ts';
 import { candlesText, et, ledgerText, replayTime, type ScreenBar, type ScreenRow } from '../../../tutor/src/platform/coachScreen.ts';
 
@@ -44,6 +45,58 @@ export function agentScreen(s: AgentScreen): string {
       ? `The agent's log, oldest first${skipped.size ? ` (every trade and refusal; of the other candles the latest ${QUIET_BARS}, ${skipped.size} earlier ones without a trade left out)` : ''}:\n${events.filter((e) => !skipped.has(e)).map(eventLine).join('\n')}`
       : 'The agent has not decided on a candle yet.',
     candlesText(s.bars, s.live, s.simNowMs),
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+const sum = (t: readonly StrategyTrade[]) => `${t.length} trades, ${t.filter((x) => x.pl > 0).length} won, $${t.reduce((a, x) => a + x.pl, 0).toFixed(2)}`;
+/** A test's trades, cut three ways over all of them; one by one only the worst and the best. */
+function cuts(trades: readonly StrategyTrade[]): string[] {
+  const by = (what: string, key: (t: StrategyTrade) => string) => {
+    const m = new Map<string, StrategyTrade[]>();
+    for (const t of trades) m.set(key(t), [...(m.get(key(t)) ?? []), t]);
+    return `By ${what}: ${[...m].sort(([a], [b]) => a.localeCompare(b)).map(([k, t]) => `${k}: ${sum(t)}`).join('; ')}.`;
+  };
+  const line = (t: StrategyTrade) => `${t.day} ${t.side} ${t.in} at ${t.entry} → ${t.out} at ${t.exit}, $${t.pl} (${t.why} → ${t.exitWhy})`;
+  const ranked = [...trades].sort((a, b) => a.pl - b.pl);
+  const worst = ranked.filter((t) => t.pl < 0).slice(0, 12);
+  const best = ranked.filter((t) => t.pl > 0).slice(-5).reverse();
+  return [
+    by('side', (t) => t.side),
+    by('half hour of the entry (New York)', (t) => `${t.in.slice(0, 2)}:${Number(t.in.slice(3)) < 30 ? '00' : '30'}`),
+    // "stop: the candle reached 10.75…": the kind, not each one's price.
+    by('way out', (t) => (/^(stop|target|time)\b/.exec(t.exitWhy)?.[1] ?? t.exitWhy)),
+    worst.length ? `Its worst:\n${worst.map(line).join('\n')}` : '',
+    best.length ? `Its best:\n${best.map(line).join('\n')}` : '',
+  ].filter(Boolean);
+}
+
+export interface EditorScreen {
+  spec: StrategySpec;
+  /** The version it is, if it has been saved; `dirty`: changed since. */
+  version?: number;
+  dirty: boolean;
+  problems: readonly string[];
+  result: StrategyResult | null;
+  /** The result is of these very rules, not of what they were before. */
+  current: boolean;
+}
+/** What the coach is told in the strategy editor (0.31.0): the rules as they stand there, and their test. */
+export function editorScreen(s: EditorScreen): string {
+  const r = s.result;
+  return [
+    `Strategy editor in Trade Agent: "${s.spec.name || 'no name yet'}", ${s.version ? `version ${s.version}${s.dirty ? ', changed since and not saved' : ', saved'}` : 'not saved yet'}.`,
+    `What is in the editor now, as data:\n${JSON.stringify(s.spec)}`,
+    `The same in plain words:\n${[...describeSpec(s.spec), `${s.spec.qty} shares an entry.`].join('\n')}`,
+    s.problems.length ? `It cannot be saved or tested yet: ${s.problems.join('; ')}.` : '',
+    r
+      ? [
+          `${s.current ? 'The test of exactly these rules' : 'The latest test, made before the last changes to the rules'}, on ${r.all.days} stored days of ${r.symbol} (filled at the next candle's open, less $${r.cost} a share each way): ${JSON.stringify(r.all)}.${r.after ? ` Only the ${r.after.days} days after this version was saved: ${JSON.stringify(r.after)}.` : ''}`,
+          `Day by day: ${r.daily.map((d) => `${d.day} ${d.trades} trades $${d.pl}`).join('; ')}.`,
+          ...(r.trades?.length ? cuts(r.trades) : []),
+        ].join('\n')
+      : 'It has not been tested here yet.',
   ]
     .filter(Boolean)
     .join('\n\n');

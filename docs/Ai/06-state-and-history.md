@@ -44,6 +44,7 @@
 | 0.28.0 | A person's own strategies as rules (ADR-0029): editor, versions in the cell, test on stored days, the coach's drafts, Strategies page with measured results; the record names id@version |
 | 0.29.0 | Strategies start warm from the day's pre-market candles (live and in Test); VWAP and average volume from the open |
 | 0.30.0 | Rules that remember: the last trade, the position, named steps; JC BB 3's walk as rules; its walk no longer carries over between runs |
+| 0.31.0 | The coach inside the strategy editor: describe and tune; changes marked, tested again, undone; drafts of saved strategies open as changes |
 
 ## Bugs worth remembering (and their rules)
 

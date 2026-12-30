@@ -7,6 +7,8 @@
  * Also shown inside the Tutor's and Trade Agent's Coach tabs (/embed/coach?tool=): there it can add what is on that
  * screen (asked of its page with postMessage, from the platform's own address only) to your message. The
  * chats are the same ones everywhere: a tab opens on the latest one asked from a tool, and *New chat* starts another.
+ * In the strategy editor (?place=editor, 0.31.0) it is a strip: each time a new chat (or the one a draft came from),
+ * and the rules in an answer go straight into the editor.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, del, get, post, put, when } from './api';
@@ -65,10 +67,18 @@ const PLAYING_ASKS = ['How am I doing so far?', 'What do you see on my chart rig
 const GENERAL_ASKS = ['What patterns do you see across my sessions?', 'Help me write a plan for my next session', 'How can VWAP and EMA 9 work together?'];
 const TUTOR_ASKS = ['What do you see on my chart right now?', 'How am I doing on this replay so far?', 'Was my last entry well timed?'];
 const AGENT_ASKS = ['Explain this strategy in plain words', 'Why did the agent take its last trade?', 'What do its losing trades have in common?', 'Help me build a strategy'];
+const EDITOR_ASKS = ['Explain these rules', 'Out at the middle band, in again only at the opposite one', 'Nothing in the first 15 minutes', 'What do the losing trades have in common?'];
 const PROVIDER: Record<string, string> = { anthropic: 'Claude', openai: 'OpenAI', ollama: 'Ollama' };
 
+/** Where a drafted strategy goes: the page that frames this one. */
+const toEditor = (d: StrategySpec & { for?: string }, chat: string | undefined, asked = false) => {
+  const { for: forId, ...spec } = d;
+  window.parent.postMessage({ type: 'tp-coach-strategy', spec, asked, ...(forId ? { for: forId } : {}), ...(chat ? { chat } : {}) }, new URLSearchParams(location.search).get('parent') || location.origin);
+};
+const inEditor = () => new URLSearchParams(location.search).get('place') === 'editor';
+
 /** A strategy the coach drafted (0.28.0): its rules in plain words, to open in Trade Agent's editor or to save. */
-function Draft({ json, tool, say }: { json: string; tool: Tool | undefined; say: (m: string) => void }) {
+function Draft({ json, tool, say, chat }: { json: string; tool: Tool | undefined; say: (m: string) => void; chat: string | undefined }) {
   const [saved, setSaved] = useState('');
   let d: (StrategySpec & { for?: string }) | undefined;
   try {
@@ -77,6 +87,12 @@ function Draft({ json, tool, say }: { json: string; tool: Tool | undefined; say:
     return null;
   }
   const { for: forId, ...spec } = d;
+  if (inEditor())
+    return (
+      <button className="link small draft-again" title={describeSpec(spec).join('\n')} onClick={() => toEditor(d, chat)}>
+        Put these rules in the editor again
+      </button>
+    );
   return (
     <div className="draft">
       <div className="row">
@@ -89,7 +105,7 @@ function Draft({ json, tool, say }: { json: string; tool: Tool | undefined; say:
         ))}
       </ul>
       {tool === 'agent' ? (
-        <button className="btn small" onClick={() => window.parent.postMessage({ type: 'tp-coach-strategy', spec, ...(forId ? { for: forId } : {}) }, new URLSearchParams(location.search).get('parent') || location.origin)}>
+        <button className="btn small" onClick={() => toEditor(d, chat)}>
           Open in the editor
         </button>
       ) : (
@@ -113,7 +129,7 @@ function Draft({ json, tool, say }: { json: string; tool: Tool | undefined; say:
   );
 }
 /** An answer, with a drafted strategy as a card in its place (while it is being written: a line saying so). */
-function Answer({ text, tool, say }: { text: string; tool: Tool | undefined; say: (m: string) => void }) {
+function Answer({ text, tool, say, chat }: { text: string; tool: Tool | undefined; say: (m: string) => void; chat?: string | undefined }) {
   const [before, rest] = text.split(/```strategy\s*\n?/, 2) as [string, string | undefined];
   if (rest === undefined) return <Rich text={text} />;
   const end = rest.indexOf('```');
@@ -121,7 +137,7 @@ function Answer({ text, tool, say }: { text: string; tool: Tool | undefined; say
   return (
     <>
       {before.trim() && <Rich text={before.trim()} />}
-      {end < 0 ? <p className="muted">Writing the rules…</p> : <Draft json={rest.slice(0, end)} tool={tool} say={say} />}
+      {end < 0 ? <p className="muted">Writing the rules…</p> : <Draft json={rest.slice(0, end)} tool={tool} say={say} chat={chat} />}
       {after && <Rich text={after} />}
     </>
   );
@@ -214,6 +230,7 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
   const [find, setFind] = useState('');
   const [naming, setNaming] = useState<string | null>(null);
   const tool: Tool | undefined = embed ? (new URLSearchParams(location.search).get('tool') === 'agent' ? 'agent' : 'tutor') : undefined;
+  const editor = embed && inEditor();
   const target = sessionId ?? (dock ? undefined : ctx.arg);
   const end = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -258,12 +275,20 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
   // Otherwise the most recent chat (inside a tool, the latest one asked from a tool; none yet: a new one).
   useEffect(() => {
     if (!ov || thread || fresh || target || dock) return;
-    if (embed) {
+    if (editor) {
+      const chat = new URLSearchParams(location.search).get('chat');
+      if (chat && ov.threads.some((x) => x.id === chat)) void open(chat);
+      else setFresh(true);
+    } else if (embed) {
       const t = ov.threads.find((x) => x.tools);
       if (t) void open(t.id);
       else setFresh(true);
     } else if (ov.threads[0]) void open(ov.threads[0].id);
-  }, [ov, thread, fresh, target, dock, embed, open]);
+  }, [ov, thread, fresh, target, dock, embed, editor, open]);
+  const said = !!thread?.messages.length;
+  useEffect(() => {
+    if (editor) window.parent.postMessage({ type: 'tp-coach-talk', said }, new URLSearchParams(location.search).get('parent') || location.origin);
+  }, [editor, said]);
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'end' });
   }, [thread?.messages.length, busy, partial]);
@@ -311,6 +336,8 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
       const r = await post<{ thread: Thread }>(`/api/coach/threads/${t.id}/messages`, { text: msg, ...(tool ? { from: tool, screen: tut.screen } : {}), ...(news ? { news } : {}) });
       setThread(r.thread);
       load();
+      const rules = editor ? /```strategy\s*\n([\s\S]*?)```/.exec(r.thread.messages.at(-1)?.text ?? '')?.[1] : undefined;
+      if (rules) toEditor(JSON.parse(rules) as StrategySpec & { for?: string }, t.id, true);
     } catch (e) {
       setThread(t);
       setText(msg);
@@ -339,10 +366,10 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
   const session = thread?.sessionId ? ov.sessions.find((s) => s.id === thread.sessionId) : undefined;
   const withSession = new Set(ov.threads.map((t) => t.sessionId).filter(Boolean));
   const playing = session && session.myState !== 'done' && session.state !== 'done' && session.state !== 'closed';
-  const asks = tool && !thread?.sessionId ? (tool === 'agent' ? AGENT_ASKS : TUTOR_ASKS) : thread?.sessionId ? (playing ? PLAYING_ASKS : SESSION_ASKS) : GENERAL_ASKS;
+  const asks = editor ? EDITOR_ASKS : tool && !thread?.sessionId ? (tool === 'agent' ? AGENT_ASKS : TUTOR_ASKS) : thread?.sessionId ? (playing ? PLAYING_ASKS : SESSION_ASKS) : GENERAL_ASKS;
 
   return (
-    <div className={`coach ${embed ? 'embed' : dock ? 'dock' : 'page wide'}`}>
+    <div className={`coach ${editor ? 'embed in-editor' : embed ? 'embed' : dock ? 'dock' : 'page wide'}`}>
       {!embed && !dock && <h1>Coach</h1>}
       {!ov.ready.ok && !setup && (
         <div className="card warn-card">
@@ -466,7 +493,8 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
           <div className="coach-msgs">
             {!thread || thread.messages.length === 0 ? (
               <div className="coach-empty">
-                <p className="muted">{thread?.sessionId ? (playing ? 'Ask while you play: the coach sees your trades and the candles up to where your clock stands, nothing beyond.' : `Ask about "${thread.title}": your trades, your timing, the rules.`) : tool ? `Ask about what is on your ${TOOL_NAME[tool]} screen: the coach sees it when you send. Each chat keeps its own history, and you can go on with it from the Tutor, Trade Agent or the community.` : 'Ask anything about your practice, your habits or an idea. It never gives buy or sell calls or predictions.'}</p>
+                {!editor && <p className="muted">{thread?.sessionId ? (playing ? 'Ask while you play: the coach sees your trades and the candles up to where your clock stands, nothing beyond.' : `Ask about "${thread.title}": your trades, your timing, the rules.`) : tool ? `Ask about what is on your ${TOOL_NAME[tool]} screen: the coach sees it when you send. Each chat keeps its own history, and you can go on with it from the Tutor, Trade Agent or the community.` : 'Ask anything about your practice, your habits or an idea. It never gives buy or sell calls or predictions.'}</p>}
+                {editor && !ov.access.own && <p className="muted small">The coach may not read your screens (Settings), so it cannot see these rules: describe the whole strategy.</p>}
                 <div className="row wrap">
                   {asks.map((a) => (
                     <button key={a} className="chip" disabled={!ov.ready.ok || busy} onClick={() => void send(a)}>
@@ -478,7 +506,7 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
             ) : (
               thread.messages.map((m, i) => (
                 <div key={i} className={`bubble ${m.role}`}>
-                  {m.role === 'assistant' ? <Answer text={m.text} tool={tool} say={ctx.say} /> : <p>{m.text}</p>}
+                  {m.role === 'assistant' ? <Answer text={m.text} tool={tool} say={ctx.say} chat={thread.id} /> : <p>{m.text}</p>}
                   <span className="muted tiny">
                     {m.role === 'assistant' ? 'Coach' : 'You'}
                     {m.from === 'tutor' || m.from === 'agent' ? ` · from ${m.from === 'tutor' ? 'the Tutor' : 'Trade Agent'}` : ''} · {when(m.ts)}
@@ -508,9 +536,9 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
           <div className="coach-compose">
             <textarea
               ref={box}
-              rows={2}
+              rows={editor ? 1 : 2}
               value={text}
-              placeholder={ov.ready.ok ? 'Ask the coach… (Enter sends, Shift+Enter for a new line)' : 'The coach is not set up yet'}
+              placeholder={ov.ready.ok ? editor ? 'Describe what you want, or what to change, and the coach writes the rules below (Enter sends)' : 'Ask the coach… (Enter sends, Shift+Enter for a new line)' : 'The coach is not set up yet'}
               disabled={!ov.ready.ok}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => {

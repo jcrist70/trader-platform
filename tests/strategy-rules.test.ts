@@ -12,6 +12,7 @@ import { describeSpec } from '../apps/agent/packages/strategies/src/describe.ts'
 import { getStrategyBundle, STRATEGY_CATALOG } from '../apps/agent/packages/strategies/src/index.ts';
 import { createRulesStrategy } from '../apps/agent/packages/strategies/src/rules.ts';
 import { copyOf, strategyFrom } from '../apps/agent/packages/strategies/src/templates.ts';
+import { editorScreen } from '../apps/agent/src/platform/coachScreen.ts';
 import { etToEpoch } from '../services/master/src/market/replay.ts';
 
 /** A made-up day for tests: a seeded walk in cents, trending and turning, with gaps in the minutes. */
@@ -273,4 +274,23 @@ test('warm from the pre-market candles: decides on the first candle of the sessi
   assert.ok(r.trades!.every((t) => t.in >= '09:31'), 'nothing is traded before the session');
   const { strategy, params } = strategyFrom(spec, 'x', '1');
   assert.deepEqual(r.trades!.filter((t) => t.day === '2026-12-09').map((t) => t.in), testDay(strategy, params, 100, 0, 'd', bars, pre).map((t) => t.in));
+});
+
+test('what the coach is told in the editor: the rules as they stand there, and what their test did', async () => {
+  const spec = { ...copyOf('bb-fade-10-1.5', {}, 1000)!, name: 'Fade' };
+  const bare = editorScreen({ spec, dirty: true, problems: [], result: null, current: false });
+  assert.match(bare, /^Strategy editor in Trade Agent: "Fade", not saved yet\.\n/);
+  assert.deepEqual(StrategySpec.parse(JSON.parse(/as data:\n(.+)/.exec(bare)![1]!)), StrategySpec.parse(spec), 'whole: it can be changed and sent back');
+  assert.match(bare, /Go long when close at or below BB\(10, 1\.5\) lower\.[^]*1000 shares an entry\.[^]*not been tested here yet/);
+  const r = await testSpec(spec, { symbol: 'RGTI', days: [{ day: '2026-12-09', feed: 'sip' }, { day: '2026-12-10', feed: 'sip' }], load: async (d) => day(Number(d.day.slice(-2)), d.day), trades: true });
+  const full = editorScreen({ spec, version: 2, dirty: true, problems: ['give it a name'], result: r, current: true });
+  assert.match(full, /version 2, changed since and not saved[^]*cannot be saved or tested yet: give it a name\.[^]*The test of exactly these rules, on 2 stored days of RGTI/);
+  // Cut over all the trades: each way of cutting adds up to every trade.
+  for (const what of ['side', 'half hour of the entry (New York)', 'way out']) {
+    const line = full.split('\n').find((l) => l.startsWith(`By ${what}: `))!;
+    assert.equal([...line.matchAll(/: (\d+) trades, /g)].reduce((a, m) => a + Number(m[1]), 0), r.all.trades, what);
+  }
+  assert.match(full, /By half hour of the entry \(New York\): 09:30: \d+ trades/);
+  assert.ok(full.split('Its worst:\n')[1]!.startsWith(`${r.examples[0]!.trade.day} ${r.examples[0]!.trade.side} ${r.examples[0]!.trade.in} at`));
+  assert.match(editorScreen({ spec, dirty: true, problems: [], result: r, current: false }), /The latest test, made before the last changes to the rules/);
 });

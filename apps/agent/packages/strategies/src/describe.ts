@@ -1,5 +1,5 @@
 /** A strategy that is data, in plain words (0.28.0): the same words in the editor, the log, the coach's drafts and what is shared. */
-import { isCompare, type StrategyCompare, type StrategyCondition, type StrategyIndicator, type StrategyOperand, type StrategyRules, type StrategySpec, type StrategyStep, type StrategyWhen } from "@tp/contracts";
+import type { StrategyCompare, StrategyCondition, StrategyIndicator, StrategyOperand, StrategyRules, StrategySpec, StrategyStep, StrategyWhen } from "@tp/contracts";
 
 export function indicatorText(i: StrategyIndicator): string {
   switch (i.type) {
@@ -33,7 +33,8 @@ export function operandText(o: StrategyOperand, byId: Map<string, StrategyIndica
 export const OP_TEXT: Record<StrategyCompare["op"], string> = { ">": "above", ">=": "at or above", "<": "below", "<=": "at or below", crossesAbove: "crosses above", crossesBelow: "crosses below", within: "within" };
 export const stepText = (s: StrategyStep): string => `“${s.name ?? s.id}”`;
 export function conditionText(c: StrategyCondition, byId: Map<string, StrategyIndicator>, steps: StrategyStep[] = []): string {
-  if (!isCompare(c)) {
+  // Types only from the contracts: this is also in the community's pages, which do without the checking library.
+  if ("k" in c) {
     if (c.k === "holding") return c.side === "nothing" ? (c.is ? "holding nothing" : "holding a position") : `${c.is ? "" : "not "}holding a ${c.side}`;
     if (c.k === "last") return `the last trade was ${c.is ? "" : "not "}a ${c.side}`;
     const s = steps.find((x) => x.id === c.id);

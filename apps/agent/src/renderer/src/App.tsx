@@ -545,7 +545,7 @@ export function App() {
     try {
       if (isOwn) {
         const s = await window.ta.strategies.get(catalogId);
-        setEditing({ spec: s.spec, id: s.id, version: s.version, origin: "" });
+        setEditing({ spec: s.spec, id: s.id, version: s.version, origin: "", ...(s.last ? { last: s.last } : {}) });
       } else {
         const spec = window.ta.strategies.copy(catalogId);
         if (spec) setEditing({ spec, origin: `a copy of ${strategyLabel}, not saved yet` });
@@ -555,9 +555,10 @@ export function App() {
     }
   }
   /** What the coach drafted opens in the editor; nothing is saved until the person saves it. */
-  async function openDraft(spec: StrategySpec, forId?: string) {
+  async function openDraft(spec: StrategySpec, forId?: string, chat?: string) {
     const mine = forId ? await window.ta.strategies.get(forId).catch(() => undefined) : undefined;
-    setEditing(mine ? { spec, id: mine.id, version: mine.version, origin: "" } : { spec, origin: "drafted with the coach, not saved yet" });
+    const from = chat ? { chat } : {};
+    setEditing(mine ? { spec, id: mine.id, version: mine.version, origin: "", changed: true, ...from } : { spec, origin: "drafted with the coach, not saved yet", ...from });
   }
 
   const posLabel = summary.posLabel;
@@ -673,7 +674,7 @@ export function App() {
               open={coachOpen}
               onOpenChange={setCoachOpen}
               news={() => newsWindow(symbol.trim(), simNowMs)}
-              onStrategy={(spec, forId) => void openDraft(spec, forId)}
+              onStrategy={(spec, forId, chat) => void openDraft(spec, forId, chat)}
               screen={() =>
                 agentScreen({
                   symbol: symbol.trim().toUpperCase(),

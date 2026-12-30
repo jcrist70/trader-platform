@@ -2,6 +2,28 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.31.0] — 2026-12-30 — describe it, and tune it, in the strategy editor
+
+### Added
+
+- **The coach is in the strategy editor.** Describe what you want, or what to change, in the box at the top; the rules below change at once.
+  - *In plain words* marks what is new and what is gone. The test runs again by itself, with *Before* and *Now* side by side. *Undo the coach's change* takes back one change after another, rules and result; an earlier answer's rules can be put back too.
+  - The coach sees the rules as they stand in the editor, your own changes included, and their test: the numbers, day by day, by side, by half hour and by way out, and the worst and best trades. So *what do the losing trades have in common?* has an answer.
+  - If you change a rule by hand while it is writing, it does not write over it: you choose.
+  - Each time the editor opens, a new chat, kept with the others. A draft opened from the Coach tab goes on in the chat it came from. Nothing is saved until you press Save. The *Coach* button hides the strip.
+- A strategy of yours opens with its version's latest test, if it has one.
+
+### Fixed
+
+- **A change drafted by the coach to a strategy you had saved** opened as if nothing had changed (since 0.28.0): *Save* stayed off, and *Test* ran the saved version, not the draft.
+- A test no longer reads as out of date just because the strategy was saved.
+- The community's pages no longer load the contracts' checking library (since 0.30.0).
+
+### How to see it
+
+- Tools → Trade Agent → *Copy and edit*, *New* or *Edit*: write in the box at the top.
+- `pnpm test`: `strategy-rules` (what the coach is told in the editor) and `strategies` (its instructions, and drafts checked).
+
 ## [0.30.0] — 2026-12-30 — strategies that remember
 
 ### Added

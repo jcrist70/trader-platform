@@ -5,13 +5,13 @@
  * ledger, the candles so far), and this page answers only that page, at the community's own address.
  * Trade Agent shows the same panel (0.26.0): one coach and one conversation across both.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 
 import type { StrategySpec } from "@tp/contracts";
 
 export type CoachPanelProps = {
   /** Trade Agent: a strategy the coach drafted, to open in the editor (0.28.0); `forId`: the one of theirs it changes. */
-  onStrategy?: (spec: StrategySpec, forId?: string) => void;
+  onStrategy?: (spec: StrategySpec, forId?: string, chat?: string) => void;
   /** Which screen this is (0.26.0): the coach is told, and keeps one conversation across them. */
   tool?: "tutor" | "agent";
   open: boolean;
@@ -22,9 +22,20 @@ export type CoachPanelProps = {
   news?: () => { symbol: string; start: string; end: string } | undefined;
 };
 
-export function CoachPanel({ tool = "tutor", open, onOpenChange, screen, news, onStrategy }: CoachPanelProps) {
+type CoachFrame = Pick<CoachPanelProps, "screen" | "news"> & {
+  tool: "tutor" | "agent";
+  open: boolean;
+  /** `asked` (0.31.0): the answer to a question just sent from this frame, not a draft picked by hand. */
+  onStrategy?: (spec: StrategySpec, more: { forId?: string; chat?: string; asked: boolean }) => void;
+  /** The strategy editor's strip (0.31.0): whether anything has been said in it yet. */
+  onTalk?: (said: boolean) => void;
+};
+/** Where the coach's page is, and the talk between it and this page. */
+export function useCoachFrame({ tool, open, screen, news, onStrategy, onTalk }: CoachFrame): { community: string | null | undefined; frame: RefObject<HTMLIFrameElement | null>; src: string } {
   const onStrategyRef = useRef(onStrategy);
   onStrategyRef.current = onStrategy;
+  const onTalkRef = useRef(onTalk);
+  onTalkRef.current = onTalk;
   const newsRef = useRef(news);
   newsRef.current = news;
   const [community, setCommunity] = useState<string | null | undefined>(undefined);
@@ -53,12 +64,18 @@ export function CoachPanel({ tool = "tutor", open, onOpenChange, screen, news, o
       if (e.origin !== origin || e.source !== frame.current?.contentWindow) return;
       if (e.data && e.data.type === "tp-coach-need-screen") frame.current?.contentWindow?.postMessage({ type: "tp-coach-screen", screen: screenRef.current(), news: newsRef.current?.() }, origin);
       // Checked by the community before it was shown, and by the editor again before it can be saved.
-      if (e.data && e.data.type === "tp-coach-strategy" && e.data.spec) onStrategyRef.current?.(e.data.spec as StrategySpec, typeof e.data.for === "string" ? e.data.for : undefined);
+      if (e.data && e.data.type === "tp-coach-strategy" && e.data.spec) onStrategyRef.current?.(e.data.spec as StrategySpec, { asked: e.data.asked === true, ...(typeof e.data.for === "string" ? { forId: e.data.for } : {}), ...(typeof e.data.chat === "string" ? { chat: e.data.chat } : {}) });
+      if (e.data && e.data.type === "tp-coach-talk") onTalkRef.current?.(e.data.said === true);
     };
     window.addEventListener("message", on);
     return () => window.removeEventListener("message", on);
   }, [community]);
 
+  return { community, frame, src: community ? `${community}embed/coach?tool=${tool}&parent=${encodeURIComponent(location.origin)}` : "" };
+}
+
+export function CoachPanel({ tool = "tutor", open, onOpenChange, screen, news, onStrategy }: CoachPanelProps) {
+  const { community, frame, src } = useCoachFrame({ tool, open, screen, ...(news ? { news } : {}), onStrategy: (spec, m) => onStrategy?.(spec, m.forId, m.chat) });
   return (
     <div className={`coachPanel ${open ? "isOpen" : "isClosed"}`}>
       <button
@@ -85,7 +102,7 @@ export function CoachPanel({ tool = "tutor", open, onOpenChange, screen, news, o
               ref={frame}
               title="Coach"
               className="coachPanel__frame"
-              src={`${community}embed/coach?tool=${tool}&parent=${encodeURIComponent(location.origin)}`}
+              src={src}
             />
           )}
         </aside>

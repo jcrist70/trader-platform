@@ -258,6 +258,7 @@ test('sharing: the rules with the platform’s own numbers; next versions; copie
     const answer = await ask('Build me an EMA strategy');
     assert.equal(seen.length, 2);
     assert.match(seen[1]!.messages.at(-1)!.content, /does not check out: [^]*there is no indicator called "e"/);
+    assert.match(seen[0]!.system[0]!.text, /In the strategy editor[^]*goes straight into the editor[^]*Never promise a better result/);
     assert.match(seen[0]!.system[0]!.text, /Drafting strategies for Trade Agent[^]*never trades a real account/);
     const draft = checkDraft(answer);
     assert.ok('draft' in draft && draft.draft!.spec.name === 'EMA turn' && draft.draft!.spec.format === 1);

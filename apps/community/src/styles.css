@@ -371,3 +371,14 @@ pre.recovery { font-family: ui-monospace, Menlo, monospace; font-size: 15px; col
 .strat-sum { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; } .strat-sum b { font-size: 18px; }
 .strat-sum .loss { color: #fca5a5; }
 .strat-preview { margin-top: 10px; }
+/* The strip in the strategy editor (0.31.0): what was said, and the box; the rules themselves are in the editor. */
+.coach.in-editor .coach-head { display: none; }
+.coach.in-editor .coach-chat { height: 100vh; }
+.embed-shell:has(.in-editor) { padding: 0; }
+.coach.in-editor .coach-empty { margin: 0; }
+.coach.in-editor .coach-empty .chip { min-height: 30px; font-size: 13px; padding: 0 12px; }
+.coach.in-editor .coach-msgs { gap: 8px; }
+.coach.in-editor .bubble { padding: 7px 12px; font-size: 14px; }
+.coach.in-editor .draft-again { align-self: flex-start; padding: 0; }
+.coach.in-editor .coach-compose textarea { padding: 8px 10px; font-size: 14px; }
+.coach.in-editor .bubble > .tiny { display: none; }
