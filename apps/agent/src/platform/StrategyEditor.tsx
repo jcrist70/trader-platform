@@ -4,8 +4,8 @@
  * built-in, from one of theirs, or from what the coach drafted; nothing is saved until they press Save.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { INDICATOR_OUTS, type StoredStrategy, type StrategyCondition, type StrategyIndicator, type StrategyOperand, type StrategyResult, type StrategyRules, StrategySpec, type StrategyWhen } from "@tp/contracts";
-import { describeSpec, indicatorText, OP_TEXT } from "../../packages/strategies/src/describe";
+import { INDICATOR_OUTS, isCompare, specProblems, type StoredStrategy, type StrategyCompare, type StrategyCondition, type StrategyIndicator, type StrategyOperand, type StrategyResult, type StrategyRules, StrategySpec, type StrategyState, type StrategyStep, type StrategyWhen } from "@tp/contracts";
+import { describeSpec, indicatorText, OP_TEXT, stepText } from "../../packages/strategies/src/describe";
 import { ResultView } from "./ResultView";
 import "./editor.css";
 
@@ -18,7 +18,7 @@ export interface EditorStart {
   origin: string;
 }
 type Rules = StrategyRules;
-type Side = "long" | "short" | "exitLong" | "exitShort";
+type Side = "long" | "short" | "exitLong" | "exitShort" | "on" | "off";
 
 export const emptySpec = (qty: number): StrategySpec => ({
   format: 1,
@@ -69,7 +69,25 @@ function Num({ value, onChange, step = 1, min, label, width = 76, placeholder }:
   );
 }
 
-function Operand({ o, inds, onChange, label }: { o: StrategyOperand; inds: StrategyIndicator[]; onChange: (o: StrategyOperand) => void; label: string }) {
+const stateKey = (c: StrategyState) => (c.k === "step" ? `step:${c.id}` : c.k);
+/** What a condition can be about besides prices, for the left side's list. */
+function Remembered({ steps, now }: { steps: StrategyStep[]; now?: StrategyState }) {
+  return (
+    <optgroup label="Remembered">
+      <option value="last">the last trade</option>
+      <option value="holding">my position</option>
+      {steps.map((s) => (
+        <option key={s.id} value={`step:${s.id}`}>
+          {stepText(s)}
+        </option>
+      ))}
+      {now?.k === "step" && !steps.some((s) => s.id === now.id) && <option value={stateKey(now)}>{now.id} (removed)</option>}
+    </optgroup>
+  );
+}
+const stateFrom = (v: string, side: Side): StrategyState => (v === "last" ? { k: "last", side: side === "short" ? "short" : "long", is: false } : v === "holding" ? { k: "holding", side: "long", is: true } : { k: "step", id: v.slice(5), is: true });
+
+function Operand({ o, inds, onChange, label, steps, onState }: { o: StrategyOperand; inds: StrategyIndicator[]; onChange: (o: StrategyOperand) => void; label: string; steps?: StrategyStep[]; onState?: (v: string) => void }) {
   const out = (i: StrategyIndicator, x?: string) => x ?? INDICATOR_OUTS[i.type][0]!;
   const cur = o.k === "num" ? "num" : o.k === "price" ? `price:${o.field}` : `ind:${o.id}:${out(inds.find((i) => i.id === o.id) ?? { id: "", type: "ema", period: 1 }, o.out)}`;
   return (
@@ -79,6 +97,7 @@ function Operand({ o, inds, onChange, label }: { o: StrategyOperand; inds: Strat
         value={cur}
         onChange={(e) => {
           const [k, a, b] = e.target.value.split(":");
+          if (k === "last" || k === "holding" || k === "step") return onState?.(e.target.value);
           const ago = o.k !== "num" && o.ago ? { ago: o.ago } : {};
           if (k === "num") onChange({ k: "num", value: 0 });
           else if (k === "price") onChange({ k: "price", field: a as "close", ...ago });
@@ -108,6 +127,7 @@ function Operand({ o, inds, onChange, label }: { o: StrategyOperand; inds: Strat
           </optgroup>
         )}
         <option value="num">a number…</option>
+        {steps && <Remembered steps={steps} />}
         {o.k === "ind" && !inds.some((i) => i.id === o.id) && <option value={cur}>{o.id} (removed)</option>}
       </select>
       {o.k === "num" ? (
@@ -122,8 +142,56 @@ function Operand({ o, inds, onChange, label }: { o: StrategyOperand; inds: Strat
   );
 }
 
-function When({ side, title, when, inds, onChange }: { side: Side; title: string; when: StrategyWhen; inds: StrategyIndicator[]; onChange: (w: StrategyWhen) => void }) {
-  const next = (): StrategyCondition => ({ a: { k: "price", field: "close" }, op: side === "long" || side === "exitShort" ? ">" : "<", b: inds[0] ? { k: "ind", id: inds[0].id, ...(INDICATOR_OUTS[inds[0].type].length > 1 ? { out: INDICATOR_OUTS[inds[0].type][0] as "upper" } : {}) } : { k: "num", value: 0 } });
+/** A condition about something remembered: said in two or three short lists. */
+function State({ c, inds, steps, side, onChange }: { c: StrategyState; inds: StrategyIndicator[]; steps: StrategyStep[]; side: Side; onChange: (c: StrategyCondition) => void }) {
+  return (
+    <>
+      <select aria-label="left side" className="se-what" value={stateKey(c)} onChange={(e) => {
+        const [k, a] = e.target.value.split(":");
+        if (k === "price") onChange({ a: { k, field: a as "close" }, op: ">", b: { k: "num", value: 0 } });
+        else if (k === "ind") onChange({ a: { k: "price", field: "close" }, op: ">", b: { k, id: a! } });
+        else onChange(stateFrom(e.target.value, side));
+      }}>
+        <Remembered steps={steps} now={c} />
+        <optgroup label="Compare">
+          {["close", "open", "high", "low", "volume"].map((f) => (
+            <option key={f} value={`price:${f}`}>
+              {f}
+            </option>
+          ))}
+          {inds.map((i) => (
+            <option key={i.id} value={`ind:${i.id}`}>
+              close with {indicatorText(i)}
+            </option>
+          ))}
+        </optgroup>
+      </select>
+      {c.k === "step" ? (
+        <select aria-label="on or off" className="se-what" value={`${c.is ? "on" : "off"}${c.before ? "-before" : ""}`} onChange={(e) => onChange({ k: "step", id: c.id, is: e.target.value.startsWith("on"), ...(e.target.value.endsWith("before") ? { before: true as const } : {}) })}>
+          <option value="on">is on</option>
+          <option value="off">is off</option>
+          <option value="on-before">was on before this candle</option>
+          <option value="off-before">was off before this candle</option>
+        </select>
+      ) : (
+        <>
+          <select aria-label="is or is not" value={String(c.is)} onChange={(e) => onChange({ ...c, is: e.target.value === "true" })}>
+            <option value="true">{c.k === "last" ? "was" : "is"}</option>
+            <option value="false">{c.k === "last" ? "was not" : "is not"}</option>
+          </select>
+          <select aria-label="which side" value={c.side} onChange={(e) => onChange({ ...c, side: e.target.value } as StrategyState)}>
+            <option value="long">a long</option>
+            <option value="short">a short</option>
+            {c.k === "holding" && <option value="nothing">nothing</option>}
+          </select>
+        </>
+      )}
+    </>
+  );
+}
+
+function When({ side, title, when, inds, steps, onChange }: { side: Side; title: string; when: StrategyWhen; inds: StrategyIndicator[]; steps: StrategyStep[]; onChange: (w: StrategyWhen) => void }) {
+  const next = (): StrategyCompare => ({ a: { k: "price", field: "close" }, op: side === "long" || side === "exitShort" ? ">" : "<", b: inds[0] ? { k: "ind", id: inds[0].id, ...(INDICATOR_OUTS[inds[0].type].length > 1 ? { out: INDICATOR_OUTS[inds[0].type][0] as "upper" } : {}) } : { k: "num", value: 0 } });
   const set = (g: number, c: number, v: StrategyCondition | null) => onChange(when.map((x, i) => (i !== g ? x : v ? x.map((y, j) => (j === c ? v : y)) : x.filter((_, j) => j !== c))).filter((x) => x.length));
   return (
     <section className={`se-when se-${side}`}>
@@ -133,20 +201,24 @@ function When({ side, title, when, inds, onChange }: { side: Side; title: string
           {when.length ? "+ or" : "+ condition"}
         </button>
       </header>
-      {when.length === 0 && <p className="se-none">Never{side.startsWith("exit") ? " by a rule" : ""}.</p>}
+      {when.length === 0 && <p className="se-none">Never{side.startsWith("exit") || side === "off" ? " by a rule" : ""}.</p>}
       {when.map((g, gi) => (
         <div key={gi} className="se-group">
           {gi > 0 && <div className="se-or">or</div>}
           {g.map((c, ci) => (
             <div key={ci} className="se-cond">
               <span className="se-and">{ci ? "and" : "when"}</span>
-              <Operand label="left side" o={c.a} inds={inds} onChange={(a) => set(gi, ci, { ...c, a })} />
+              {!isCompare(c) ? (
+                <State c={c} inds={inds} steps={steps} side={side} onChange={(v) => set(gi, ci, v)} />
+              ) : (
+                <>
+              <Operand label="left side" o={c.a} inds={inds} steps={steps} onState={(v) => set(gi, ci, stateFrom(v, side))} onChange={(a) => set(gi, ci, { ...c, a })} />
               <select aria-label="comparison" value={c.op} onChange={(e) => {
-                const op = e.target.value as StrategyCondition["op"];
+                const op = e.target.value as StrategyCompare["op"];
                 const { tol: _t, ...rest } = c;
                 set(gi, ci, op === "within" ? { ...rest, op, tol: c.tol ?? 0.05 } : { ...rest, op });
               }}>
-                {(Object.keys(OP_TEXT) as StrategyCondition["op"][]).map((op) => (
+                {(Object.keys(OP_TEXT) as StrategyCompare["op"][]).map((op) => (
                   <option key={op} value={op}>
                     {OP_TEXT[op]}
                   </option>
@@ -159,6 +231,8 @@ function When({ side, title, when, inds, onChange }: { side: Side; title: string
                 </>
               )}
               <Operand label="right side" o={c.b} inds={inds} onChange={(b) => set(gi, ci, { ...c, b })} />
+                </>
+              )}
               <button type="button" className="se-x" aria-label="Remove this condition" onClick={() => set(gi, ci, null)}>
                 ✕
               </button>
@@ -167,6 +241,47 @@ function When({ side, title, when, inds, onChange }: { side: Side; title: string
           <button type="button" className="se-more" onClick={() => onChange(when.map((x, i) => (i === gi ? [...x, next()] : x)))}>
             + and
           </button>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+/** Steps to remember: named, on by one rule and off by another, for the rules below to ask about. */
+function Steps({ steps, inds, onChange }: { steps: StrategyStep[]; inds: StrategyIndicator[]; onChange: (s: StrategyStep[]) => void }) {
+  const set = (n: number, over: Partial<StrategyStep>) =>
+    onChange(steps.map((s, i) => {
+      if (i !== n) return s;
+      const { name, lasts, ...rest } = { ...s, ...over };
+      return { ...rest, ...(name ? { name } : {}), ...(lasts ? { lasts } : {}) };
+    }));
+  const add = () => {
+    let n = steps.length + 1;
+    while (steps.some((s) => s.id === `step${n}`)) n++;
+    onChange([...steps, { id: `step${n}`, name: `Step ${n}`, on: [[{ a: { k: "price", field: "close" }, op: "<", b: inds[0] ? { k: "ind", id: inds[0].id, out: INDICATOR_OUTS[inds[0].type].at(-1) as "lower" } : { k: "num", value: 0 } }]], off: [] }]);
+  };
+  return (
+    <section>
+      <header>
+        <h3>Steps to remember</h3>
+        <button type="button" className="btnTiny" disabled={steps.length >= 12} onClick={add}>
+          + step
+        </button>
+      </header>
+      {!steps.length && <p className="se-none">None. A step remembers that something happened, so that a rule below can ask for it later.</p>}
+      {steps.map((s, n) => (
+        <div key={s.id} className="se-step">
+          <div className="se-inline">
+            <input aria-label="Name of the step" maxLength={40} value={s.name ?? ""} placeholder={s.id} onChange={(e) => set(n, { name: e.target.value.replace(/^\s+/, "") })} />
+            <span>for</span>
+            <Num label="candles it lasts (empty: until it goes off)" placeholder="any" min={1} width={56} value={s.lasts} onChange={(v) => set(n, { lasts: v ? Math.max(1, Math.round(v)) : undefined })} />
+            <span>candles</span>
+            <button type="button" className="se-x" aria-label={`Remove ${stepText(s)}`} onClick={() => onChange(steps.filter((_, i) => i !== n))}>
+              ✕
+            </button>
+          </div>
+          <When side="on" title="Goes on" when={s.on} inds={inds} steps={steps} onChange={(on) => set(n, { on })} />
+          <When side="off" title="Goes off" when={s.off} inds={inds} steps={steps} onChange={(off) => set(n, { off })} />
         </div>
       ))}
     </section>
@@ -202,7 +317,7 @@ export function StrategyEditor({ start, symbol, onClose, onSaved }: { start: Edi
   const now = JSON.stringify(spec);
   const dirty = now !== saved;
   const checked = useMemo(() => StrategySpec.safeParse(spec), [spec]);
-  const problems = checked.success ? [] : [...new Set(checked.error.issues.map((i) => (i.path[0] === "name" ? "give it a name" : i.path[0] === "qty" ? "shares: a whole number from 1" : i.message)))];
+  const problems = checked.success ? [] : [...new Set(specProblems(checked.error).map((i) => (i.path[0] === "name" ? "give it a name" : i.path[0] === "qty" ? "shares: a whole number from 1" : i.message)))];
   const body = spec.body;
   const rules = body.kind === "rules" ? body.rules : undefined;
   const setRules = (over: Partial<Rules>) =>
@@ -244,6 +359,7 @@ export function StrategyEditor({ start, symbol, onClose, onSaved }: { start: Edi
       setTested(now);
     });
   const inds = rules?.indicators ?? [];
+  const steps = rules?.steps ?? [];
   const setInd = (n: number, i: StrategyIndicator) => setRules({ indicators: inds.map((x, k) => (k === n ? i : x)) });
 
   return (
@@ -274,7 +390,7 @@ export function StrategyEditor({ start, symbol, onClose, onSaved }: { start: Edi
             {body.kind === "builtin" ? (
               <section>
                 <h3>Settings of {body.base}</h3>
-                <p className="se-none">This one has steps that rules cannot say yet, so a copy keeps the built-in and changes its settings.</p>
+                <p className="se-none">With a tolerance this one weighs distances, which rules cannot say, so a copy keeps the built-in and changes its settings.</p>
                 <div className="se-grid">
                   {Object.entries(body.params).map(([k, v]) => (
                     <label key={k} className="se-field">
@@ -319,10 +435,11 @@ export function StrategyEditor({ start, symbol, onClose, onSaved }: { start: Edi
                     {!inds.length && <p className="se-none">None: rules on the candle's own prices.</p>}
                   </div>
                 </section>
-                <When side="long" title="Go long" when={rules!.long} inds={inds} onChange={(long) => setRules({ long })} />
-                <When side="exitLong" title="Sell the long" when={rules!.exitLong} inds={inds} onChange={(exitLong) => setRules({ exitLong })} />
-                <When side="short" title="Go short" when={rules!.short} inds={inds} onChange={(short) => setRules({ short })} />
-                <When side="exitShort" title="Cover the short" when={rules!.exitShort} inds={inds} onChange={(exitShort) => setRules({ exitShort })} />
+                <Steps steps={steps} inds={inds} onChange={(s) => setRules({ steps: s.length ? s : undefined })} />
+                <When side="long" title="Go long" when={rules!.long} inds={inds} steps={steps} onChange={(long) => setRules({ long })} />
+                <When side="exitLong" title="Sell the long" when={rules!.exitLong} inds={inds} steps={steps} onChange={(exitLong) => setRules({ exitLong })} />
+                <When side="short" title="Go short" when={rules!.short} inds={inds} steps={steps} onChange={(short) => setRules({ short })} />
+                <When side="exitShort" title="Cover the short" when={rules!.exitShort} inds={inds} steps={steps} onChange={(exitShort) => setRules({ exitShort })} />
               </>
             )}
           </div>

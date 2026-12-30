@@ -14,6 +14,7 @@ Trade Agent's screens and agent on the platform (0.25.0, R3 first slice) are tra
 | 8 | Mode badge "Paper (P2)" | "Paper (later)": the agent trades the simulator account only; the order engine refuses an `agent` order on any other account | Later (R3, after batch tests) |
 | 13 | Tol ($) — fills | Applies to the agent's entries since 0.28.0: the limit is the touch plus or minus Tol; manual Long and Short stay at the touch, as in the Tutor | Re-added for the agent (0.28.0) |
 | 12 | Strategies in code only | A person's own are rules, with a test on stored days (0.28.0, ADR-0029); code is planned | Re-added differently (owner, 2026-12-30) |
+| 14 | JC BB 3's walk kept from one run and day to the next | Fixed (0.30.0): every run starts without a walk, on the desk and in a test | Bug in v01, fixed |
 | 9 | Backtest mode, batch tests, honest-edge metrics (OOS, walk-forward, Deflated Sharpe) | Not on the platform yet | Later (R3) |
 | 10 | Pine v6 transpile and trade-for-trade parity | Not on the platform yet | Later (R3) |
 | 11 | Tutor and Trade Agent open at once | They share the person's one replay and sim account: a Load in one moves the other | open |

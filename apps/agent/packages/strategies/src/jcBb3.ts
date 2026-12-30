@@ -61,6 +61,8 @@ function walkModeOn(s: WalkState): boolean {
 export function createJcBb3Strategy(opts: JcBb3Opts): Strategy {
   const version = opts.version ?? "0.3.3";
   const walk: WalkState = { walkSide: null, taggedMid: false };
+  /** Platform 0.30.0: the walk belongs to one run of one day; v01 carried it into the next. */
+  let seen = { first: 0, last: 0 };
 
   const strategy: Strategy = {
     id: opts.id,
@@ -77,6 +79,9 @@ export function createJcBb3Strategy(opts: JcBb3Opts): Strategy {
       const symbol = bar.symbol;
       const need = period + 2;
       const pos = ctx.positionQty;
+
+      if (bars[0]!.time !== seen.first || bar.time <= seen.last) resetWalk(walk);
+      seen = { first: bars[0]!.time, last: bar.time };
 
       // Nondestructive kill-switch: mid-walk OFF → clear walk state, pure BB2 path.
       if (!midWalk) resetWalk(walk);

@@ -24,6 +24,10 @@
 .se-cond { display: flex; align-items: center; gap: 5px; width: 100%; }
 .se-cond > * { flex: none; } .se-cond > .se-operand { flex: 0 1 236px; min-width: 0; } .se-cond > select { flex: 0 1 122px; min-width: 0; }
 .se-and, .se-or { color: #9fb0c2; min-width: 34px; font-size: 12px; } .se-or { font-weight: 650; }
+.se-cond > .se-what { flex: 0 1 236px; }
+.se-step { border: 1px solid #22303d; border-radius: 8px; padding: 8px 6px 8px 8px; margin-bottom: 8px; display: flex; flex-direction: column; gap: 8px; }
+.se-step > .se-inline > input:first-child { flex: 1; } .se-step .se-inline input { color: #e5edf7; } .se-step .se-cond > .se-operand { flex-basis: 236px; } .se-step .se-cond > select:not(.se-what) { flex: none; width: 106px; } .se-step h3 { font-weight: 500; color: #9fb0c2; }
+.se-on { border-color: #3b82c4; }
 .se-operand { display: inline-flex; gap: 3px; }
 .se-operand select { flex: 1; min-width: 0; }
 .se .se-operand input { padding: 5px 6px; -moz-appearance: textfield; } .se-operand input::-webkit-inner-spin-button { display: none; }

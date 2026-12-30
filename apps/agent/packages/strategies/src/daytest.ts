@@ -22,6 +22,7 @@ export function testDay(strategy: Strategy, params: StrategyParams, qty: number,
   let pos: { side: "long" | "short"; qty: number; entry: number; at: number; why: string } | undefined;
   let entries = 0;
   let lastLossMs: number | null = null;
+  let lastSide: "long" | "short" | null = null;
   const out = (px: number, at: number, why: string) => {
     if (!pos) return;
     const pl = cents((pos.side === "long" ? px - pos.entry : pos.entry - px) * pos.qty - 2 * cost * pos.qty);
@@ -31,7 +32,7 @@ export function testDay(strategy: Strategy, params: StrategyParams, qty: number,
   };
   bars.forEach((bar, i) => {
     seen.push(bar);
-    const r = strategy.onBar({ nowMs: (bar.time + 60) * 1000, bars: seen, positionQty: pos ? (pos.side === "long" ? pos.qty : -pos.qty) : 0, avgEntry: pos?.entry ?? null, entries, lastLossMs, cash: 100_000, params, log: () => undefined });
+    const r = strategy.onBar({ nowMs: (bar.time + 60) * 1000, bars: seen, positionQty: pos ? (pos.side === "long" ? pos.qty : -pos.qty) : 0, avgEntry: pos?.entry ?? null, entries, lastLossMs, lastSide, cash: 100_000, params, log: () => undefined });
     const next = bars[i + 1];
     if (!r || !next) return;
     for (const o of r.intents) {
@@ -39,6 +40,7 @@ export function testDay(strategy: Strategy, params: StrategyParams, qty: number,
       else if (!pos && (o.action === "enter" || o.action === "add")) {
         pos = { side: o.side, qty, entry: next.open, at: next.time, why: o.reason };
         entries += 1;
+        lastSide = o.side;
       }
     }
   });

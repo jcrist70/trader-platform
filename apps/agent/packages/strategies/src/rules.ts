@@ -5,10 +5,14 @@
  * Indicators start from the day's pre-market candles (0.29.0); VWAP and average volume count from the open, as on the
  * chart: the pre-market's thin volume says nothing about the session's.
  *
- * On a finished candle, in this order: the way out (stop, target, time, exit rules), then the signal the other way
+ * Steps to remember (0.30.0) are looked at first, in their order. They start off every day, and on every reset; the
+ * session's candles that went by while the strategy was not asked (switched off, chosen later, still warming up) are
+ * caught up with, as if nothing was held.
+ *
+ * Then, on a finished candle, in this order: the way out (stop, target, time, exit rules), then the signal the other way
  * (turn round, if the strategy flips), then an entry when flat. With both a long and a short signal when flat, it waits.
  */
-import type { StrategyCondition, StrategyIndicator, StrategyOperand, StrategyRules, StrategyWhen } from "@tp/contracts";
+import { isCompare, type StrategyCondition, type StrategyIndicator, type StrategyOperand, type StrategyRules, type StrategyWhen } from "@tp/contracts";
 import type { ChartBar, OrderIntent, Strategy, StrategyBarFeedback, StrategyBarResult, StrategyContext } from "@ta/shared";
 import { conditionText, distanceText, indicatorText, operandText } from "./describe.js";
 import { bollingerAt, emaSeries, highestHigh, lowestLow, macdSeries, round, rsiSeries, smaAt } from "./indicators.js";
@@ -31,7 +35,7 @@ function needs(i: StrategyIndicator): number {
 }
 export function warmupOf(r: StrategyRules): number {
   if (r.warmup) return r.warmup;
-  const back = [...r.long, ...r.short, ...r.exitLong, ...r.exitShort].flat().flatMap((c) => [c.a, c.b]).reduce((m, o) => Math.max(m, o.k === "num" ? 0 : (o.ago ?? 0)), 0);
+  const back = [...r.long, ...r.short, ...r.exitLong, ...r.exitShort, ...(r.steps ?? []).flatMap((s) => [...s.on, ...s.off])].flat().filter(isCompare).flatMap((c) => [c.a, c.b]).reduce((m, o) => Math.max(m, o.k === "num" ? 0 : (o.ago ?? 0)), 0);
   return Math.max(2, ...r.indicators.map(needs)) + back;
 }
 
@@ -97,6 +101,11 @@ export function createRulesStrategy(opts: { id: string; version: string; qty: nu
   const { rules } = opts;
   const need = warmupOf(rules);
   const byId = new Map(rules.indicators.map((i) => [i.id, i]));
+  const steps = rules.steps ?? [];
+  /** The steps that are on, with the candle on which that last held; and which candles they have seen. */
+  let on = new Map<string, number>();
+  let was = new Set<string>();
+  let seen = { first: 0, last: 0 };
   return {
     id: opts.id,
     version: opts.version,
@@ -114,16 +123,21 @@ export function createRulesStrategy(opts: { id: string; version: string; qty: nu
       const closes = bars.map((b) => b.close);
       const open = openIndex(bars);
       const all = new Map(rules.indicators.map((x) => [x.id, series(x, bars, closes, open)]));
-      const value = (o: StrategyOperand, back = 0): number => {
+      const value = (o: StrategyOperand, back = 0, now = i): number => {
         if (o.k === "num") return o.value;
-        const at = i - (o.ago ?? 0) - back;
+        const at = now - (o.ago ?? 0) - back;
         if (at < 0) return NaN;
         if (o.k === "price") return bars[at]![o.field];
         const s = all.get(o.id)!;
         return (o.out ? s[o.out]! : Object.values(s)[0]!)(at);
       };
-      const holds = (c: StrategyCondition): boolean => {
-        const [a, b] = [value(c.a), value(c.b)];
+      const holds = (c: StrategyCondition, now = i, held = pos, last = ctx.lastSide): boolean => {
+        if (!isCompare(c)) {
+          if (c.k === "step") return (c.before ? was : on).has(c.id) === c.is;
+          if (c.k === "holding") return (c.side === "long" ? held > 0 : c.side === "short" ? held < 0 : held === 0) === c.is;
+          return (last === c.side) === c.is;
+        }
+        const [a, b] = [value(c.a, 0, now), value(c.b, 0, now)];
         if (!Number.isFinite(a) || !Number.isFinite(b)) return false;
         switch (c.op) {
           case ">":
@@ -137,19 +151,41 @@ export function createRulesStrategy(opts: { id: string; version: string; qty: nu
           case "within":
             return Math.abs(a - b) <= (c.tol ?? 0);
           default: {
-            const [a0, b0] = [value(c.a, 1), value(c.b, 1)];
+            const [a0, b0] = [value(c.a, 1, now), value(c.b, 1, now)];
             if (!Number.isFinite(a0) || !Number.isFinite(b0)) return false;
             return c.op === "crossesAbove" ? a0 <= b0 && a > b : a0 >= b0 && a < b;
           }
         }
       };
-      const met = (w: StrategyWhen) => w.find((g) => g.every(holds));
+      const met = (w: StrategyWhen) => w.find((g) => g.every((c) => holds(c)));
+
+      if (steps.length) {
+        // Another day, or the same one again from an earlier candle: nothing is remembered.
+        if (seen.first !== bars[open]!.time || seen.last >= bar.time) {
+          on = new Map();
+          seen = { first: bars[open]!.time, last: 0 };
+        }
+        for (let j = Math.max(open, need - 1); j <= i; j++) {
+          if (bars[j]!.time <= seen.last) continue;
+          was = new Set(on.keys());
+          const [held, last] = j === i ? [pos, ctx.lastSide] : [0, null];
+          const hit = (w: StrategyWhen) => w.some((g) => g.every((c) => holds(c, j, held, last)));
+          for (const s of steps) {
+            const at = on.get(s.id);
+            if (at !== undefined && s.lasts && j - at > s.lasts) on.delete(s.id);
+            if (on.has(s.id) && hit(s.off)) on.delete(s.id);
+            else if (hit(s.on)) on.set(s.id, j);
+          }
+        }
+        seen.last = bar.time;
+      }
 
       // The log's columns: the first indicator's values, as the built-in strategies fill them.
       const first = rules.indicators[0];
       const outs = first ? Object.entries(all.get(first.id)!).map(([k, f]) => [k, f(i)] as const) : [];
       const ind = { ...base };
       for (const x of rules.indicators) for (const [k, f] of Object.entries(all.get(x.id)!)) ind[k === "value" ? x.id : `${x.id}.${k}`] = Number.isFinite(f(i)) ? round(f(i)) : null;
+      for (const s of steps) ind[`step.${s.name ?? s.id}`] = on.has(s.id);
       const second = rules.indicators[1];
       const fast = outs[0]?.[1];
       const slow = first?.type === "bb" ? outs[2]?.[1] : outs.length > 1 ? outs[1]![1] : second ? Object.values(all.get(second.id)!)[0]!(i) : undefined;
@@ -162,9 +198,9 @@ export function createRulesStrategy(opts: { id: string; version: string; qty: nu
       if (bars.length < need) return say("warmup", `Warmup — ${bars.length} of ${need} candles`, [`Decides from candle ${need} on: ${rules.indicators.map(indicatorText).join(", ") || "no indicators"}.`], [], { ...ind, barsRevealed: bars.length, barsNeeded: need });
 
       const n = (x: number) => (Number.isFinite(x) ? String(round(x)) : "—");
-      const line = (c: StrategyCondition) => `${holds(c) ? "✓" : "✗"} ${conditionText(c, byId)} (${n(value(c.a))} vs ${n(value(c.b))})`;
+      const line = (c: StrategyCondition) => `${holds(c) ? "✓" : "✗"} ${conditionText(c, byId, steps)}${isCompare(c) ? ` (${n(value(c.a))} vs ${n(value(c.b))})` : ""}`;
       const lines = (what: string, w: StrategyWhen) => w.map((g, k) => `${what}${w.length > 1 ? ` ${k + 1}` : ""}: ${g.map(line).join(" · ")}`);
-      const why = (g: StrategyCondition[]) => g.map((c) => conditionText(c, byId)).join(" and ");
+      const why = (g: StrategyCondition[]) => g.map((c) => conditionText(c, byId, steps)).join(" and ");
       const clock = finishedAt(bar);
       const symbol = bar.symbol;
       const flatten = (reason: string): OrderIntent => ({ symbol, side: pos > 0 ? "long" : "short", action: "flatten", qty: Math.abs(pos), type: "market", reason });

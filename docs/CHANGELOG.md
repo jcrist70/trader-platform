@@ -2,6 +2,26 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.30.0] — 2026-12-30 — strategies that remember
+
+### Added
+
+- **The last trade and the position, as conditions.** In the editor's left list, under *Remembered*: *the last trade* was / was not a long or a short; *my position* is / is not a long, a short or nothing. So "out at the middle band and not in again until the other band" is an exit at the middle and *the last trade was not a long* beside the long entry (and the same for shorts).
+- **Steps to remember.** A step has a name, a rule that turns it on, one that turns it off, and, if wanted, a number of candles after which it is forgotten. Entries, exits and other steps ask whether it is on, or was on before this candle, for set-ups in two moves or more. Every step is off at the open and after a *Reset*. If the strategy is switched on later in the day, it catches up with the candles that went by. The Agent Log keeps every step's state with each candle.
+- **JC BB 3 can be copied as rules,** its mid-walk included, as four steps: the same trades as the built-in, candle for candle. JC BB 2 and 3 with a tolerance still keep the built-in.
+- **The coach** can draft and explain all of this.
+
+### Fixed
+
+- **JC BB 3's walk carried over.** Since v01 the built-in kept its walk from one run to the next, so a walk begun on one day could go on into another day, a *Reset* or the next day of a test. It now starts every run without one. Results with *mid-walk* on, from before this, may change.
+- After *Reset*, trades a day and the wait after a loss count from the start again. Before, the earlier run's trades still counted.
+- What is wrong with a condition is said for the condition that was meant.
+
+### How to see it
+
+- Tools → Trade Agent → *Copy and edit*: *+ and* on an entry, then *the last trade* in its left list; or *+ step* under *Steps to remember*.
+- `pnpm test`: `strategy-rules` (JC BB 3 and its copy agree with the walk on; the last trade; steps on, off, lasting, before this candle, and off at every start) and `strategies` (a draft with steps).
+
 ## [0.29.0] — 2026-12-30 — strategies start warm, from the pre-market candles
 
 ### Changed

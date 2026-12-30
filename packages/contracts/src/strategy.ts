@@ -47,19 +47,46 @@ export const StrategyOperand = z
   .meta({ id: 'StrategyOperand', description: 'One side of a condition: a price of the finished candle, an indicator, or a number. ago: that many candles earlier.' });
 export type StrategyOperand = z.infer<typeof StrategyOperand>;
 
-export const StrategyCondition = z
+const StrategyCompare = z
   .object({ a: StrategyOperand, op: z.enum(['>', '>=', '<', '<=', 'crossesAbove', 'crossesBelow', 'within']), b: StrategyOperand, tol: z.number().min(0).finite().optional() })
   .strict()
-  .meta({ id: 'StrategyCondition', description: 'a op b, on a finished candle. crossesAbove: at or below on the candle before, above now (crossesBelow the other way round). within: no further apart than tol.' });
+  .meta({ description: 'a op b, on a finished candle. crossesAbove: at or below on the candle before, above now (crossesBelow the other way round). within: no further apart than tol.' });
+export type StrategyCompare = z.infer<typeof StrategyCompare>;
+/** What a rule may ask besides prices (0.30.0): a step it remembers, what it holds, which way the last trade went. */
+const StrategyState = z.discriminatedUnion('k', [
+  z.object({ k: z.literal('step'), id: IndicatorId, is: z.boolean(), before: z.literal(true).optional() }).strict().meta({ description: 'A remembered step is on (is: true) or off. before: as it was before this candle.' }),
+  z.object({ k: z.literal('holding'), side: z.enum(['long', 'short', 'nothing']), is: z.boolean() }).strict().meta({ description: 'What the strategy holds as the candle finishes.' }),
+  z.object({ k: z.literal('last'), side: z.enum(['long', 'short']), is: z.boolean() }).strict().meta({ description: 'Which way today’s last trade went, the open one included. Before the first trade it was neither.' }),
+]);
+export type StrategyState = z.infer<typeof StrategyState>;
+export const StrategyCondition = z
+  .union([StrategyCompare, StrategyState])
+  .meta({ id: 'StrategyCondition', description: 'A comparison (a op b), or something remembered: a step, what is held, the last trade.' });
 export type StrategyCondition = z.infer<typeof StrategyCondition>;
+export const isCompare = (c: StrategyCondition): c is StrategyCompare => !('k' in c);
 
 export const StrategyWhen = z.array(z.array(StrategyCondition).min(1).max(12)).max(12).meta({ id: 'StrategyWhen', description: 'Any of these groups; in a group, all of its conditions. Empty: never.' });
 export type StrategyWhen = z.infer<typeof StrategyWhen>;
+
+export const StrategyStep = z
+  .object({
+    id: IndicatorId,
+    /** What it is called in plain words; left out: its id. */
+    name: z.string().trim().min(1).max(40).optional(),
+    on: StrategyWhen,
+    off: StrategyWhen,
+    /** Forgotten this many candles after `on` last held. */
+    lasts: z.number().int().min(1).max(389).optional(),
+  })
+  .strict()
+  .meta({ id: 'StrategyStep', description: 'A step to remember through the day: off at the open, on from the candle on which `on` holds, off again when `off` does. At most one change a candle. Steps are looked at in order, before the entries and exits; one sees the steps above it as of this candle, itself and those below as of the candle before.' });
+export type StrategyStep = z.infer<typeof StrategyStep>;
 
 const Distance = z.object({ unit: z.enum(['usd', 'pct']), value: z.number().positive().finite() }).strict();
 export const StrategyRules = z
   .object({
     indicators: z.array(StrategyIndicator).max(24),
+    steps: z.array(StrategyStep).max(12).optional(),
     long: StrategyWhen,
     short: StrategyWhen,
     exitLong: StrategyWhen,
@@ -86,17 +113,28 @@ export const StrategyRules = z
       if (i.type === 'macd' && i.fast >= i.slow) ctx.addIssue({ code: 'custom', path: ['indicators', n], message: `${i.id}: the fast length must be shorter than the slow one` });
     });
     if (!r.long.length && !r.short.length) ctx.addIssue({ code: 'custom', path: ['long'], message: 'say when to go long or short' });
-    for (const side of ['long', 'short', 'exitLong', 'exitShort'] as const)
-      r[side].forEach((g, i) =>
+    const steps = new Set<string>();
+    (r.steps ?? []).forEach((s, n) => {
+      if (steps.has(s.id)) ctx.addIssue({ code: 'custom', path: ['steps', n, 'id'], message: `two steps are called "${s.id}"` });
+      steps.add(s.id);
+      if (!s.on.length) ctx.addIssue({ code: 'custom', path: ['steps', n, 'on'], message: `say when the step "${s.name ?? s.id}" goes on` });
+    });
+    const lists: [(string | number)[], StrategyWhen][] = [...(['long', 'short', 'exitLong', 'exitShort'] as const).map((side): [(string | number)[], StrategyWhen] => [[side], r[side]]), ...(r.steps ?? []).flatMap((s, n): [(string | number)[], StrategyWhen][] => [[['steps', n, 'on'], s.on], [['steps', n, 'off'], s.off]])];
+    for (const [where, when] of lists)
+      when.forEach((g, i) =>
         g.forEach((c, j) => {
+          if (!isCompare(c)) {
+            if (c.k === 'step' && !steps.has(c.id)) ctx.addIssue({ code: 'custom', path: [...where, i, j], message: `there is no step called "${c.id}"` });
+            return;
+          }
           for (const s of ['a', 'b'] as const) {
             const o = c[s];
             if (o.k !== 'ind') continue;
             const ind = byId.get(o.id);
-            if (!ind) ctx.addIssue({ code: 'custom', path: [side, i, j, s], message: `there is no indicator called "${o.id}"` });
-            else if (o.out && !INDICATOR_OUTS[ind.type].includes(o.out)) ctx.addIssue({ code: 'custom', path: [side, i, j, s], message: `${o.id} (${ind.type}) has no "${o.out}"; it has ${INDICATOR_OUTS[ind.type].join(', ')}` });
+            if (!ind) ctx.addIssue({ code: 'custom', path: [...where, i, j, s], message: `there is no indicator called "${o.id}"` });
+            else if (o.out && !INDICATOR_OUTS[ind.type].includes(o.out)) ctx.addIssue({ code: 'custom', path: [...where, i, j, s], message: `${o.id} (${ind.type}) has no "${o.out}"; it has ${INDICATOR_OUTS[ind.type].join(', ')}` });
           }
-          if (c.op === 'within' && c.tol === undefined) ctx.addIssue({ code: 'custom', path: [side, i, j, 'tol'], message: 'within needs a distance (tol)' });
+          if (c.op === 'within' && c.tol === undefined) ctx.addIssue({ code: 'custom', path: [...where, i, j, 'tol'], message: 'within needs a distance (tol)' });
         }),
       );
     if (r.long.length && !r.exitLong.length && !(r.onOpposite === 'flip' && r.short.length) && !r.stop && !r.target && !r.flatAt) ctx.addIssue({ code: 'custom', path: ['exitLong'], message: 'a long has no way out: add an exit, a stop, a target or a time' });
@@ -117,7 +155,7 @@ export const StrategySpec = z
     basedOn: z.string().max(80).optional(),
     body: z.discriminatedUnion('kind', [
       z.object({ kind: z.literal('rules'), rules: StrategyRules }).strict(),
-      // A built-in with other settings, for the ones whose steps rules cannot say yet (JC BB 3's mid-walk). Code is
+      // A built-in with other settings, for what rules cannot say (JC BB 2 and 3 weigh distances with a tolerance). Code is
       // planned as a third kind (ADR-0029); nothing accepts it today.
       z.object({ kind: z.literal('builtin'), base: z.string().max(80), params: z.record(z.string().max(40), z.union([z.number().finite(), z.string().max(80), z.boolean()])) }).strict(),
     ]),
@@ -125,6 +163,21 @@ export const StrategySpec = z
   .strict()
   .meta({ id: 'StrategySpec', description: 'A strategy as data: rules, or a built-in with other settings.' });
 export type StrategySpec = z.infer<typeof StrategySpec>;
+
+/**
+ * What is wrong with a spec, one line each. A condition is one of two shapes, and zod only says that it was neither:
+ * this says what is wrong with the one that was meant.
+ */
+export function specProblems(e: z.ZodError): { path: PropertyKey[]; message: string }[] {
+  const open = (issues: z.core.$ZodIssue[], at: PropertyKey[]): { path: PropertyKey[]; message: string }[] =>
+    issues.flatMap((i) => {
+      const path = [...at, ...i.path];
+      if (i.code !== 'invalid_union' || i.errors.length !== 2) return [{ path, message: i.message }];
+      const state = i.errors[0]!.some((x) => x.code === 'unrecognized_keys' && x.keys.includes('k'));
+      return open(i.errors[state ? 1 : 0]!, path);
+    });
+  return open(e.issues, []);
+}
 
 const Stat = z.object({
   days: z.number().int(),

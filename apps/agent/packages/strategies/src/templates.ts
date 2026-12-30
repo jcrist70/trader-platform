@@ -1,9 +1,10 @@
 /**
  * The built-in strategies as rules (0.28.0), for "Copy and edit": the same decisions, candle for candle
- * (tests/strategy-rules.test.ts runs both on the same days). JC BB 3 has steps that rules cannot say yet (the
- * mid-walk arms and disarms), so its copy keeps the built-in and changes its settings.
+ * (tests/strategy-rules.test.ts runs both on the same days). JC BB 3's mid-walk is four remembered steps (0.30.0).
+ * JC BB 2 and 3 with a tolerance weigh distances, which rules cannot say: those copies keep the built-in and change
+ * its settings.
  */
-import type { StrategyCondition, StrategyOperand, StrategyRules, StrategySpec } from "@tp/contracts";
+import type { StrategyCompare, StrategyCondition, StrategyOperand, StrategyRules, StrategySpec } from "@tp/contracts";
 import type { StrategyParams } from "@ta/shared";
 import { createRulesStrategy } from "./rules.js";
 import { getStrategyBundle, type StrategyBundle } from "./index.js";
@@ -12,7 +13,39 @@ const close: StrategyOperand = { k: "price", field: "close" };
 const price = (field: "high" | "low" | "close", ago?: number): StrategyOperand => ({ k: "price", field, ...(ago ? { ago } : {}) });
 const ind = (id: string, out?: "upper" | "mid" | "lower" | "hist" | "high" | "low", ago?: number): StrategyOperand => ({ k: "ind", id, ...(out ? { out } : {}), ...(ago ? { ago } : {}) });
 const num = (value: number): StrategyOperand => ({ k: "num", value });
-const c = (a: StrategyOperand, op: StrategyCondition["op"], b: StrategyOperand, tol?: number): StrategyCondition => ({ a, op, b, ...(tol !== undefined ? { tol } : {}) });
+const c = (a: StrategyOperand, op: StrategyCompare["op"], b: StrategyOperand, tol?: number): StrategyCondition => ({ a, op, b, ...(tol !== undefined ? { tol } : {}) });
+
+/**
+ * JC BB 3's mid-walk: a long that has been to the middle band and came back to the lower one walks: it is sold at the
+ * middle and bought again at the lower band, until the upper one is reached. A short the other way round.
+ */
+function midWalk(upper: StrategyOperand, mid: StrategyOperand, lower: StrategyOperand): Pick<StrategyRules, "steps" | "long" | "short" | "exitLong" | "exitShort"> {
+  const step = (id: string, is = true, before?: true): StrategyCondition => ({ k: "step", id, is, ...(before ? { before } : {}) });
+  const holding = (side: "long" | "short", is = true): StrategyCondition => ({ k: "holding", side, is });
+  const [atUpper, atLower] = [c(price("high"), ">=", upper), c(price("low"), "<=", lower)];
+  // A candle that reaches both bands counts as the upper one.
+  const onlyLower = [atLower, c(price("high"), "<", upper)];
+  const before = (id: string): StrategyCondition => step(id, true, true);
+  return {
+    steps: [
+      { id: "long_mid", name: "long saw the middle", on: [[holding("long"), c(price("high"), ">=", mid)]], off: [[holding("long", false)]] },
+      { id: "short_mid", name: "short saw the middle", on: [[holding("short"), c(price("low"), "<=", mid)]], off: [[holding("short", false)]] },
+      { id: "long_walk", name: "long walk", on: [[holding("long"), step("long_mid"), atLower]], off: [[atUpper]] },
+      { id: "short_walk", name: "short walk", on: [[holding("short"), step("short_mid"), atUpper]], off: [onlyLower] },
+    ],
+    // On the candle on which the walk begins, the long is kept whatever else that candle reached.
+    short: [[atUpper, step("long_walk", false)]],
+    long: [onlyLower],
+    exitLong: [
+      [before("long_walk"), c(price("close", 1), "<", ind("bb", "mid", 1)), c(close, ">=", mid)],
+      [before("long_walk"), c(price("low"), "<=", mid), c(close, ">=", mid)],
+    ],
+    exitShort: [
+      [before("short_walk"), c(price("close", 1), ">", ind("bb", "mid", 1)), c(close, "<=", mid)],
+      [before("short_walk"), c(price("high"), ">=", mid), c(close, "<=", mid)],
+    ],
+  };
+}
 
 export function rulesFor(id: string, p: StrategyParams): StrategyRules | undefined {
   const n = (k: string) => Number(p[k]);
@@ -56,6 +89,7 @@ export function rulesFor(id: string, p: StrategyParams): StrategyRules | undefin
   // A candle that reaches both bands counts as the upper one, as in the built-in. Only without a tolerance: with one,
   // the built-in weighs the distances, which rules cannot say.
   if (id === "jc-bb-2" && !tol) return { ...none, indicators: [bb], short: [[c(price("high"), ">=", upper)]], long: [[c(price("low"), "<=", lower), c(price("high"), "<", upper)]], onOpposite: "flip", warmup: bb.period + 2 };
+  if (id === "jc-bb-3" && !tol) return { ...none, indicators: [bb], onOpposite: "flip", warmup: bb.period + 2, ...(p.midWalk ? midWalk(upper, mid, lower) : { short: [[c(price("high"), ">=", upper)]], long: [[c(price("low"), "<=", lower), c(price("high"), "<", upper)]] }) };
   if (id === "rsi2-extremes") {
     return { ...none, indicators: [{ id: "rsi", type: "rsi", period: n("rsiPeriod") }], long: [[c(ind("rsi"), "<=", num(n("oversSold")))]], short: [[c(ind("rsi"), ">=", num(n("overBought")))]], exitLong: [[c(ind("rsi"), ">=", num(n("longExit")))]], exitShort: [[c(ind("rsi"), "<=", num(n("shortExit")))]], onOpposite: "flip", warmup: n("rsiPeriod") + 3 };
   }

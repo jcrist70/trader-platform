@@ -68,6 +68,8 @@ export interface StrategyContext {
   /** Entries made since the session was loaded, and when the last losing trade closed, in replay time (platform 0.28.0). */
   entries?: number;
   lastLossMs?: number | null;
+  /** Which way the last entry went, the open one included; null before the first (platform 0.30.0). */
+  lastSide?: "long" | "short" | null;
   nowMs: number;
   /** Reveal series only (look-ahead guarded). */
   bars: ChartBar[];

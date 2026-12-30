@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { StrategySpec, type StrategyRules } from '@tp/contracts';
+import { specProblems, StrategySpec, type StrategyRules } from '@tp/contracts';
 import type { ChartBar } from '../apps/agent/packages/shared/src/index.ts';
 import { testDay, testSpec } from '../apps/agent/packages/strategies/src/daytest.ts';
 import { describeSpec } from '../apps/agent/packages/strategies/src/describe.ts';
@@ -42,14 +42,15 @@ function day(seed: number, ymd = '2026-12-09', from = '09:30', minutes = 390): C
 test('each built-in copied as rules decides exactly as the built-in does, on every candle of 12 days', () => {
   let trades = 0;
   const kinds = new Map<string, string>();
-  for (const { meta } of STRATEGY_CATALOG) {
-    const spec = copyOf(meta.id, {}, 100)!;
+  // JC BB 3 a second time, with its walk.
+  for (const { meta, more } of [...STRATEGY_CATALOG.map((x) => ({ meta: x.meta, more: {} })), { meta: getStrategyBundle('jc-bb-3')!.meta, more: { midWalk: true } }]) {
+    const spec = copyOf(meta.id, more, 100)!;
     assert.ok(StrategySpec.safeParse(spec).success, `${meta.id}: ${JSON.stringify(StrategySpec.safeParse(spec).error?.issues)}`);
     kinds.set(meta.id, spec.body.kind);
     for (let seed = 1; seed <= 12; seed++) {
       const bars = day(seed);
       const built = getStrategyBundle(meta.id)!.strategy;
-      const v01 = testDay(built, { ...meta.defaultParams, qty: 100 }, 100, 0, 'd', bars);
+      const v01 = testDay(built, { ...meta.defaultParams, ...more, qty: 100 }, 100, 0, 'd', bars);
       const { strategy, params } = strategyFrom(spec, 'copy', '1');
       const mine = testDay(strategy, params, 100, 0, 'd', bars);
       const key = (t: (typeof mine)[number]) => `${t.side} ${t.in} ${t.entry} → ${t.out} ${t.exit}`;
@@ -58,19 +59,19 @@ test('each built-in copied as rules decides exactly as the built-in does, on eve
       // Warm from the pre-market candles (0.29.0): still the same, and never later than cold.
       const pre = day(seed + 50, '2026-12-09', '08:00', 90);
       const warm = testDay(strategy, params, 100, 0, 'd', bars, pre);
-      assert.deepEqual(warm.map(key), testDay(built, { ...meta.defaultParams, qty: 100 }, 100, 0, 'd', bars, pre).map(key), `${meta.id}, day ${seed}, warm`);
+      assert.deepEqual(warm.map(key), testDay(built, { ...meta.defaultParams, ...more, qty: 100 }, 100, 0, 'd', bars, pre).map(key), `${meta.id}, day ${seed}, warm`);
     }
   }
   assert.ok(trades > 3000, `${trades} trades compared`);
-  assert.deepEqual([...kinds].filter(([, k]) => k !== 'rules').map(([id]) => id), ['jc-bb-3'], 'all but JC BB 3 become rules');
+  assert.deepEqual([...kinds].filter(([, k]) => k !== 'rules').map(([id]) => id), [], 'every one of them, as it comes, becomes rules');
 });
 
-test('a copy keeps the settings it was copied with; JC BB 2 with a tolerance stays the built-in', () => {
+test('a copy keeps the settings it was copied with; JC BB 2 and 3 with a tolerance stay the built-in', () => {
   const s = copyOf('bb-fade-10-1.5', { period: 14, mult: 2.5 }, 300)!;
   assert.ok(s.body.kind === 'rules');
   assert.deepEqual([s.body.rules.indicators, s.qty, s.basedOn], [[{ id: 'bb', type: 'bb', period: 14, mult: 2.5 }], 300, 'bb-fade-10-1.5']);
   assert.deepEqual(describeSpec(s), ['Go long when close at or below BB(14, 2.5) lower.', 'Go short when close at or above BB(14, 2.5) upper.', 'A signal the other way turns the position round.']);
-  assert.equal(copyOf('jc-bb-2', { boundaryTolUsd: 0.02 })!.body.kind, 'builtin');
+  for (const id of ['jc-bb-2', 'jc-bb-3']) assert.equal(copyOf(id, { boundaryTolUsd: 0.02 })!.body.kind, 'builtin');
   assert.equal(copyOf('nope'), undefined);
 });
 
@@ -120,6 +121,78 @@ test('long and short at once: it waits; the log says what held and what did not'
   assert.deepEqual([out.feedback.summary, out.feedback.detailLines], ['HOLD FLAT — no signal', ['Long: ✗ close above 10.5 (10 vs 10.5)']]);
 });
 
+test('JC BB 3 with its walk, as remembered steps: the same on wild days too, and the walk really happens', () => {
+  const built = getStrategyBundle('jc-bb-3')!;
+  let walked = 0;
+  let wide = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    // Short bands and now and then a candle that reaches both.
+    const bars = day(seed).map((b, i) => (i % 17 === seed % 17 ? { ...b, high: b.high + 0.4, low: b.low - 0.4 } : b));
+    wide += bars.length;
+    const p = { ...built.meta.defaultParams, period: 6, mult: 1.2, midWalk: true, qty: 100 };
+    const { strategy, params } = strategyFrom(copyOf('jc-bb-3', p, 100)!, 'copy', '1');
+    const key = (t: ReturnType<typeof testDay>[number]) => `${t.side} ${t.in} → ${t.out}`;
+    const mine = testDay(strategy, params, 100, 0, 'd', bars);
+    assert.deepEqual(mine.map(key), testDay(built.strategy, p, 100, 0, 'd', bars).map(key), `day ${seed}`);
+    walked += mine.filter((t) => /walk/.test(t.exitWhy) && !/^turn/.test(t.exitWhy)).length;
+  }
+  assert.ok(walked > 200, `${walked} exits at the middle while walking, on ${wide} candles`);
+});
+
+test('the built-in JC BB 3 begins every run without a walk', () => {
+  const { strategy, meta } = getStrategyBundle('jc-bb-3')!;
+  const p = { ...meta.defaultParams, period: 6, mult: 1.2, midWalk: true, qty: 100 };
+  const go = (seed: number) => testDay(strategy, p, 100, 0, 'd', day(seed, `2026-12-${String(seed + 6).padStart(2, '0')}`)).map((t) => t.in + t.out);
+  // By itself: after a flat day, on which nothing is ever armed.
+  const nothing = () => testDay(strategy, { ...p, midWalk: false }, 100, 0, 'd', flat(20));
+  for (let s = 1; s <= 8; s++) {
+    nothing();
+    const alone = go(s);
+    for (let t = 1; t <= 8; t++) {
+      go(t);
+      assert.deepEqual(go(s), alone, `day ${s} after day ${t}`);
+    }
+  }
+});
+
+const px = (field: 'close' | 'high' | 'low', op: '>' | '>=' | '<' | '<=', value: number) => ({ a: { k: 'price' as const, field }, op, b: { k: 'num' as const, value } });
+/** Closes, a candle each; the first two warm it up. */
+const closes = (...x: number[]) => flat(x.length + 2).map((b, i) => (i < 2 ? b : { ...b, open: x[i - 2]!, high: x[i - 2]!, low: x[i - 2]!, close: x[i - 2]! }));
+
+test('out at the middle, and not in again until the other band: the last trade', () => {
+  // Bands at 9 and 11, the middle at 10.
+  const base = { short: [[px('close', '>=', 11)]], long: [[px('close', '<=', 9)]], exitLong: [[px('close', '>=', 10)]], exitShort: [[px('close', '<=', 10)]] };
+  const bars = closes(9, 9.5, 10, 9, 9.5, 10, 11, 10.5, 10, 11, 10, 9, 10, 10);
+  const sides = (r: StrategyRules) => run(r, bars).map((t) => `${t.side} ${t.in}`);
+  assert.deepEqual(sides(rules(base)), ['long 09:33', 'long 09:36', 'short 09:39', 'short 09:42', 'long 09:44'], 'either band, after any trade');
+  const other = rules({ ...base, long: [[px('close', '<=', 9), { k: 'last', side: 'long', is: false }]], short: [[px('close', '>=', 11), { k: 'last', side: 'short', is: false }]] });
+  assert.deepEqual(sides(other), ['long 09:33', 'short 09:39', 'long 09:44'], 'long and short by turns');
+  assert.ok(describeSpec({ format: 1, name: 'x', description: '', qty: 1, body: { kind: 'rules', rules: other } }).includes('Go long when close at or below 9 and the last trade was not a long.'));
+});
+
+test('a step: on, off, how long it lasts, before this candle, and off again at every start', () => {
+  const asked = (r: StrategyRules, bars: ChartBar[], held = 0) => {
+    const s = createRulesStrategy({ id: 't', version: '1', qty: 1, rules: r });
+    return bars.slice(2).map((_, i) => s.onBar({ nowMs: 0, bars: bars.slice(0, i + 3), positionQty: held, cash: 0, params: {}, log: () => undefined })!.feedback.indicators['step.dip'] ? 1 : 0).join('');
+  };
+  const never = [[px('close', '>', 99)]];
+  const dip = { id: 'dip', on: [[px('close', '<', 9)]], off: [[px('close', '>', 11)]] };
+  const b = closes(10, 8, 10, 10, 12, 10, 8, 8, 10, 10, 10);
+  assert.equal(asked(rules({ long: never, steps: [dip] }), b), '01110011111');
+  assert.equal(asked(rules({ long: never, steps: [{ ...dip, off: [], lasts: 2 }] }), b), '01110011110', 'two candles after it last held');
+  assert.equal(asked(rules({ long: never, steps: [{ ...dip, on: [[px('close', '<', 9), { k: 'holding', side: 'nothing', is: true }]] }] }), b, 100), '00000000000', 'not while holding');
+  // In two moves: a dip, then a candle above 10.5 that was not the dip itself.
+  const two = rules({ steps: [dip], long: [[{ k: 'step', id: 'dip', is: true, before: true }, px('close', '>', 10.5)]], exitLong: [[px('close', '<', 9)]] });
+  assert.deepEqual(run(two, closes(10.6, 10, 8, 10, 10.6, 10.7, 10.7)).map((t) => t.in), ['09:37'], 'the first 10.6 had no dip before it');
+  // The same strategy again, from the start and on another day: nothing is remembered. Switched on later: caught up.
+  const s = createRulesStrategy({ id: 't', version: '1', qty: 1, rules: rules({ long: never, steps: [dip] }) });
+  const on = (bars: ChartBar[]) => s.onBar({ nowMs: 0, bars, positionQty: 0, cash: 0, params: {}, log: () => undefined })!.feedback.indicators['step.dip'];
+  assert.equal(on(b.slice(0, 5)), true, 'it went by before it was first asked');
+  assert.equal(on(b.slice(0, 3)), false, 'replayed from the start');
+  assert.equal(on(b.slice(0, 5)), true);
+  assert.equal(on(closes(10, 10, 10, 10, 10, 10).map((x) => ({ ...x, time: x.time + 86_400 }))), false, 'the next day');
+});
+
 test('what a spec may not be is said in words', () => {
   const bad = (body: unknown, more = {}) => {
     const r = StrategySpec.safeParse({ format: 1, name: 'x', description: '', qty: 1, body, ...more });
@@ -129,6 +202,20 @@ test('what a spec may not be is said in words', () => {
   assert.equal(bad(ok), 'ok');
   assert.match(bad({ kind: 'rules', rules: rules({ long: [[{ a: { k: 'ind', id: 'ema9' }, op: '>', b: { k: 'num', value: 1 } }]] }) }), /there is no indicator called "ema9"/);
   assert.match(bad({ kind: 'rules', rules: rules({ indicators: [{ id: 'e', type: 'ema', period: 9 }], long: [[{ a: { k: 'ind', id: 'e', out: 'upper' }, op: '>', b: { k: 'num', value: 1 } }]] }) }), /has no "upper"/);
+  const step = { id: 'dip', on: [[px('close', '<', 9)]], off: [] };
+  assert.equal(bad({ kind: 'rules', rules: rules({ steps: [step] }) }), 'ok');
+  assert.match(bad({ kind: 'rules', rules: rules({ steps: [step, step] }) }), /two steps are called "dip"/);
+  assert.match(bad({ kind: 'rules', rules: rules({ steps: [{ ...step, on: [], name: 'the dip' }] }) }), /say when the step "the dip" goes on/);
+  assert.match(bad({ kind: 'rules', rules: rules({ long: [[{ k: 'step', id: 'nope', is: true }]] }) }), /there is no step called "nope"/);
+  assert.match(bad({ kind: 'rules', rules: rules({ steps: [{ ...step, on: [[{ a: { k: 'ind', id: 'ema9' }, op: '>', b: { k: 'num', value: 1 } }]] }] }) }), /there is no indicator called "ema9"/);
+  // A condition is one of two shapes; what is said is about the one that was meant.
+  const says = (cond: unknown) => {
+    const r = StrategySpec.safeParse({ format: 1, name: 'x', description: '', qty: 1, body: { kind: 'rules', rules: { ...rules({}), long: [[cond]] } } });
+    return r.success ? 'ok' : specProblems(r.error).map((i) => `${i.path.slice(3).join('.')}: ${i.message}`).join('; ');
+  };
+  assert.match(says({ ...px('close', '>', 1), op: '=>' }), /^0\.0\.op: Invalid option/);
+  assert.match(says({ k: 'last', side: 'long' }), /^0\.0\.is: /);
+  assert.match(says({ k: 'memory' }), /^0\.0\.k: /);
   assert.match(bad({ kind: 'rules', rules: rules({ exitLong: [] }) }), /a long has no way out/);
   assert.match(bad({ kind: 'rules', rules: rules({ long: [] }) }), /say when to go long or short/);
   assert.match(bad({ kind: 'rules', rules: { ...rules({}), code: 'fetch("/")' } }), /code/i, 'nothing but the rules');

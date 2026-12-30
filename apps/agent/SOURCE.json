@@ -41,10 +41,11 @@
   },
   "changedOnPlatform": {
     "src/renderer/src/App.tsx": "0.25.0: brand reads \"Trade Agent <version>\" (was tradeAgent); badge \"Paper (later)\" (was Paper (P2)); the source line reads \"Recorded session replay \u00b7 simulator fills (order engine, sim account)\" (was \"ALPACA SIP trades \u00b7 hist-trade+model fills\"); Intra ticks and Fill delay max removed from the screen; Speed 50\u00d7 removed (the replay goes to 30\u00d7); the Load status says recorded trades (was SIP trades). 0.26.0: the Coach tab under Ind (the Tutor's CoachPanel); the chart's minimum height removed. 0.28.0: My strategies in the selector; Copy and edit, New, Edit, Share, Remove; the editor.",
-    "packages/shared/src/index.ts": "0.25.0: the deprecated window.tt alias removed from the global declaration (the platform's Tutor declares window.tt; the agent's screens use window.ta only). 0.28.0: a strategy as data (spec, last test) on the agent's state; the person's own strategies on the api; average entry, entries and the last loss in StrategyContext.",
+    "packages/shared/src/index.ts": "0.25.0: the deprecated window.tt alias removed from the global declaration (the platform's Tutor declares window.tt; the agent's screens use window.ta only). 0.28.0: a strategy as data (spec, last test) on the agent's state; the person's own strategies on the api; average entry, entries and the last loss in StrategyContext. 0.30.0: which way the last entry went, there too.",
     "src/renderer/src/CandleChart.tsx": "0.26.0: no minimum height (it covered the bottom tabs on a short window); the visible time range is kept when the chart is resized.",
     "src/renderer/src/styles.css": "0.26.0: left column for the Ind and Coach tabs, appended. 0.28.0: a row for the strategy buttons.",
-    "packages/strategy-runtime/src/index.ts": "0.28.0: setPositionQty also takes the average entry, the entries and the last loss, for strategies built from rules. 0.29.0: setBefore, the day's pre-market candles to start from.",
-    "packages/risk-engine/src/index.ts": "0.28.0: closing a position is never refused for its size, the quote's age or the orders a minute."
+    "packages/strategy-runtime/src/index.ts": "0.28.0: setPositionQty also takes the average entry, the entries and the last loss, for strategies built from rules. 0.29.0: setBefore, the day's pre-market candles to start from. 0.30.0: which way the last entry went.",
+    "packages/risk-engine/src/index.ts": "0.28.0: closing a position is never refused for its size, the quote's age or the orders a minute.",
+    "packages/strategies/src/jcBb3.ts": "0.30.0: the walk is forgotten when a run starts again or on another day (v01 kept it for as long as the program ran)."
   }
 }

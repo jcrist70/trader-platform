@@ -95,7 +95,8 @@ export function platformAgent(w: Omit<Wiring, 'screen'>): TradeAgentApi & { clos
     const open = rows.filter((r) => r.status === 'open' && r.symbol === sym);
     const shares = open.reduce((s, r) => s + r.qty, 0);
     const losses = since().filter((r) => r.status === 'closed' && (r.realizedPl ?? 0) < 0).map((r) => r.exitBarTimeMs ?? 0);
-    return { avgEntry: shares ? open.reduce((s, r) => s + r.qty * r.entryAvg, 0) / shares : null, entries: since().length, lastLossMs: losses.length ? Math.max(...losses) || null : null };
+    const newest = since().reduce<TutorLedgerRow | undefined>((a, r) => (!a || (r.entryBarTimeMs ?? r.openedAtMs) >= (a.entryBarTimeMs ?? a.openedAtMs) ? r : a), undefined);
+    return { avgEntry: shares ? open.reduce((s, r) => s + r.qty * r.entryAvg, 0) / shares : null, entries: since().length, lastLossMs: losses.length ? Math.max(...losses) || null : null, lastSide: newest ? newest.side : null };
   };
 
   let ordersThisMinute = 0;
@@ -256,6 +257,8 @@ export function platformAgent(w: Omit<Wiring, 'screen'>): TradeAgentApi & { clos
       pause: () => tt.replay.pause(),
       reset: async () => {
         runtime.resetReveal();
+        // The day starts again: so do its trades a day, its wait after a loss and its last trade.
+        before = new Set(rows.map((x) => x.id));
         return tt.replay.reset();
       },
       seek: (i) => tt.replay.seek(i),

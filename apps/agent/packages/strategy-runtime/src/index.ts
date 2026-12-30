@@ -27,7 +27,7 @@ export class StrategyRuntime {
   private before: ChartBar[] = [];
   private positionQty = 0;
   /** What a strategy built from rules also asks about (platform 0.28.0). */
-  private more: Pick<StrategyContext, "avgEntry" | "entries" | "lastLossMs"> = {};
+  private more: Pick<StrategyContext, "avgEntry" | "entries" | "lastLossMs" | "lastSide"> = {};
   private cash = 100_000;
   private strategy: Strategy;
   private params: StrategyParams;
@@ -87,7 +87,7 @@ export class StrategyRuntime {
     return this.enabled;
   }
 
-  setPositionQty(qty: number, more: Pick<StrategyContext, "avgEntry" | "entries" | "lastLossMs"> = {}): void {
+  setPositionQty(qty: number, more: Pick<StrategyContext, "avgEntry" | "entries" | "lastLossMs" | "lastSide"> = {}): void {
     this.positionQty = qty;
     this.more = more;
   }

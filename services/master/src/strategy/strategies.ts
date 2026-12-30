@@ -6,7 +6,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { type StoredStrategy, type StrategyResult, StrategySpec } from '@tp/contracts';
+import { type StoredStrategy, type StrategyResult, StrategySpec, specProblems } from '@tp/contracts';
 import { replaceFile } from '@tp/instance';
 import { HttpError, queryOf, readJson, type Route } from '@tp/service-kit';
 import type { ChartBar } from '../../../../apps/agent/packages/shared/src/index.ts';
@@ -28,7 +28,7 @@ interface File {
 /** What is wrong with a spec, in words, or the spec. */
 export function parseSpec(x: unknown): { spec: StrategySpec } | { error: string } {
   const r = StrategySpec.safeParse(x);
-  if (!r.success) return { error: r.error.issues.slice(0, 6).map((i) => `${i.path.length ? `${i.path.join('.')}: ` : ''}${i.message}`).join('; ') };
+  if (!r.success) return { error: specProblems(r.error).slice(0, 6).map((i) => `${i.path.length ? `${i.path.join('.')}: ` : ''}${i.message}`).join('; ') };
   if (r.data.body.kind === 'builtin' && !getStrategyBundle(r.data.body.base)) return { error: `there is no built-in strategy "${r.data.body.base}"` };
   return { spec: r.data };
 }

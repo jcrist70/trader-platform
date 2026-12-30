@@ -1,5 +1,5 @@
 /** A strategy that is data, in plain words (0.28.0): the same words in the editor, the log, the coach's drafts and what is shared. */
-import type { StrategyCondition, StrategyIndicator, StrategyOperand, StrategyRules, StrategySpec, StrategyWhen } from "@tp/contracts";
+import { isCompare, type StrategyCompare, type StrategyCondition, type StrategyIndicator, type StrategyOperand, type StrategyRules, type StrategySpec, type StrategyStep, type StrategyWhen } from "@tp/contracts";
 
 export function indicatorText(i: StrategyIndicator): string {
   switch (i.type) {
@@ -30,8 +30,15 @@ export function operandText(o: StrategyOperand, byId: Map<string, StrategyIndica
   if (i.type === "macd") return `${t}${out === "hist" ? " histogram" : out === "signal" ? " signal" : ""}${ago}`;
   return `${t}${ago}`;
 }
-export const OP_TEXT: Record<StrategyCondition["op"], string> = { ">": "above", ">=": "at or above", "<": "below", "<=": "at or below", crossesAbove: "crosses above", crossesBelow: "crosses below", within: "within" };
-export function conditionText(c: StrategyCondition, byId: Map<string, StrategyIndicator>): string {
+export const OP_TEXT: Record<StrategyCompare["op"], string> = { ">": "above", ">=": "at or above", "<": "below", "<=": "at or below", crossesAbove: "crosses above", crossesBelow: "crosses below", within: "within" };
+export const stepText = (s: StrategyStep): string => `“${s.name ?? s.id}”`;
+export function conditionText(c: StrategyCondition, byId: Map<string, StrategyIndicator>, steps: StrategyStep[] = []): string {
+  if (!isCompare(c)) {
+    if (c.k === "holding") return c.side === "nothing" ? (c.is ? "holding nothing" : "holding a position") : `${c.is ? "" : "not "}holding a ${c.side}`;
+    if (c.k === "last") return `the last trade was ${c.is ? "" : "not "}a ${c.side}`;
+    const s = steps.find((x) => x.id === c.id);
+    return `${s ? stepText(s) : `“${c.id}”`} ${c.before ? `was ${c.is ? "on" : "off"} before this candle` : `is ${c.is ? "on" : "off"}`}`;
+  }
   const [a, b] = [operandText(c.a, byId), operandText(c.b, byId)];
   return c.op === "within" ? `${a} within ${c.tol ?? 0} of ${b}` : `${a} ${OP_TEXT[c.op]} ${b}`;
 }
@@ -39,8 +46,9 @@ export const distanceText = (d: { unit: "usd" | "pct"; value: number }): string 
 
 export function describeRules(r: StrategyRules): string[] {
   const byId = new Map(r.indicators.map((i) => [i.id, i]));
-  const when = (w: StrategyWhen) => w.map((g) => g.map((c) => conditionText(c, byId)).join(" and ")).join("; or ");
+  const when = (w: StrategyWhen) => w.map((g) => g.map((c) => conditionText(c, byId, r.steps)).join(" and ")).join("; or ");
   const out: string[] = [];
+  for (const s of r.steps ?? []) out.push(`${stepText(s)} goes on when ${when(s.on)}${s.off.length ? `, and off when ${when(s.off)}` : ""}${s.lasts ? `${s.off.length ? ", or" : ", and off"} ${s.lasts} candle${s.lasts > 1 ? "s" : ""} later` : ""}.`);
   if (r.long.length) out.push(`Go long when ${when(r.long)}.`);
   if (r.short.length) out.push(`Go short when ${when(r.short)}.`);
   if (r.exitLong.length) out.push(`Sell the long when ${when(r.exitLong)}.`);

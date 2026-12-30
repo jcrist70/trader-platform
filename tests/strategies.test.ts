@@ -262,6 +262,10 @@ test('sharing: the rules with the platform’s own numbers; next versions; copie
     const draft = checkDraft(answer);
     assert.ok('draft' in draft && draft.draft!.spec.name === 'EMA turn' && draft.draft!.spec.format === 1);
     assert.match(answer, /^Here it is\.[^]*It is untested\.$/);
+    // Steps to remember are drafted as any rule is; a wrong one is named.
+    const steps = (id: string) => checkDraft(block(JSON.stringify({ name: 'Dip', body: { kind: 'rules', rules: { indicators: [], steps: [{ id: 'dip', on: [[{ a: { k: 'price', field: 'close' }, op: '<', b: { k: 'num', value: 9 } }]], off: [], lasts: 5 }], long: [[{ k: 'step', id, is: true, before: true }, { k: 'last', side: 'long', is: false }]], short: [], exitLong: [], exitShort: [], onOpposite: 'ignore', flatAt: '15:55' } } })));
+    assert.ok('draft' in steps('dip'));
+    assert.match((steps('dips') as { error: string }).error, /there is no step called "dips"/);
     // Never right: said, and no block is shown.
     say = [block(bad), block(bad), block(bad)];
     const none = await ask('Another');
