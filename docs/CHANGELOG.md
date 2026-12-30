@@ -2,6 +2,19 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.36.1] — 2026-12-30 — marks before the open
+
+### Fixed
+
+- **Trade Agent went blank** when the word list was opened on a circle, an arrow or a click before 09:30, and with some arrows there as soon as they were drawn (0.35.0). The list asked how much of the move since the open had been given back, when there was no open yet. Marks before the open now count from the pre-market candles before them.
+- **One part failing no longer takes the page with it.** The drawing, the strategy editor and Trade Agent as a whole each say so in their place, keep your work, and offer to try again and to download a report for the developer.
+- An arrow before the open could be read as "below VWAP", which only begins at the open.
+- A mark before 09:30 now says that scripts only look from the open.
+
+### How to see it
+
+- Sketch → *All day* → circle candles before 09:30 → open its list. `pnpm test`: `playbook` (a mark anywhere on a day).
+
 ## [0.36.0] — 2026-12-30 — the coach looks, draws, and says when it cannot
 
 ### Added

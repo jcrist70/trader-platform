@@ -438,6 +438,7 @@ export function Sketch({ sketch, symbol, bands, text, qty, cost, match, onMatch,
                     ))}
                 </select>
                 <span className="pb-why">{reads.find((r) => r.line === m.line)?.why ?? ""}</span>
+                {m.line && m.kind !== "out" && m.kind !== "expect" && Math.max(m.t1, m.t2) < (bars[market.open]?.time ?? 0) && <span className="pb-no-fit" title="Scripts decide from the 09:30 candle on. The pre-market still counts for the lines, and as premarket high and low.">before 09:30: scripts only look from the open</span>}
                 {ok !== undefined && <span className={ok ? "pb-ok" : "pb-no-fit"}>{ok ? "✓ found here" : "✗ not found here"}</span>}
                 <button type="button" className="se-x" aria-label={`Remove mark ${no}`} onClick={(e) => (e.stopPropagation(), drop(id))}>
                   ✕

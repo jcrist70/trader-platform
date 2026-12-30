@@ -53,6 +53,8 @@ export function viewOf(bars: ChartBar[], open: number, sketch: StrategySketch | 
   // A day that has hardly begun: what there is of it, with what came before.
   return [Math.max(0, Math.min(from, to - 60)), to];
 }
+/** Where the move a mark belongs to may have begun: half an hour before it, on its own side of the open. */
+const beganAt = (m: Market, a: number) => Math.max(a >= m.open ? m.open : 0, a - 30);
 const best = (all: Reading[]) => {
   const seen = new Set<string>();
   return all
@@ -109,6 +111,8 @@ export function readMark(m: Market, k: Pick<StrategyMark, "kind" | "side" | "t1"
       if (run >= 2) out.push({ line: `walk ${name} for ${Math.max(2, Math.round(run * 0.7))} candles`, fit: (flat ? 0.5 : 0.62) + 0.33 * (touched / n), why: `${touched} of ${n} candles at the band, ${run} in a row` });
     }
     for (const [i, [name, l]] of [NAMES[3]!, NAMES[1]!, NAMES[4]!, NAMES[5]!].entries()) {
+      // A line that is not there yet (VWAP before the open) has no sides.
+      if (span.some((j) => !Number.isFinite(m.value(l, j)))) continue;
       const above = span.filter((j) => close(j) > m.value(l, j)).length;
       const side = above * 2 >= n ? "above" : "below";
       let run = 0;
@@ -143,11 +147,11 @@ export function readMark(m: Market, k: Pick<StrategyMark, "kind" | "side" | "t1"
     for (const [u, top] of row) if (top >= 3) out.push({ line: `${top} ${u ? "green" : "red"} candles in a row`, fit: 0.4, why: "in it" });
     if (!flat && !area) {
       // Against the move before it: from its farthest point, over the hour before the arrow.
-      const w = bars.slice(Math.max(m.open, a - 30), b + 1);
+      const w = bars.slice(beganAt(m, a), b + 1);
       const [hi, lo] = [Math.max(...w.map((x) => x.high)), Math.min(...w.map((x) => x.low))];
       const part = (100 * (up ? Math.max(...span.map((j) => bars[j]!.high)) - lo : hi - Math.min(...span.map((j) => bars[j]!.low)))) / (hi - lo);
       const line = `${up ? "bounce" : "pull"} back ${Math.max(20, Math.min(80, Math.round((part * 0.7) / 10) * 10))}%`;
-      if (ends.some((j) => m.holds(condition(line), j, { ...at(j), from: Math.max(m.open, a - 30) }))) out.push({ line, fit: 0.48, why: `about ${Math.round(part)}% of the move was given back` });
+      if (Number.isFinite(part) && ends.some((j) => m.holds(condition(line), j, { ...at(j), from: beganAt(m, a) }))) out.push({ line, fit: 0.48, why: `about ${Math.round(part)}% of the move was given back` });
     }
     named(a, b, area ? 0.55 : 0.36);
     if (!flat) {
@@ -211,7 +215,7 @@ export function allReadings(m: Market, k: Pick<StrategyMark, "kind" | "side" | "
   const { bars } = m;
   const [a, b] = [indexAt(bars, k.t1), indexAt(bars, k.t2)].sort((x, y) => x - y) as [number, number];
   const span = a === b ? [a, a + 1, a - 1] : Array.from({ length: b - a + 1 }, (_, i) => a + i);
-  const here = (line: string) => span.some((j) => j > 0 && j < bars.length && m.holds(condition(line), j, { ...NOTHING, after: a - 1, from: Math.max(m.open, a - 30) }));
+  const here = (line: string) => span.some((j) => j > 0 && j < bars.length && m.holds(condition(line), j, { ...NOTHING, after: a - 1, from: beganAt(m, a) }));
   const lines = (g: string[]) => g.map((line) => ({ line, here: here(line) }));
   const groups = [...new Set(EVENTS.map((e) => e.group))].map((g) => ({ group: g as string, items: lines(EVENTS.filter((e) => e.group === g).flatMap((e) => (e.down ? [e.up, e.down] : [e.up]))) }));
   return [
@@ -298,7 +302,7 @@ export function checkSketch(text: string, bars: ChartBar[], marks: readonly Stra
     if (hits.some((h) => h.stage === want && h.at >= a && h.at <= b)) return { id: k.id, ok: true };
     // The whole was found, with this stage counted a little earlier than drawn: right, if it also holds where it is drawn.
     const c = s.stages[want - 1]?.cond;
-    return { id: k.id, ok: done !== undefined && !!c && Array.from({ length: b - a + 1 }, (_, i) => a + i).some((j) => j > 0 && j < bars.length && m.holds(c, j, { ...NOTHING, after: a - 1, from: Math.max(m.open, a - 30), give: s.stages[want - 1]!.give })) };
+    return { id: k.id, ok: done !== undefined && !!c && Array.from({ length: b - a + 1 }, (_, i) => a + i).some((j) => j > 0 && j < bars.length && m.holds(c, j, { ...NOTHING, after: a - 1, from: beganAt(m, a), give: s.stages[want - 1]!.give })) };
   });
   return { ok: done !== undefined, stages, ...(done !== undefined ? { at: bars[done]!.time } : {}) };
 }

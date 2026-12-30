@@ -51,6 +51,7 @@
 | 0.34.0 | Sketch on the TradingView chart (scroll, zoom, axes); marks can be moved, stretched, restyled, noted, deleted, undone |
 | 0.35.0 | `match` (exactly to very loosely) for patterns, never for exits or fills; ovals, labels, the trade with risk and reward on the chart; pullback stops; named events from the Tutor's shapes and price action |
 | 0.36.0 | The coach in the editor looks (days, candles, trades, Find, Test) and edits the drawing, through the person's page; walls and failures as a file to download |
+| 0.36.1 | Marks before the open crashed Trade Agent; a part that fails now says so in its place and keeps the work |
 
 ## Bugs worth remembering (and their rules)
 
@@ -61,6 +62,7 @@
 - **The Alpaca connection limit:** one stream per key. Wait for the close before reconnecting.
 - **A test passed while the real path failed.** Trade Agent was tested at the master but opened through the gateway. Rule: test through the path people use.
 - **Trade Agent piled up entries** (0.25.0–0.27.0): a resting limit entry was never canceled, and the risk check refused an exit larger than one order. Rule: one working entry at most, decide from the engine's position, and never limit getting out.
+- **A blank page** (0.35.0): the drawing was only checked on marks after 09:30. Check marks on pre-market candles, at both ends of a day, and on days without pre-market.
 - **Time-of-day tests** fail between 16:00 and 16:05 ET and in CI. Write the test's condition to match the real gap.
 
 ## Key decisions by the owner (beyond the ADRs)

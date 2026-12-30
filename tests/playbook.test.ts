@@ -407,3 +407,26 @@ test('the coach looks: days, candles, trades, Find and Test, as the person\'s ow
   assert.equal(bad.failed, 3);
   assert.match(bad.text, /"see" is one of days, day[\s\S]*no mark 1[\s\S]*line 2 of the playbook[\s\S]*The stored days/);
 });
+
+test('a mark anywhere on a day can be read, listed and written: before the open too, and at both ends', () => {
+  const t0 = etToEpoch('2026-12-09', '07:00') / 1000;
+  // Pre-market candles with minutes missing, then a session; and a day that has no pre-market at all.
+  const early = pictureDay('2026-12-09').slice(0, 70).map((b, i) => ({ ...b, time: t0 + i * 120 }));
+  for (const bars of [[...early, ...day(5, '2026-12-09')], day(6, '2026-12-09').slice(0, 60), early]) {
+    const m = new Market({ period: 20, mult: 2 }).see(bars, Math.max(0, bars.findIndex((b) => b.time >= t0 + 150 * 60)));
+    for (let a = 0; a < bars.length; a += a < 75 || a > bars.length - 6 ? 1 : 23)
+      for (const [kind, len] of [['point', 0], ['in', 0], ['out', 0], ['expect', 0], ['area', 3], ['area', 30], ['move', 2], ['move', 14], ['move', 60]] as const) {
+        const b = Math.min(bars.length - 1, a + len);
+        const k: StrategyMark = { id: 'x', kind, side: 'long', t1: bars[a]!.time, p1: bars[a]!.close, t2: bars[b]!.time, p2: bars[b]!.close };
+        const where = `${kind} at ${a}, ${len} long`;
+        assert.doesNotThrow(() => allReadings(m, k), where);
+        for (const r of readMark(m, k)) {
+          assert.ok(Number.isFinite(r.fit) && !/NaN|Infinity/.test(r.line + r.why), `${where}: ${r.line}, ${r.why}`);
+          assert.doesNotThrow(() => condition(r.line), `${where}: ${r.line}`);
+          if (b < m.open) assert.ok(!r.line.includes('vwap'), `${where}: there is no VWAP before the open, and it says ${r.line}`);
+        }
+        const text = writeSketch([{ ...k, line: readMark(m, k)[0]?.line ?? '' }]);
+        assert.doesNotThrow(() => checkSketch(text, bars, [{ ...k, line: readMark(m, k)[0]?.line ?? '' }]), where);
+      }
+  }
+});

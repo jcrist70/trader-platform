@@ -346,8 +346,10 @@ export class Market {
       }
       // How much of the move so far was given back: from its farthest point, against all of it.
       case "retrace": {
-        const start = x.after < 0 ? Math.max(this.open, j - 60) : x.from;
+        // Before the open there is no session to count from: the hour before, then.
+        const start = x.after < 0 ? Math.max(j >= this.open ? this.open : 0, j - 60) : x.from;
         const w = this.bars.slice(start, j + 1);
+        if (w.length < 2) return false;
         const far = (k: ChartBar) => (a.up ? k.high : -k.low);
         const near = (k: ChartBar) => (a.up ? k.low : -k.high);
         let top = 0;

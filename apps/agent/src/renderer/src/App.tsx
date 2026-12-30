@@ -40,6 +40,7 @@ import { CoachPanel } from "../../../../tutor/src/renderer/src/CoachPanel";
 import { newsWindow } from "../../../../tutor/src/platform/coachScreen";
 import { agentScreen } from "../../platform/coachScreen";
 import { emptySpec, StrategyEditor, type EditorStart } from "../../platform/StrategyEditor";
+import { Guard } from "../../platform/Guard";
 import type { StrategySpec } from "@tp/contracts";
 
 function todayEtYmd(): string {
@@ -173,6 +174,9 @@ export function App() {
   const [coachOpen, setCoachOpen] = useState(false);
   /** The strategy editor (platform 0.28.0): open on this. */
   const [editing, setEditing] = useState<EditorStart | null>(null);
+  /** The strategy as it stands in the open editor. */
+  const draft = useRef<EditorStart["spec"] | null>(null);
+  if (!editing) draft.current = null;
   const [strategySpec, setStrategySpec] = useState<StrategySpec | undefined>(undefined);
   const [strategyLast, setStrategyLast] = useState<Awaited<ReturnType<typeof window.ta.agent.getState>>["last"]>(undefined);
   const [indicatorConfig, setIndicatorConfig] = useState<IndicatorConfig>(() => loadIndicatorConfig());
@@ -1327,7 +1331,17 @@ export function App() {
         )}
       </div>
       {editing ? (
+        <Guard
+          what="The strategy editor"
+          again={editing}
+          about={() => JSON.stringify(draft.current ?? editing.spec, null, 1)}
+          ways={[
+            { label: "Open it again with your work", go: () => setEditing({ ...editing, spec: draft.current ?? editing.spec, changed: true }) },
+            { label: "Close it", go: () => setEditing(null) },
+          ]}
+        >
         <StrategyEditor
+          onDraft={(s) => (draft.current = s)}
           key={JSON.stringify(editing).length + (editing.id ?? editing.origin)}
           start={editing}
           symbol={symbol.trim().toUpperCase() || "RGTI"}
@@ -1341,6 +1355,7 @@ export function App() {
             await chooseStrategy(x.id);
           })}
         />
+        </Guard>
       ) : null}
     </div>
   );

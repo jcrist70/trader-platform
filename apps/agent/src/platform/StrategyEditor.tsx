@@ -16,6 +16,7 @@ import { matchOf, nameOf, withMatch, writeSketch } from "../../packages/strategi
 import { Form } from "./playbook/Form";
 import { Found, Ways } from "./playbook/Found";
 import { Script } from "./playbook/Script";
+import { Guard } from "./Guard";
 import { drawFor, look as lookFor, numbered } from "./playbook/look";
 import { Sketch, type Viewing } from "./playbook/Sketch";
 import "./playbook/playbook.css";
@@ -368,7 +369,7 @@ function Distance({ label, value, onChange }: { label: string; value: Rules["sto
   );
 }
 
-export function StrategyEditor({ start, symbol, onClose, onSaved }: { start: EditorStart; symbol: string; onClose: () => void; onSaved: (s: StoredStrategy) => void }) {
+export function StrategyEditor({ start, symbol, onClose, onSaved, onDraft }: { onDraft?: (s: StrategySpec) => void; start: EditorStart; symbol: string; onClose: () => void; onSaved: (s: StoredStrategy) => void }) {
   const [spec, setSpec] = useState(start.spec);
   const [id, setId] = useState(start.id);
   const [version, setVersion] = useState(start.version);
@@ -542,6 +543,8 @@ export function StrategyEditor({ start, symbol, onClose, onSaved }: { start: Edi
   /** What the coach draws and wants to see (0.36.0): done here, as the person, and told back to it. */
   const latest = useRef(spec);
   latest.current = spec;
+  // If this page fails, the work is still there to go on with.
+  useEffect(() => void onDraft?.(spec), [spec]);
   const askedDrawing = useRef("");
   const busyNow = useRef(busy);
   busyNow.current = busy || (again ? "test" : "");
@@ -681,6 +684,12 @@ export function StrategyEditor({ start, symbol, onClose, onSaved }: { start: Edi
         <div className={`se-cols ${mode === "sketch" ? "pb-one" : ""}`}>
           {mode === "sketch" && (
             <div className="pb-top">
+              <Guard
+                what="The drawing"
+                again={play?.sketch}
+                about={() => JSON.stringify(spec, null, 1)}
+                ways={play?.sketch?.marks.length ? [{ label: "Take away the last mark", go: () => setSketch({ ...play.sketch!, marks: play.sketch!.marks.slice(0, -1) }) }] : []}
+              >
               <Sketch
                 sketch={play?.sketch}
                 symbol={on.trim().toUpperCase()}
@@ -697,6 +706,7 @@ export function StrategyEditor({ start, symbol, onClose, onSaved }: { start: Edi
                   setSketch(s);
                 }}
               />
+              </Guard>
             </div>
           )}
           <div className="se-build">
