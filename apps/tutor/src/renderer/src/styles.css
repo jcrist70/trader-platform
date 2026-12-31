@@ -1711,3 +1711,10 @@ select {
   color: var(--muted);
   font-size: 0.85rem;
 }
+
+/* Platform 0.39.0: Trade Agent's strategy editor over the Tutor. */
+.strategyFrame { position: fixed; inset: 0; z-index: 80; }
+.strategyFrame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: transparent; }
+.strategyFrame > p { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; background: rgba(5, 8, 12, 0.72); color: #e5edf7; }
+.btnStrategy { max-width: 130px; }
+.ledger td .btnTiny { white-space: nowrap; }

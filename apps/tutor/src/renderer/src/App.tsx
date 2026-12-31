@@ -25,6 +25,8 @@ import {
 } from "./indicatorConfig";
 import { IndicatorPanel } from "./IndicatorPanel";
 import { CoachPanel } from "./CoachPanel";
+import { StrategyFrame } from "../../platform/StrategyFrame";
+import type { EditorOpen, TradeSeen } from "../../../../agent/src/platform/editorLink";
 import { candlesText, ledgerText, newsWindow, replayTime } from "../../platform/coachScreen";
 import { rthOpenSecForUnixSec } from "./indicators";
 import { SessionAssistHud } from "./SessionAssistHud";
@@ -147,6 +149,9 @@ function dash(value: string | number | undefined | null): string {
   return String(value);
 }
 
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
+const hmEt = (sec: number) => new Date(sec * 1000).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" });
+
 export function App() {
   const [symbol, setSymbol] = useState("RGTI");
   const [date, setDate] = useState(todayEtYmd);
@@ -189,6 +194,12 @@ export function App() {
   /** Revealed RTH history for Select Bar pool (ATVC: bars.length ? bars : session) */
   const [revealedBars, setRevealedBars] = useState<ChartBar[]>([]);
   const [selectBarMode, setSelectBarMode] = useState(false);
+  /** Platform 0.39.0 (ADR-0032): the strategy editor, opened from here; two candles picked for one; the person's own. */
+  const [strategy, setStrategy] = useState<EditorOpen | null>(null);
+  const [picking, setPicking] = useState<{ first?: number } | null>(null);
+  const [mine, setMine] = useState<{ id: string; name: string }[]>([]);
+  const loadMine = useCallback(() => void window.tt.strategies?.().then(setMine, () => setMine([])), []);
+  useEffect(loadMine, [loadMine]);
   const [protectiveLevels, setProtectiveLevels] = useState<ProtectiveLevels | null>(null);
   const [exitPrice, setExitPrice] = useState("");
   const exitPriceInputRef = useRef<HTMLInputElement | null>(null);
@@ -529,6 +540,47 @@ export function App() {
     },
     [sessionBars, revealedBars],
   );
+
+  /** Opens the editor over the Tutor; the replay waits, and the day is shown there only as far as it has been played. */
+  const openStrategy = (what: DistributiveOmit<EditorOpen, "tool" | "symbol" | "until">) => {
+    if (playing) void window.tt.replay.pause();
+    setPicking(null);
+    const sym = symbol.trim().toUpperCase();
+    const over = !sessionReady || (replay != null && replay.total > 0 && replay.index >= replay.total - 1);
+    // Not begun: the clock is the open.
+    const at = simNowMs ?? (sessionBars.length ? rthOpenSecForUnixSec(sessionBars[sessionBars.length - 1]!.time) * 1000 : 0);
+    setStrategy({ ...what, tool: "Tutor", symbol: sym, ...(over || !at ? {} : { until: { symbol: sym, day: date, ms: at } }) } as EditorOpen);
+  };
+  const strategyOfRow = (r: LedgerRow) => {
+    if (r.entryBarTimeMs == null) return setNotice("This trade has no replay time, so its candle is not known.");
+    const trade: TradeSeen = { symbol: r.symbol, side: r.side, qty: r.qty, inAt: r.entryBarTimeMs, inPrice: r.entryAvg, ...(r.exitBarTimeMs != null ? { outAt: r.exitBarTimeMs } : {}), ...(r.exitAvg != null ? { outPrice: r.exitAvg } : {}), ...(r.realizedPl != null ? { pl: r.realizedPl } : {}) };
+    openStrategy({ open: "trade", trade });
+  };
+  const onPick = (timeSec: number) => {
+    const shown = (revealedBars.length ? revealedBars : rthBarsFromSession(sessionBars)).filter((b) => simNowMs == null || b.time * 1000 <= simNowMs);
+    const b = pickBarAtTime(shown, timeSec);
+    if (!b) return setNotice("Click a candle of the regular session.");
+    if (picking?.first === undefined) {
+      setPicking({ first: b.time });
+      return setNotice(`In at ${hmEt(b.time)}. Now click the candle where you would get out (Esc cancels).`);
+    }
+    const [x, y] = [picking.first, b.time].sort((p, q) => p - q) as [number, number];
+    if (x === y) return setNotice("Pick another candle to get out on.");
+    const [i, o] = [shown.find((z) => z.time === x)!, shown.find((z) => z.time === y)!];
+    setNotice(null);
+    // Which way it went says which way it was meant.
+    openStrategy({ open: "trade", trade: { symbol: symbol.trim().toUpperCase(), side: o.close >= i.close ? "long" : "short", qty, inAt: x * 1000, inPrice: i.close, outAt: y * 1000, outPrice: o.close, picked: true } });
+  };
+  useEffect(() => {
+    if (!picking) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setPicking(null);
+      setNotice(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [picking]);
 
   useEffect(() => {
     if (!selectBarMode) return;
@@ -915,6 +967,42 @@ export function App() {
           </span>
           Select Bar
         </button>
+        <select
+          className={`btn btnStrategy ${picking ? "isActive" : ""}`}
+          aria-label="Strategies"
+          title="Make a strategy of what you see here, or open one of yours"
+          value=""
+          disabled={busy}
+          onChange={(e) => {
+            const v = e.target.value;
+            if (v === "pick") {
+              setSelectBarMode(false);
+              setPicking({});
+              setNotice("Click the candle where you would get in (Esc cancels).");
+              if (playing) void window.tt.replay.pause();
+            } else if (v === "day") openStrategy({ open: "day", symbol: symbol.trim().toUpperCase(), day: date });
+            else if (v) openStrategy({ open: "mine", id: v });
+          }}
+        >
+          <option value="">{picking ? "Picking…" : "Strategy"}</option>
+          <optgroup label="Make one">
+            <option value="pick" disabled={!sessionReady}>
+              From two candles: in, and out
+            </option>
+            <option value="day" disabled={!sessionReady}>
+              Draw it on this day
+            </option>
+          </optgroup>
+          {mine.length > 0 && (
+            <optgroup label="Yours">
+              {mine.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </optgroup>
+          )}
+        </select>
 
         <label className="field rowish">
           <span className="muted">Speed</span>
@@ -993,6 +1081,7 @@ export function App() {
               <CoachPanel
                 open={coachOpen}
                 onOpenChange={setCoachOpen}
+                onStrategy={(spec, forId, chat) => openStrategy({ open: "draft", spec, ...(forId ? { forId } : {}), ...(chat ? { chat } : {}) })}
                 news={() => newsWindow(symbol, simNowMs)}
                 screen={() =>
                   // What the coach may see of the Tutor (platform 0.19.0): only the replay up to its current time.
@@ -1014,8 +1103,8 @@ export function App() {
               liveFootprint={liveFootprint}
               protectiveLevels={protectiveLevels}
               entryLines={entryLines}
-              selectBarMode={selectBarMode}
-              onSelectBarAtTime={(t) => void onSelectBarAtTime(t)}
+              selectBarMode={selectBarMode || picking !== null}
+              onSelectBarAtTime={(t) => (picking ? onPick(t) : void onSelectBarAtTime(t))}
               onStampExitPrice={onStampExitPrice}
               pendingExitPrice={
                 Number(exitPrice) > 0 && Number.isFinite(Number(exitPrice))
@@ -1208,6 +1297,7 @@ export function App() {
           <table>
             <thead>
               <tr>
+                <th aria-label="Strategy" />
                 {LEDGER_TABLE_COLUMNS.map((h) => (
                   <th key={h}>{h}</th>
                 ))}
@@ -1216,13 +1306,18 @@ export function App() {
             <tbody>
               {ledger.length === 0 ? (
                 <tr>
-                  <td colSpan={LEDGER_TABLE_COLUMNS.length} className="muted">
+                  <td colSpan={LEDGER_TABLE_COLUMNS.length + 1} className="muted">
                     No ledger rows yet
                   </td>
                 </tr>
               ) : (
                 ledger.map((r) => (
                   <tr key={r.id}>
+                    <td>
+                      <button type="button" className="btnTiny" title="Make a strategy of this trade: its candles become the marks, and what was true there the script" onClick={() => strategyOfRow(r)}>
+                        → Strategy
+                      </button>
+                    </td>
                     <td>{r.status}</td>
                     <td>{r.side}</td>
                     <td>{r.symbol}</td>
@@ -1270,6 +1365,16 @@ export function App() {
           </table>
         </div>
       </div>
+      {strategy && (
+        <StrategyFrame
+          what={strategy}
+          onClose={() => setStrategy(null)}
+          onSaved={(s) => {
+            loadMine();
+            setStatus(`Saved "${s.name}" as version ${s.version}. Trade Agent runs it.`);
+          }}
+        />
+      )}
     </div>
   );
 }

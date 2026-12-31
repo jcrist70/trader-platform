@@ -397,6 +397,8 @@ export interface TradeTutorApi {
     clear: () => Promise<{ ok: boolean; error?: string; cleared?: number }>;
     patchTags: (rowId: string, patch: LedgerTagPatch) => Promise<{ ok: boolean; error?: string }>;
   };
+  /** Platform (0.39.0): the person's own strategies, by name. */
+  strategies?: () => Promise<{ id: string; name: string }[]>;
   /** Platform (0.16.6): whether practice trades go to the platform's record; off for experiments. */
   recording?: {
     get: () => Promise<boolean>;

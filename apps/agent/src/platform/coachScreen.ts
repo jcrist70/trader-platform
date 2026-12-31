@@ -110,6 +110,9 @@ export interface EditorScreen {
   current: boolean;
   /** Which way of working is open (0.33.0). */
   mode?: string;
+  /** The trade it was made of, and what of a day is not shown yet (0.39.0). */
+  about?: string;
+  until?: string;
   found?: PlaybookFindings;
   foundCurrent?: boolean;
 }
@@ -118,6 +121,8 @@ export function editorScreen(s: EditorScreen): string {
   const r = s.result;
   return [
     `Strategy editor in Trade Agent: "${s.spec.name || 'no name yet'}", ${s.version ? `version ${s.version}${s.dirty ? ', changed since and not saved' : ', saved'}` : 'not saved yet'}.`,
+    s.about ?? '',
+    s.until ? `${s.until}.` : '',
     ...(s.spec.body.kind !== 'builtin'
       ? [`The strategy, as a playbook${s.mode ? ` (they are looking at it as ${s.mode}; Rules, Sketch, Playbook and Form show this one strategy)` : ''}, ${s.spec.qty} shares an entry:\n${playbookOf(s.spec.body)?.trim() || '(nothing written yet)'}`, s.spec.body.sketch?.marks.length ? sketchText(s.spec.body.sketch) : '']
       : []),

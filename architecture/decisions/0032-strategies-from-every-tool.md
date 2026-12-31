@@ -1,6 +1,6 @@
 # ADR-0032: Strategies from every tool
 
-- **Status:** Proposed (owner, 2026-12-31: "start thinking about how to connect Tutor, Trader, Stats and Agent so that strategies can be developed from any of the tools/charts/coaches"). Nothing here is built, except that a strategy's chat follows it (0.38.0).
+- **Status:** Accepted (owner, 2026-12-31: "start thinking about how to connect Tutor, Trader, Stats and Agent so that strategies can be developed from any of the tools/charts/coaches"; then "all good, we want to maximize the ability for the user to leverage Ai and data to generate strategies that produce value"). Built: a strategy's chat follows it (0.38.0); the Tutor's Capture and Ask (0.39.0).
 - **Date:** 2026-12-31
 - **Elements:** comp.strategies, comp.coach, app.agent
 
@@ -29,7 +29,7 @@ What is missing is one thing to hold on to between them, and a door to it in eac
 | Tool | Capture | Show | Ask |
 |---|---|---|---|
 | **Tutor** | *Make a strategy of this* on a ledger trade, or on candles picked on the chart | The script's stages during the replay, up to the replay's clock and never past it | Has it; it would know the strategy that is open |
-| **Live Trader** | The same on your own closed trades, once the day is stored | Display only, never an order (open question 1) | New |
+| **Live Trader** | The same on your own closed trades, once the day is stored | Its stages; ordering only by the person's explicit permission (ADR-0033) | New |
 | **Trade Stats** | From one trade, or from a selection ("my winners before 10:00") as examples | Your trades beside the script's on the same days: taken, missed, not in the plan | New |
 | **Trend Stats** | A finding's words as a line to try, with whether it held up | How often the script's own lines happen, against any moment | New |
 | **Trade Agent** | As now | As now | As now |
@@ -38,7 +38,7 @@ What is missing is one thing to hold on to between them, and a door to it in eac
 
 ## What does not change
 
-- Trade Agent and the Tutor are never live. A strategy sends no order to a broker account from any tool.
+- Trade Agent and the Tutor are never live. A strategy reaches a broker account only as ADR-0033 says, once that is accepted and built.
 - The community reaches no market data, no cell and no order engine: the page looks and carries, as in ADR-0030.
 - The coach gives no calls and claims no edge. Nothing shows a replay what comes after its clock.
 
@@ -49,7 +49,13 @@ What is missing is one thing to hold on to between them, and a door to it in eac
 3. **Stats:** capture from trades, and yours beside the script's.
 4. **Live Trader:** capture after the close, then show, if wanted.
 
-## Open questions, for the owner
+## Answered by the owner (2026-12-31)
 
-1. May a strategy's stages be shown live in Live Trader, as display only? It would be his own script speaking, not the coach, and it would still be seen at the moment of deciding.
-2. Start with the Tutor?
+1. Live in Live Trader: more than display. Ordering may be turned on by explicit permission, with a stop loss the person sets, and with pause, unpause and stop: ADR-0033.
+2. Start with the Tutor: yes.
+
+## Built in 0.39.0
+
+- **Capture in the Tutor** (`capture.ts`): *→ Strategy* on a ledger trade, or two candles picked on the chart. The fill's candle and the one before it are read; of all that was true there, what was seldom true that day counts for more; the script is run, and one that gets in where the person did is taken. If its usual stop would have ended their trade early, the nearest that would not is written.
+- **One editor,** `/agent/editor`, framed (`editorLink.ts`). It is signed in as the tool that frames it, and listens to its own address only.
+- **The replay's clock holds in the editor:** the day being replayed is shown up to where it stands, and the coach is told so. The person can ask for all of it. Find and Test count whole days, and the screen says so.

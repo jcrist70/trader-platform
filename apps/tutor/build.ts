@@ -35,7 +35,9 @@ function newest(dir: string): number {
 let cache: { stamp: number; built: Built } | undefined;
 
 export async function buildTutor(): Promise<Built> {
-  const stamp = Math.max(newest(SRC), newest(PACKAGES), statSync(PKG).mtimeMs);
+  // What it takes from Trade Agent (0.39.0): how the chart says the time, and how the strategy editor is opened.
+  const agent = ['src/renderer/src/chartTimeEt.ts', 'src/platform/editorLink.ts'].map((f) => statSync(join(HERE, '..', 'agent', f)).mtimeMs);
+  const stamp = Math.max(newest(SRC), newest(PACKAGES), ...agent, statSync(PKG).mtimeMs);
   if (cache && cache.stamp === stamp) return cache.built;
   // esbuild comes with tsx; resolve it from there so no separate install is needed.
   const esbuild = createRequire(createRequire(import.meta.url).resolve('tsx/package.json'))('esbuild') as typeof import('esbuild');

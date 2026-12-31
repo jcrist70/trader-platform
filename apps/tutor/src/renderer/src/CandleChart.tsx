@@ -16,6 +16,7 @@ import {
   LineStyle,
   PriceLineSource,
 } from "lightweight-charts";
+import { formatChartCrosshairEt, formatChartTickMarkEt } from "../../../../agent/src/renderer/src/chartTimeEt";
 import { useLayoutEffect, useRef, useEffect, useState } from "react";
 import type { ChartBar, FootprintBar, ProtectiveLevels, Side } from "@tt/shared";
 import {
@@ -581,7 +582,10 @@ export function CandleChart({
         vertLines: { color: "#1c2530" },
         horzLines: { color: "#1c2530" },
       },
+      // Platform 0.39.0: the axis said UTC (09:30 as 14:30); New York's time, as in Trade Agent.
+      localization: { locale: "en-US", timeFormatter: formatChartCrosshairEt },
       timeScale: {
+        tickMarkFormatter: formatChartTickMarkEt,
         borderColor: "#2a3542",
         timeVisible: true,
         secondsVisible: false,

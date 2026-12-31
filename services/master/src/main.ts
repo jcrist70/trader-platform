@@ -131,6 +131,8 @@ await runAsMain({
       { method: 'GET', path: '/tutor/app.css', auth: false, handler: async () => ({ status: 200, body: (await buildTutor()).css, contentType: 'text/css; charset=utf-8' }) },
       // Trade Agent (0.25.0, R3): tradeAgent v01's screens on the Tutor's replay and simulator account.
       { method: 'GET', path: '/agent', auth: false, handler: () => ({ status: 200, body: agentHtml(), contentType: 'text/html; charset=utf-8' }) },
+      // The strategy editor alone, for the other tools to frame (0.39.0): the same page and script.
+      { method: 'GET', path: '/agent/editor', auth: false, handler: () => ({ status: 200, body: agentHtml(), contentType: 'text/html; charset=utf-8' }) },
       { method: 'GET', path: '/agent/app.js', auth: false, handler: async () => ({ status: 200, body: (await buildAgent()).js, contentType: 'text/javascript; charset=utf-8' }) },
       { method: 'GET', path: '/agent/app.css', auth: false, handler: async () => ({ status: 200, body: (await buildAgent()).css, contentType: 'text/css; charset=utf-8' }) },
       // tradeStat (0.17.0): the stored days, the record's trades on their candles, and trendstat's studies (pnpm stat).

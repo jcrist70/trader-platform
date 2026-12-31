@@ -42,6 +42,12 @@ export interface EditorStart {
   chat?: string;
   /** That version's latest test. */
   last?: StrategyResult;
+  /** Nothing in it yet, and to be drawn (0.39.0). */
+  sketch?: boolean;
+  /** What it began with, for the coach: the trade it was made of (0.39.0). */
+  about?: string;
+  /** A replay stands here (0.39.0): that day is shown up to there, until the person asks for the rest. Unix ms. */
+  until?: { symbol: string; day: string; ms: number };
 }
 /** The rules in words, with the shares: what a change is shown in. */
 const words = (s: StrategySpec) => [...describeSpec(s), `${s.qty.toLocaleString("en-US")} shares an entry.`];
@@ -392,7 +398,7 @@ export function StrategyEditor({ start, symbol, onClose, onSaved, onDraft }: { o
   const look = useRef(false);
   const [on, setOn] = useState(symbol);
   const [cost, setCost] = useState<number | undefined>(0.01);
-  const [mode, setMode] = useState<Mode>(start.spec.body.kind !== "playbook" ? "rules" : start.spec.body.sketch?.marks.length ? "sketch" : "playbook");
+  const [mode, setMode] = useState<Mode>(start.spec.body.kind !== "playbook" ? "rules" : start.sketch || start.spec.body.sketch?.marks.length ? "sketch" : "playbook");
   const [found, setFound] = useState<{ r: PlaybookFindings; text: string } | null>(null);
   const [viewing, setViewing] = useState<Viewing | null>(null);
   const now = norm(asMade(spec));
@@ -463,13 +469,15 @@ export function StrategyEditor({ start, symbol, onClose, onSaved, onDraft }: { o
   const setText = (t: string) => change(withText(latest.current.body, t));
   const book = useMemo(() => parsePlaybook(text ?? "").book, [text]);
   const sketch = sketchOf(spec.body);
+  const [until, setUntil] = useState(start.until);
   /** The candles of a day, fetched once. */
   const days = useRef(new Map<string, ReturnType<typeof window.ta.strategies.day>>());
   const dayOf = (symbol: string, day?: string) => {
     const k = `${symbol} ${day ?? ""}`;
     const had = days.current.get(k);
     if (had) return had;
-    const got = window.ta.strategies.day(symbol, day);
+    // Of the day that is being replayed, only what has been played.
+    const got = window.ta.strategies.day(symbol, day).then((d) => (until && d.symbol === until.symbol && d.day === until.day ? { ...d, bars: d.bars.filter((b) => (b.time + 60) * 1000 <= until.ms) } : d));
     days.current.set(k, got);
     got.catch(() => days.current.delete(k));
     return got;
@@ -540,7 +548,7 @@ export function StrategyEditor({ start, symbol, onClose, onSaved, onDraft }: { o
       }
     }, 250);
     return () => ((off = true), clearTimeout(t));
-  }, [text, wrong.length, drawing, sketch?.symbol, sketch?.day]);
+  }, [text, wrong.length, drawing, sketch?.symbol, sketch?.day, until]);
   /** What was drawn by hand, and what it makes of the script. */
   const setSketch = (k: StrategySketch, bars: ChartBar[]): Body => {
     const s = latest.current;
@@ -757,10 +765,11 @@ export function StrategyEditor({ start, symbol, onClose, onSaved, onDraft }: { o
             chat={start.chat}
             about={id}
             name={start.spec.name}
+            asks={start.about ? "trade" : undefined}
             screen={() => {
               asked.current = runs;
               askedDrawing.current = JSON.stringify(sketch?.marks ?? []);
-              return editorScreen({ spec, mode, ...(id && version ? { version } : {}), dirty, problems, result, current: tested === runs, ...(found ? { found: found.r, foundCurrent: found.text === text } : {}) });
+              return editorScreen({ spec, mode, ...(start.about ? { about: start.about } : {}), ...(until ? { until: `${until.symbol} on ${until.day} is shown up to ${new Date(until.ms).toLocaleTimeString("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit" })}, where their replay stands: say nothing of what came after it on that day` } : {}), ...(id && version ? { version } : {}), dirty, problems, result, current: tested === runs, ...(found ? { found: found.r, foundCurrent: found.text === text } : {}) });
             }}
             onRules={fromCoach}
             onWork={work}
@@ -799,6 +808,14 @@ export function StrategyEditor({ start, symbol, onClose, onSaved, onDraft }: { o
           ))}
         </nav>
         <div className={`se-cols ${mode === "sketch" ? "pb-one" : ""}`}>
+          {until && mode === "sketch" && sketch?.symbol === until.symbol && sketch?.day === until.day && (
+            <p className="se-until">
+              {until.day} is shown up to {new Date(until.ms).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" })}, where your replay stands. Find and Test count whole days.
+              <button type="button" className="btnTiny" onClick={() => (days.current.clear(), setUntil(undefined))}>
+                Show all of it
+              </button>
+            </p>
+          )}
           {mode === "sketch" && text !== undefined && (
             <div className="pb-top">
               <Guard
@@ -821,6 +838,7 @@ export function StrategyEditor({ start, symbol, onClose, onSaved, onDraft }: { o
                 viewing={viewing}
                 onView={setViewing}
                 onLoad={dayOf}
+                key={until ? "part" : "whole"}
                 onDay={(symbol, day) => void toDay(symbol, day).catch((e: Error) => setErr(e.message))}
                 onAnother={another}
                 aside={asideHere(sketch)}

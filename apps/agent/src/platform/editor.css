@@ -14,6 +14,9 @@
 .se .se-on-now { border-color: #e6c66a; color: #e6c66a; }
 .se-coach { flex: none; height: 108px; border-bottom: 1px solid #22303d; background: #0b0f14; display: flex; } .se-coach.said { height: clamp(170px, 34vh, 340px); min-height: 108px; resize: vertical; overflow: hidden; }
 .se-coach iframe { flex: 1; border: 0; } .se-coach .se-none { margin: auto; }
+.se-until { grid-column: 1 / -1; margin: 0; padding: 6px 14px; color: #f3e2ae; font-size: 12.5px; display: flex; gap: 10px; align-items: center; }
+.se-page { background: transparent; } .se-page body, .se-page #root { background: transparent; }
+.se-opening { margin: auto; padding: 18px 22px; background: #0f1720; border: 1px solid #2a3542; border-radius: 12px; color: #e5edf7; max-width: 520px; display: flex; flex-direction: column; gap: 12px; font-size: 14px; }
 .se-wait { margin: 0; padding: 7px 14px; background: #2b2411; color: #f3e2ae; display: flex; gap: 8px; align-items: center; } .se-wait span { flex: 1; }
 .se-for { flex: none; display: flex; gap: 5px; align-items: center; color: #9fb0c2; }
 .se-gone { color: #8a9bad; } .se-new { color: #a7f3d0; }

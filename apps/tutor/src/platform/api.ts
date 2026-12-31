@@ -574,6 +574,7 @@ export function platformTutor(w: Wiring): TradeTutorApi & StrategyOrders & { clo
         }
       },
     },
+    strategies: async () => (await call<{ strategies: { id: string; spec: { name: string } }[] }>(w.master, 'GET', '/v1/strategies')).strategies.map((s) => ({ id: s.id, name: s.spec.name })),
     // Recording on or off for the sim account (0.16.6); a broker account is always recorded.
     recording: {
       get: async () => {

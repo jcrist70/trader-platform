@@ -2,6 +2,25 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.39.0] — 2026-12-31 — strategies from the Tutor
+
+### Added
+
+- **→ Strategy on every trade in the Tutor's ledger.** Your entry and exit become the marks, what led there and what was true there becomes the script, and Trade Agent's editor opens over the Tutor with it: Rules, Sketch, Playbook, Form, Find, Test and the coach, all as in Trade Agent. The replay pauses.
+- **Strategy, beside Select Bar:** make one from two candles you click (in, and out), draw a new one on this day, or open one of yours.
+- **The coach knows the trade it came from,** and starts from it: what was there, more like it on your stored days, whether the exit was part of the idea.
+- A draft from the Tutor's coach opens in the editor, with its chat.
+- The day you are replaying is shown in the editor only up to where your replay stands. *Show all of it* shows the rest.
+- ADR-0032 accepted. ADR-0033, proposed: letting a strategy order in Live Trader, by your permission, with your stop loss, pause, unpause and stop.
+
+### Fixed
+
+- **The Tutor's chart said UTC:** the open stood at 14:30. It says New York time now, as Trade Agent's does.
+
+### How to see it
+
+- Tutor → make a trade → *→ Strategy* in the ledger. `pnpm test`: `strategy-capture`.
+
 ## [0.38.0] — 2026-12-31 — a strategy keeps its chat
 
 ### Added
