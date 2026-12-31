@@ -191,6 +191,8 @@ export function createPlaybookStrategy(opts: { id: string; version: string; qty:
     return { ...(stopAt !== undefined ? { stopAt } : {}), ...(goal !== undefined ? { goal } : {}) };
   };
   let entered: Entered | undefined;
+  /** The position there is, and the candle it was first held on: what "held for 20 candles" counts from. */
+  let had = { sign: 0, since: 0 };
   return {
     id: opts.id,
     version: opts.version,
@@ -220,9 +222,11 @@ export function createPlaybookStrategy(opts: { id: string; version: string; qty:
         trackers = book.setups.map((s) => new Tracker(s));
         mem = new Remembered(book.memory);
         opened = {};
+        had = { sign: 0, since: 0 };
         seen = { first: bars[0]!.time, last: 0, open: sessionOpen(bars) };
       }
       const open = seen.open || (seen.open = sessionOpen(bars));
+      if (Math.sign(pos) !== had.sign) had = { sign: Math.sign(pos), since: i };
       m.see(bars, open);
       m.start = Math.max(open, need - 1);
       const ind: Record<string, number | string | boolean | null> = { close: round(bar.close), open: round(bar.open), high: round(bar.high), low: round(bar.low), volume: bar.volume, positionQty: pos, orderQty: qty, strategyId: opts.id };
@@ -280,7 +284,7 @@ export function createPlaybookStrategy(opts: { id: string; version: string; qty:
           by(other);
           return say(`enter_${to}`, `TURN ${to.toUpperCase()} ×${qty} — ${why(other)}`, looked, [flatten(`turn ${to}: ${why(other)}`), enter(to, why(other))]);
         }
-        const x: Around = { after: -1, from: 0, held: pos, last: ctx.lastSide ?? null, past: past(side), mem };
+        const x: Around = { after: -1, from: 0, held: pos, since: had.since, last: ctx.lastSide ?? null, past: past(side), mem };
         const exit = out ? undefined : own.exits.find((e) => m.holds(e.cond, i, x));
         if (exit) out = condText(exit.cond);
         if (!out && other && book.flip) out = `${long ? "short" : "long"} signal (${shut}): out only`;

@@ -311,6 +311,8 @@ test('coach: conversations, what it reads, providers', async () => {
     await anna.call('PUT', '/api/me/ai', { chats: false });
     await ask(bb.id, 'Switched off?');
     assert.equal(chatsSent(), '');
+    // What is sent without the other chats: room for that and a little more, below.
+    const bare = String(ai.seen.at(-1)!.body.system).length + JSON.stringify(ai.seen.at(-1)!.body.messages).length;
     await anna.call('PUT', '/api/me/ai', { chats: true, own: false });
     await ask(bb.id, 'Off?', { from: 'agent', screen: 'Trade Agent: hidden' });
     assert.doesNotMatch(String(ai.seen.at(-1)!.body.system), /Your other chats|Trade Agent: hidden/);
@@ -318,7 +320,7 @@ test('coach: conversations, what it reads, providers', async () => {
     // Longer than the model reads: less of the other chats until it fits, never less of this one.
     await ask(orb.id, `A long one ${'x'.repeat(30_000)}`);
     const sizes = () => ai.seen.map((x) => String(x.body.system).length);
-    ai.status.window = 45_000;
+    ai.status.window = bare + 8_000;
     const at0 = ai.seen.length;
     assert.equal((await ask(bb.id, 'Does it fit?')).status, 200);
     assert.ok(ai.seen.length - at0 >= 2 && sizes().at(-1)! < sizes()[at0]!, 'asked again with less');

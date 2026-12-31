@@ -59,6 +59,8 @@ export type Atom =
   | { w: "event"; id: string; up: boolean }
   | { w: "last"; side: "long" | "short"; is: boolean }
   | { w: "holding"; side: "long" | "short" | "nothing"; is: boolean }
+  /** A position, for so many candles (0.40.0): a way out by time. */
+  | { w: "held"; n: number }
   | { w: "past"; setup: string; n: number; is: boolean }
   | { w: "pattern"; what: "longer" | "shorter" | "taller" | "lower"; v: number };
 /** Any of these groups; in a group, all. */
@@ -243,6 +245,7 @@ const WORDS: [RegExp, (m: RegExpExecArray) => Atom][] = [
   [/^(green|red) candle$/, (m) => ({ w: "candle", up: m[1] === "green" })],
   [/^last trade was (not )?(?:a )?(long|short)$/, (m) => ({ w: "last", side: m[2] as "long", is: !m[1] })],
   [/^(not )?holding (?:a )?(long|short|nothing)$/, (m) => ({ w: "holding", side: m[2] as "long", is: !m[1] })],
+  [new RegExp(`^held for ${CANDLES}$`), (m) => ({ w: "held", n: Math.max(1, num(m[1]!)) })],
   [/^setup (.+) is (not )?past (\d+)$/, (m) => ({ w: "past", setup: m[1]!, n: num(m[3]!), is: !m[2] })],
   [new RegExp(`^pattern (longer|shorter) than ${CANDLES}$`), (m) => ({ w: "pattern", what: m[1] as "longer", v: N(m[2]!) })],
   [/^pattern (taller|lower) than (\d*\.?\d+) atr$/, (m) => ({ w: "pattern", what: m[1] as "taller", v: num(m[2]!) })],
@@ -352,6 +355,8 @@ function flipAtom(a: Atom): Atom {
       return { ...a, side: flipSide(a.side) };
     case "holding":
       return { ...a, side: flipSide(a.side) };
+    case "held":
+      return a;
     case "compare": {
       if (["volume", "width", "atr", "watr", "volavg", "time"].includes(a.a.k)) return a;
       const about = (l: Level): Level => (l.k !== "num" && l.k !== "atr" ? flipLevel(l) : a.a.k === "rsi" && !a.a.change ? { ...l, n: 100 - l.n! } : a.a.change || a.a.k.startsWith("macd") ? { ...l, n: -l.n! } : l);
@@ -574,6 +579,7 @@ export function parsePlaybook(text: string): { book: Playbook; problems: Problem
     const names = own.map((x) => x.name);
     const all = [...s.stages.map((x) => x.cond), ...s.over.map((x) => x.cond), ...s.back.map((x) => x.cond), ...s.only.map((x) => x.cond), ...s.exits.map((x) => x.cond)];
     for (const a of all.flat(2)) if (a.atom.w === "mem" && !book.memory.some((x) => x.name === (a.atom as { name: string }).name)) say(`nothing called "${a.atom.name}" is remembered`);
+    if ([...s.stages.map((x) => x.cond), ...s.only.map((x) => x.cond)].flat(2).some((a) => a.atom.w === "held")) say("held for so many candles is a way out: exit if held for 20 candles");
     for (const a of all.flat(2)) if (a.atom.w === "past" && !names.includes(a.atom.setup)) say(`there is no setup called "${a.atom.setup}"`);
     book.setups.push(one);
     if (mirrored) book.setups.push(mirror(one));
@@ -647,6 +653,8 @@ export function atomText(a: Atom): string {
       return a.n ? `"${a.name}" on for ${candles(a.n)}` : `"${a.name}" ${a.before ? "was" : "is"} ${a.is ? "on" : "off"}`;
     case "last":
       return `last trade was ${a.is ? "" : "not "}${a.side}`;
+    case "held":
+      return `held for ${a.n} candles`;
     case "holding":
       return `${a.is ? "" : "not "}holding ${a.side}`;
     case "past":

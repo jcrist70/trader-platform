@@ -10,7 +10,7 @@
  * is changed in all of them, and the drawing is put again where the script does it.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { INDICATOR_OUTS, isCompare, specProblems, type PlaybookFindings, type StoredStrategy, type StrategyCompare, type StrategyCondition, type StrategyIndicator, type StrategyOperand, type StrategyResult, type StrategyMark, type StrategyRules, type StrategySketch, StrategySpec, type StrategyState, type StrategyStep, type StrategyWhen } from "@tp/contracts";
+import { INDICATOR_OUTS, isCompare, specProblems, type PlaybookFindings, type StoredStrategy, type StrategyCompare, type StrategyCondition, type StrategyIndicator, type StrategyOperand, type StrategyResult, type StrategyExample, type StrategyMark, type StrategyRules, type StrategySketch, StrategySpec, type StrategyState, type StrategyStep, type StrategyWhen } from "@tp/contracts";
 import { describeSpec, indicatorText, OP_TEXT, stepText } from "../../packages/strategies/src/describe";
 import { editorScreen, foundText } from "./coachScreen";
 import { EditorCoach } from "./EditorCoach";
@@ -19,7 +19,9 @@ import { drawBook } from "../../packages/strategies/src/playbook/draw.js";
 import { type Match, MATCHES, parsePlaybook } from "../../packages/strategies/src/playbook/lang.js";
 import { matchOf, nameOf, withMatch } from "../../packages/strategies/src/playbook/read.js";
 import { Form } from "./playbook/Form";
+import { Examples } from "./playbook/Examples";
 import { Found, Ways } from "./playbook/Found";
+import { type Checked, checkExamples, dayKey, type Learned, learn, type Share } from "../../packages/strategies/src/playbook/learn.js";
 import { Script } from "./playbook/Script";
 import { Guard } from "./Guard";
 import { drawFor, look as lookFor, numbered } from "./playbook/look";
@@ -44,6 +46,8 @@ export interface EditorStart {
   last?: StrategyResult;
   /** Nothing in it yet, and to be drawn (0.39.0). */
   sketch?: boolean;
+  /** Its examples are what was just brought (0.40.0): they are on show. */
+  examples?: boolean;
   /** What it began with, for the coach: the trade it was made of (0.39.0). */
   about?: string;
   /** A replay stands here (0.39.0): that day is shown up to there, until the person asks for the rest. Unix ms. */
@@ -57,15 +61,17 @@ const norm = (s: StrategySpec) => {
   const p = StrategySpec.safeParse(s);
   return JSON.stringify(p.success ? p.data : s);
 };
-/** What runs of it: the same without what is kept beside it, and without the drawing. */
+/** What runs of it: the same without what is kept beside it, the examples and the drawing. */
 const running = (s: StrategySpec) => {
-  const { kept: _k, ...rest } = s;
+  const { kept: _k, examples: _e, ...rest } = s;
   if (rest.body.kind === "builtin") return norm(rest);
   const { sketch: _s, ...body } = rest.body;
   return norm({ ...rest, body: body as Body });
 };
 /** The ways to look at one strategy, and to work on it (0.33.0; one strategy since 0.37.0). */
 type Mode = "rules" | "sketch" | "playbook" | "form";
+const NONE: StrategyExample[] = [];
+const hmOf = (sec: number) => new Date(sec * 1000).toLocaleTimeString("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit" });
 const MODES: [Mode, string, string][] = [
   ["rules", "Rules", "Conditions and steps, from lists"],
   ["sketch", "Sketch", "On a real day's chart: drawn by you, or put there by the script"],
@@ -392,7 +398,8 @@ export function StrategyEditor({ start, symbol, onClose, onSaved, onDraft }: { o
   const [undo, setUndo] = useState<Before[]>([]);
   /** Rules that came while the person was changing them by hand. */
   const [waiting, setWaiting] = useState<StrategySpec | null>(null);
-  const [again, setAgain] = useState(false);
+  // A script that was just written from trades is tested at once: how it did on the other days stands beside it (0.40.0).
+  const [again, setAgain] = useState(start.examples === true && start.spec.body.kind === "playbook" && !!start.spec.body.text.trim() && !start.last);
   const asked = useRef("");
   const side = useRef<HTMLDivElement>(null);
   const look = useRef(false);
@@ -549,6 +556,70 @@ export function StrategyEditor({ start, symbol, onClose, onSaved, onDraft }: { o
     }, 250);
     return () => ((off = true), clearTimeout(t));
   }, [text, wrong.length, drawing, sketch?.symbol, sketch?.day, until]);
+  // The examples (0.40.0): which of them the script finds, whenever either changes; what they share, when they change.
+  const examples = spec.examples ?? NONE;
+  const [showing, setShowing] = useState(start.examples === true);
+  const [exDays, setExDays] = useState<{ days: Map<string, ChartBar[]>; missing: string } | null>(null);
+  const exKeys = [...new Set(examples.map(dayKey))].sort().join();
+  useEffect(() => {
+    if (!examples.length) return setExDays(null);
+    let off = false;
+    void (async () => {
+      const days = new Map<string, ChartBar[]>();
+      const lost: string[] = [];
+      for (const e of new Map(examples.map((x) => [dayKey(x), x])).values()) await dayOf(e.symbol, e.day).then((d) => days.set(dayKey(e), d.bars), () => lost.push(e.day));
+      if (!off) setExDays({ days, missing: lost.length ? `${lost.join(", ")}: not stored here, or not over yet, so ${lost.length === 1 ? "it is" : "they are"} left out.` : "" });
+    })();
+    return () => void (off = true);
+  }, [exKeys, until]);
+  const [exFound, setExFound] = useState<Checked | undefined>(undefined);
+  useEffect(() => {
+    if (!exDays) return setExFound(undefined);
+    const t = setTimeout(() => setExFound(text?.trim() && !wrong.length ? checkExamples(text, exDays.days, examples) : undefined), 200);
+    return () => clearTimeout(t);
+  }, [exDays, text, wrong.length, examples]);
+  const [learned, setLearned] = useState<Learned | undefined>(undefined);
+  const [learning, setLearning] = useState(false);
+  useEffect(() => {
+    if (!exDays) return setLearned(undefined);
+    setLearning(true);
+    const t = setTimeout(() => (setLearned(learn(exDays.days, examples)), setLearning(false)), 250);
+    return () => clearTimeout(t);
+  }, [exDays, examples]);
+  const setExamples = (f: (all: StrategyExample[]) => StrategyExample[]) => {
+    const all = f(latest.current.examples ?? []).slice(-200);
+    const { examples: _e, ...rest } = latest.current;
+    set(all.length ? { ...rest, examples: all } : rest);
+  };
+  /** A time is one example: said again of the same trade, only the yes or no is changed. */
+  const sameTime = (x: StrategyExample, symbol: string, day: string, side: string, at: number) => x.symbol === symbol && x.day === day && x.side === side && Math.abs(x.in - at) < 120;
+  const addExample = (e: Omit<StrategyExample, "id">) => setExamples((all) => all.some((x) => sameTime(x, e.symbol, e.day, e.side, e.in)) ? all.map((x) => (sameTime(x, e.symbol, e.day, e.side, e.in) ? { ...x, is: e.is } : x)) : [...all, { ...e, id: `${e.from}-${e.day}-${e.in}-${e.side}` }].sort((a, b) => a.in - b.in));
+  const isExample = (symbol: string, day: string, side: string, at: number) => examples.find((x) => sameTime(x, symbol, day, side, at))?.is;
+  const showExample = (e: StrategyExample) => {
+    go("sketch");
+    setViewing({ symbol: e.symbol, day: e.day, steps: [{ stage: 1, time: hmOf(e.in), t: e.in - (e.in % 60) }], hit: null, side: e.side, example: true });
+  };
+  const writeFrom = () => {
+    if (!learned) return setErr("Nothing to write yet: the yeses have nothing in common that other candles do not have too.");
+    remember();
+    setErr("");
+    change(withText(latest.current.body, learned.text));
+    setAgain(true);
+  };
+  const onlyIf = (s: Share) => {
+    if (!text?.trim() || wrong.length) return setErr("There is no script yet to add it to: write one from the examples first.");
+    remember();
+    const ls = text.split("\n");
+    // After the last stage of every setup on that side.
+    const at = ls.flatMap((l, i) => (/^\s*setup /i.test(l) && (new RegExp(`\\b${s.side}\\b`, "i").test(l) || !/\b(long|short)\b/i.test(l)) ? [i] : []));
+    for (const i of at.reverse()) {
+      let j = i;
+      while (j + 1 < ls.length && /^\s*(\d+[.)]?\s|then |only if |repeat |$)/i.test(ls[j + 1]!) && ls[j + 1]!.trim()) j++;
+      ls.splice(j + 1, 0, `  only if ${s.line}`);
+    }
+    change(withText(latest.current.body, ls.join("\n")));
+    setAgain(true);
+  };
   /** What was drawn by hand, and what it makes of the script. */
   const setSketch = (k: StrategySketch, bars: ChartBar[]): Body => {
     const s = latest.current;
@@ -617,7 +688,7 @@ export function StrategyEditor({ start, symbol, onClose, onSaved, onDraft }: { o
     setWaiting(null);
     // As rules or as a playbook, it is this strategy from now on, in every mode; its drawing follows.
     const k = sketchOf(spec.body);
-    const next: StrategySpec = { ...s, ...(spec.kept ? { kept: spec.kept } : {}), ...(k && s.body.kind !== "builtin" && !s.body.sketch ? { body: withSketch(s.body, k) } : {}), ...(spec.basedOn && !s.basedOn ? { basedOn: spec.basedOn } : {}) };
+    const next: StrategySpec = { ...s, ...(spec.kept ? { kept: spec.kept } : {}), ...(k && s.body.kind !== "builtin" && !s.body.sketch ? { body: withSketch(s.body, k) } : {}), ...(spec.basedOn && !s.basedOn ? { basedOn: spec.basedOn } : {}), ...(spec.examples && !s.examples ? { examples: spec.examples } : {}) };
     if (norm(asMade(next)) === now) return;
     const r = mode === "rules" ? rulesOf(next.body) : undefined;
     if (r && "why" in r) setMode("playbook");
@@ -765,11 +836,11 @@ export function StrategyEditor({ start, symbol, onClose, onSaved, onDraft }: { o
             chat={start.chat}
             about={id}
             name={start.spec.name}
-            asks={start.about ? "trade" : undefined}
+            asks={start.examples ? "session" : start.about ? "trade" : undefined}
             screen={() => {
               asked.current = runs;
               askedDrawing.current = JSON.stringify(sketch?.marks ?? []);
-              return editorScreen({ spec, mode, ...(start.about ? { about: start.about } : {}), ...(until ? { until: `${until.symbol} on ${until.day} is shown up to ${new Date(until.ms).toLocaleTimeString("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit" })}, where their replay stands: say nothing of what came after it on that day` } : {}), ...(id && version ? { version } : {}), dirty, problems, result, current: tested === runs, ...(found ? { found: found.r, foundCurrent: found.text === text } : {}) });
+              return editorScreen({ spec, mode, ...(start.about ? { about: start.about } : {}), ...(examples.length ? { examples, checked: exFound, learned } : {}), ...(until ? { until: `${until.symbol} on ${until.day} is shown up to ${new Date(until.ms).toLocaleTimeString("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit" })}, where their replay stands: say nothing of what came after it on that day` } : {}), ...(id && version ? { version } : {}), dirty, problems, result, current: tested === runs, ...(found ? { found: found.r, foundCurrent: found.text === text } : {}) });
             }}
             onRules={fromCoach}
             onWork={work}
@@ -807,6 +878,24 @@ export function StrategyEditor({ start, symbol, onClose, onSaved, onDraft }: { o
             </span>
           ))}
         </nav>
+        {text !== undefined && (
+          <Examples
+            all={examples}
+            checked={exFound}
+            learned={learned}
+            busy={!!examples.length && (!exDays || learning)}
+            missing={exDays?.missing ?? ""}
+            open={showing}
+            onOpen={setShowing}
+            onIs={(k, is) => setExamples((all) => all.map((e) => (e.id === k ? { ...e, is } : e)))}
+            onDrop={(k) => setExamples((all) => all.filter((e) => e.id !== k))}
+            onShow={showExample}
+            onWrite={writeFrom}
+            onOnly={onlyIf}
+            script={text}
+            did={busy === "test" || again ? "testing" : result && tested === runs ? { days: result.all.days, up: result.daily.filter((d) => d.pl > 0).length, trades: result.all.trades, net: result.all.net } : undefined}
+          />
+        )}
         <div className={`se-cols ${mode === "sketch" ? "pb-one" : ""}`}>
           {until && mode === "sketch" && sketch?.symbol === until.symbol && sketch?.day === until.day && (
             <p className="se-until">
@@ -836,6 +925,9 @@ export function StrategyEditor({ start, symbol, onClose, onSaved, onDraft }: { o
                 match={match}
                 onMatch={setMatch}
                 viewing={viewing}
+                examples={examples}
+                isExample={isExample}
+                onExample={addExample}
                 onView={setViewing}
                 onLoad={dayOf}
                 key={until ? "part" : "whole"}

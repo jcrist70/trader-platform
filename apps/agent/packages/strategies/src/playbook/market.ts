@@ -25,6 +25,8 @@ export interface Around {
   /** How much is given away, in ATRs (0.35.0). Below 0: more than what is written is asked. */
   give?: number;
   held: number;
+  /** The candle the position was filled on (0.40.0). */
+  since?: number;
   last: "long" | "short" | null;
   past: (setup: string, n: number) => boolean;
   /** What is remembered, as it stands. */
@@ -447,6 +449,8 @@ export class Market {
         return !!x.mem?.asks(a, j);
       case "last":
         return (x.last === a.side) === a.is;
+      case "held":
+        return x.held !== 0 && x.since !== undefined && j - x.since + 1 >= a.n;
       case "holding":
         return (a.side === "long" ? x.held > 0 : a.side === "short" ? x.held < 0 : x.held === 0) === a.is;
       case "past":

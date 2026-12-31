@@ -55,6 +55,7 @@
 | 0.37.0 | One strategy behind Rules, Sketch, Playbook and Form: rules and playbooks translate exactly, the drawing follows the script and the script the drawing, line by line (ADR-0031) |
 | 0.38.0 | A strategy opens in the editor with its own chat with the coach; the drawing tells a chain from its beginning; ADR-0032 (strategies from every tool) proposed |
 | 0.39.0 | Strategies from the Tutor: a ledger trade or two picked candles become a script, in Trade Agent's editor over the Tutor (ADR-0032 accepted); the Tutor's chart says New York time; ADR-0033 (a strategy that trades an account) proposed |
+| 0.40.0 | Examples: a strategy out of a whole Tutor session (winners yes, others no), what the yeses share against any candle and against luck, a script written from them (ADR-0034); `held for 20 candles` as a way out; ADR-0033 accepted, not built |
 
 ## Bugs worth remembering (and their rules)
 

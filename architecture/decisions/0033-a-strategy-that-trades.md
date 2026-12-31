@@ -1,6 +1,6 @@
 # ADR-0033: A strategy that trades an account
 
-- **Status:** Proposed (owner, 2026-12-31: "can enable ordering with explicit permission and give the user the ability to set stop loss level for safety -- also user must be able to 'pause' and 'unpause' as well as stop"). The direction is the owner's; this is how it would be done. Until it is accepted and built, nothing changes: the order engine refuses an order from Trade Agent on any account but `sim` (403).
+- **Status:** Accepted, not built (owner, 2026-12-31: "can enable ordering with explicit permission and give the user the ability to set stop loss level for safety -- also user must be able to 'pause' and 'unpause' as well as stop"). The owner has answered both open questions, below. Until it is built, nothing changes: the order engine refuses an order from Trade Agent on any account but `sim` (403).
 - **Date:** 2026-12-31
 - **Elements:** svc.order-engine, svc.master, app.trader, comp.strategies, comp.record
 
@@ -22,8 +22,8 @@ What is there: the order engine is the only holder of broker keys, accounts are 
 
 | | New entries | A position that is open |
 |---|---|---|
-| **Pause** | none | keeps its stop, and the script's own way out still works |
-| **Unpause** | from the next signal; one that came meanwhile is not made up for | as before |
+| **Pause** | none | the script takes its hands off: its own way out does not work either. The stop stays at the broker, and the person flattens or gets out by hand |
+| **Unpause** | from the next signal; one that came meanwhile is not made up for | the script looks after it again, from the next finished candle; if the person has closed it, there is none |
 | **Stop** | none; the permission is over | asked at the click: *close it now*, or *leave it to me* with its stop standing |
 
 **It pauses by itself,** and says why, when: candles are late or missing, the broker is not connected, an order is refused, the broker's position is not the one it knows, or the services were restarted.
@@ -41,7 +41,7 @@ What is there: the order engine is the only holder of broker keys, accounts are 
 
 Trade Agent and the Tutor stay on the simulator: arming is only in Live Trader. The community reaches no order engine. The coach gives no calls, and cannot arm, pause or change a limit.
 
-## Open questions, for the owner
+## Answered by the owner (2026-12-31)
 
-1. Pause: should the script's own way out go on working (proposed), or should it take its hands off entirely and leave only the stop?
-2. Paper first, then live when he says so (proposed), or both at once?
+1. Pause: the script's own way out does **not** go on working; the person can flatten or get out by hand. So a paused position has only its stop at the broker, and the screen says so for as long as it is paused.
+2. Paper first, then live when he says so: **always**. Arming on a live account is offered only for a strategy version that has been armed on paper.

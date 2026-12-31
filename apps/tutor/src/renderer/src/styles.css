@@ -1718,3 +1718,5 @@ select {
 .strategyFrame > p { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; background: rgba(5, 8, 12, 0.72); color: #e5edf7; }
 .btnStrategy { max-width: 130px; }
 .ledger td .btnTiny { white-space: nowrap; }
+.ledgerPick { white-space: nowrap; } .ledgerPick input { vertical-align: middle; margin-right: 8px; width: 16px; height: 16px; }
+.ledgerMake { display: inline-flex; gap: 6px; align-items: center; } .btnMake { border-color: #e6c66a; color: #e6c66a; } .ledgerMake select { max-width: 130px; }

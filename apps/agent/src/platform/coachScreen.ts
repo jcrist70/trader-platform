@@ -4,7 +4,8 @@
  * is sent, never past the replay's clock (the log holds finished candles only).
  */
 import { playbookOf } from '../../packages/strategies/src/playbook/same.js';
-import type { PlaybookFindings, StrategyResult, StrategySketch, StrategySpec, StrategyTrade } from '@tp/contracts';
+import type { Checked, Learned } from '../../packages/strategies/src/playbook/learn.ts';
+import type { PlaybookFindings, StrategyExample, StrategyResult, StrategySketch, StrategySpec, StrategyTrade } from '@tp/contracts';
 import { describeSpec } from '../../packages/strategies/src/describe.ts';
 import type { AgentDecisionEvent, LedgerRow, StrategyParams } from '../../packages/shared/src/index.ts';
 import { candlesText, et, ledgerText, replayTime, type ScreenBar, type ScreenRow } from '../../../tutor/src/platform/coachScreen.ts';
@@ -113,8 +114,26 @@ export interface EditorScreen {
   /** The trade it was made of, and what of a day is not shown yet (0.39.0). */
   about?: string;
   until?: string;
+  /** Its examples, what the script does with them, and what they share (0.40.0). */
+  examples?: readonly StrategyExample[];
+  checked?: Checked | undefined;
+  learned?: Learned | undefined;
   found?: PlaybookFindings;
   foundCurrent?: boolean;
+}
+/** The examples as the coach is told them: each time, what the script does with it, and what the yeses share. */
+export function examplesText(all: readonly StrategyExample[], checked: Checked | undefined, learned: Learned | undefined): string {
+  const [yes, no] = [all.filter((e) => e.is === 'yes'), all.filter((e) => e.is === 'no')];
+  const line = (e: StrategyExample) => {
+    const c = checked?.each.find((x) => x.id === e.id);
+    return `- ${e.is === 'yes' ? 'YES' : 'NO'}: ${e.symbol} ${e.day} ${et(e.in * 1000).hm} ${e.side}${e.inPrice !== undefined ? ` at ${e.inPrice}` : ''}${e.out !== undefined ? `, out ${et(e.out * 1000).hm}${e.outPrice !== undefined ? ` at ${e.outPrice}` : ''}` : ''}${e.pl !== undefined ? `, $${e.pl}` : ''} (${e.from})${c ? (c.found ? ': the script gets in there' : ': the script does not get in there') : ''}`;
+  };
+  return [
+    `Their examples, ${yes.length} yes and ${no.length} no, on ${new Set(all.map((e) => e.day)).size} day(s). Yes: this is what they mean. No: this is not.`,
+    ...all.slice(-60).map(line),
+    checked ? `On those days the script would also get in at ${checked.others} other times.` : '',
+    learned?.shares.length ? `What the yeses share (yes, no, and how often any candle around them has it; * is more than luck reaches with ${learned.looked} things looked at):\n${learned.shares.map((x) => `${x.beyondLuck ? '* ' : ''}${x.line} (${x.side}): ${x.yes} yes, ${x.no} no, ${Math.round(x.any * 100)}% of candles`).join('\n')}` : '',
+  ].filter(Boolean).join('\n');
 }
 /** What the coach is told in the strategy editor (0.31.0): the rules as they stand there, and their test. */
 export function editorScreen(s: EditorScreen): string {
@@ -123,11 +142,12 @@ export function editorScreen(s: EditorScreen): string {
     `Strategy editor in Trade Agent: "${s.spec.name || 'no name yet'}", ${s.version ? `version ${s.version}${s.dirty ? ', changed since and not saved' : ', saved'}` : 'not saved yet'}.`,
     s.about ?? '',
     s.until ? `${s.until}.` : '',
+    s.examples?.length ? examplesText(s.examples, s.checked, s.learned) : '',
     ...(s.spec.body.kind !== 'builtin'
       ? [`The strategy, as a playbook${s.mode ? ` (they are looking at it as ${s.mode}; Rules, Sketch, Playbook and Form show this one strategy)` : ''}, ${s.spec.qty} shares an entry:\n${playbookOf(s.spec.body)?.trim() || '(nothing written yet)'}`, s.spec.body.sketch?.marks.length ? sketchText(s.spec.body.sketch) : '']
       : []),
     s.found ? `${s.foundCurrent ? 'What Find found for exactly this playbook' : 'What Find found before the last changes to it'}:\n${foundText(s.found)}` : '',
-    s.spec.body.kind === 'playbook' ? '' : `The same, as data:\n${JSON.stringify({ ...s.spec, kept: undefined })}`,
+    s.spec.body.kind === 'playbook' ? '' : `The same, as data:\n${JSON.stringify({ ...s.spec, kept: undefined, examples: undefined })}`,
     s.spec.body.kind === 'playbook' ? '' : `The same in plain words:\n${[...describeSpec(s.spec), `${s.spec.qty} shares an entry.`].join('\n')}`,
     s.problems.length ? `It cannot be saved or tested yet: ${s.problems.join('; ')}.` : '',
     r

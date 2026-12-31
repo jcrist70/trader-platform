@@ -19,7 +19,7 @@ import { sessionOpen, type Step, Tracker, warmupOfBook } from "./run.js";
 const r2 = (x: number) => Math.round(x * 100) / 100;
 
 /** What is measured at the moment a pattern is complete, with the line that would ask for it. */
-const FACTS: { label: string; get: (m: Market, j: number, from: number) => number; line: (above: boolean, v: number) => string; d: number }[] = [
+export const FACTS: { label: string; get: (m: Market, j: number, from: number) => number; line: (above: boolean, v: number) => string; d: number }[] = [
   { label: "RSI 14", d: 0, get: (m, j) => m.value({ k: "rsi", n: 14 }, j), line: (a, v) => `rsi 14 ${a ? "above" : "below"} ${v}` },
   { label: "RSI 14, change over 5 candles", d: 0, get: (m, j) => m.value({ k: "rsi", n: 14, change: 5 }, j), line: (a, v) => `rsi 14 change 5 ${a ? "above" : "below"} ${v}` },
   { label: "Volume against normal", d: 1, get: (m, j) => m.value({ k: "volume" }, j) / m.normal("volume", j), line: (a, v) => `volume ${a ? "above" : "below"} ${v} x normal` },
@@ -50,7 +50,7 @@ interface Seen {
 /** Does what is expected come within so many candles after j? null: the day ended first. */
 function follows(m: Market, s: Setup, j: number, from: number): { hit: boolean | null; after: number | null } {
   const e = s.expect!;
-  const x: Around = { after: j, from, held: 0, last: null, past: () => false };
+  const x: Around = { after: j, from, held: s.side === "short" ? -1 : 1, since: j + 1, last: null, past: () => false };
   for (let k = j + 1; k <= j + e.within; k++) {
     if (k >= m.bars.length) return { hit: null, after: null };
     if (m.holds(e.cond, k, x)) return { hit: true, after: k - j };

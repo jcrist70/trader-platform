@@ -197,6 +197,7 @@ export function App() {
   /** Platform 0.39.0 (ADR-0032): the strategy editor, opened from here; two candles picked for one; the person's own. */
   const [strategy, setStrategy] = useState<EditorOpen | null>(null);
   const [picking, setPicking] = useState<{ first?: number } | null>(null);
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(() => new Set());
   const [mine, setMine] = useState<{ id: string; name: string }[]>([]);
   const loadMine = useCallback(() => void window.tt.strategies?.().then(setMine, () => setMine([])), []);
   useEffect(loadMine, [loadMine]);
@@ -551,11 +552,15 @@ export function App() {
     const at = simNowMs ?? (sessionBars.length ? rthOpenSecForUnixSec(sessionBars[sessionBars.length - 1]!.time) * 1000 : 0);
     setStrategy({ ...what, tool: "Tutor", symbol: sym, ...(over || !at ? {} : { until: { symbol: sym, day: date, ms: at } }) } as EditorOpen);
   };
+  const tradeSeen = (r: LedgerRow): TradeSeen => ({ symbol: r.symbol, side: r.side, qty: r.qty, inAt: r.entryBarTimeMs!, inPrice: r.entryAvg, ...(r.exitBarTimeMs != null ? { outAt: r.exitBarTimeMs } : {}), ...(r.exitAvg != null ? { outPrice: r.exitAvg } : {}), ...(r.realizedPl != null ? { pl: r.realizedPl } : {}) });
   const strategyOfRow = (r: LedgerRow) => {
     if (r.entryBarTimeMs == null) return setNotice("This trade has no replay time, so its candle is not known.");
-    const trade: TradeSeen = { symbol: r.symbol, side: r.side, qty: r.qty, inAt: r.entryBarTimeMs, inPrice: r.entryAvg, ...(r.exitBarTimeMs != null ? { outAt: r.exitBarTimeMs } : {}), ...(r.exitAvg != null ? { outPrice: r.exitAvg } : {}), ...(r.realizedPl != null ? { pl: r.realizedPl } : {}) };
-    openStrategy({ open: "trade", trade });
+    openStrategy({ open: "trade", trade: tradeSeen(r) });
   };
+  /** The trades a strategy is made of (0.40.0): the ticked ones, else every closed one that has its place in the day. */
+  const usable = ledger.filter((r) => r.status === "closed" && r.entryBarTimeMs != null);
+  const chosen = usable.some((r) => ticked.has(r.id)) ? usable.filter((r) => ticked.has(r.id)) : usable;
+  const strategyOfAll = (addTo?: string) => openStrategy({ open: "trades", trades: [...chosen].sort((a, b) => a.entryBarTimeMs! - b.entryBarTimeMs!).slice(-200).map(tradeSeen), ...(addTo ? { addTo } : {}) });
   const onPick = (timeSec: number) => {
     const shown = (revealedBars.length ? revealedBars : rthBarsFromSession(sessionBars)).filter((b) => simNowMs == null || b.time * 1000 <= simNowMs);
     const b = pickBarAtTime(shown, timeSec);
@@ -980,7 +985,7 @@ export function App() {
               setPicking({});
               setNotice("Click the candle where you would get in (Esc cancels).");
               if (playing) void window.tt.replay.pause();
-            } else if (v === "day") openStrategy({ open: "day", symbol: symbol.trim().toUpperCase(), day: date });
+            } else if (v === "day") openStrategy({ open: "day", day: date });
             else if (v) openStrategy({ open: "mine", id: v });
           }}
         >
@@ -1269,6 +1274,23 @@ export function App() {
           >
             uP/L {fmtPl(summary.unrealized)}
           </span>
+          {chosen.length > 0 && (
+            <span className="ledgerMake">
+              <button type="button" className="btnTiny btnMake" title={`One strategy out of ${chosen.length === usable.length ? "all closed trades" : "the ticked trades"}: winners as yes, the others as no (you can change that), and a script from what the winners share`} onClick={() => strategyOfAll()}>
+                → Strategy from {chosen.length === 1 ? "this trade" : chosen.length === usable.length ? `these ${chosen.length} trades` : `the ${chosen.length} ticked`}
+              </button>
+              {mine.length > 0 && (
+                <select className="btnTiny" aria-label="Add these trades to a strategy" title="Add these trades to one of your strategies, as examples" value="" onChange={(e) => e.target.value && strategyOfAll(e.target.value)}>
+                  <option value="">or add to…</option>
+                  {mine.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </span>
+          )}
           <span className="ledgerActions">
             {recording !== null ? (
               <button
@@ -1313,8 +1335,9 @@ export function App() {
               ) : (
                 ledger.map((r) => (
                   <tr key={r.id}>
-                    <td>
-                      <button type="button" className="btnTiny" title="Make a strategy of this trade: its candles become the marks, and what was true there the script" onClick={() => strategyOfRow(r)}>
+                    <td className="ledgerPick">
+                      <input type="checkbox" aria-label={`Use the ${r.side} at ${r.entryAvg.toFixed(2)}`} title="Tick the trades a strategy is made of; none ticked: all of them" disabled={r.status !== "closed" || r.entryBarTimeMs == null} checked={ticked.has(r.id)} onChange={(e) => setTicked((t) => { const n = new Set(t); if (e.target.checked) n.add(r.id); else n.delete(r.id); return n; })} />
+                      <button type="button" className="btnTiny" title="Make a strategy of this trade alone: its candles become the marks, and what was true there the script" onClick={() => strategyOfRow(r)}>
                         → Strategy
                       </button>
                     </td>

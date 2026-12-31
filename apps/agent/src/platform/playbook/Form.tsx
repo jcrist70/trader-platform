@@ -35,6 +35,7 @@ const MAKE: [string, string, () => Atom][] = [
   ["trend", "is rising or falling", () => ({ w: "trend", a: { k: "ema", n: 20 }, up: true, n: 5 })],
   ["candle", "candle colour", () => ({ w: "candle", up: false })],
   ["last", "last trade", () => ({ w: "last", side: "long", is: false })],
+  ["held", "held for", () => ({ w: "held", n: 20 })],
   ["holding", "is holding", () => ({ w: "holding", side: "nothing", is: true })],
   ["lasting", "so many candles in a row", () => ({ w: "lasting", a: { w: "touch", at: { k: "upper" } }, n: 4 })],
   ["apart", "is within so much of", () => ({ w: "apart", a: { k: "close" }, b: { k: "upper" }, tol: 0.05 })],
@@ -126,6 +127,12 @@ function AtomRow({ a, onChange }: { a: Atom; onChange: (a: Atom) => void }) {
       {a.w === "move" && <Choice label="direction" value={a.up ? "up" : "down"} of={[["up", "rises"], ["down", "falls"]]} onChange={(v) => onChange({ ...a, up: v === "up" })} />}
       {a.w === "extreme" && <Choice label="high or low" value={a.high ? "high" : "low"} of={[["high", "new high of"], ["low", "new low of"]]} onChange={(v) => onChange({ ...a, high: v === "high" })} />}
       {a.w === "candle" && <Choice label="colour" value={a.up ? "green" : "red"} of={[["green", "green"], ["red", "red"]]} onChange={(v) => onChange({ ...a, up: v === "green" })} />}
+      {a.w === "held" && (
+        <>
+          <Count label="candles held" value={a.n} onChange={(n) => onChange({ ...a, n: Math.max(1, Math.round(n)) })} />
+          <span>candles (a way out)</span>
+        </>
+      )}
       {a.w === "holding" && (
         <>
           <Choice label="is or is not" value={a.is ? "is" : "not"} of={[["is", "is holding"], ["not", "is not holding"]]} onChange={(v) => onChange({ ...a, is: v === "is" })} />

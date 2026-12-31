@@ -4,11 +4,11 @@
  * Services and apps depend on these schemas, never on each other's code (ADR-0005, P5).
  * The same schemas generate OpenAPI, AsyncAPI, and JSON Schema (tools/gen-specs.ts).
  */
-import { PlaybookFindings, StoredStrategy, StrategyCondition, StrategyIndicator, StrategyKept, StrategyMark, StrategyOperand, StrategyResult, StrategyRules, StrategySketch, StrategySpec, StrategyStep, StrategyTrade, StrategyWhen } from './strategy.ts';
+import { PlaybookFindings, StoredStrategy, StrategyCondition, StrategyExample, StrategyIndicator, StrategyKept, StrategyMark, StrategyOperand, StrategyResult, StrategyRules, StrategySketch, StrategySpec, StrategyStep, StrategyTrade, StrategyWhen } from './strategy.ts';
 import { z } from 'zod/v4';
 
 /** Version of the contract set. Bumped when any schema changes shape. */
-export const CONTRACTS_VERSION = '0.19.0';
+export const CONTRACTS_VERSION = '0.20.0';
 
 // ---------------------------------------------------------------- identity
 
@@ -613,6 +613,7 @@ export const SCHEMAS = {
   PlaybookFindings,
   StrategyMark,
   StrategySketch,
+  StrategyExample,
   StrategyKept,
   StrategyStep,
   StrategyWhen,

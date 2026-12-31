@@ -87,7 +87,7 @@ export class Strategies {
           let s = this.all.find((x) => x.memberId === me!.id && x.sourceId === sourceId);
           const last = s?.versions.at(-1);
           if (last && last.version >= version) throw new ApiError(409, `Version ${last.version} is already shared. Save a change first.`);
-          const v: SharedVersion = { version, sharedAt: new Date().toISOString(), spec: { ...p.spec, kept: undefined } };
+          const v: SharedVersion = { version, sharedAt: new Date().toISOString(), spec: { ...p.spec, kept: undefined, examples: undefined } };
           try {
             v.result = await this.measure(v, symbol);
           } catch (e) {

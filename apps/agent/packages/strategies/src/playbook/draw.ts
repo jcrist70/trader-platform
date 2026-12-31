@@ -77,7 +77,7 @@ function completions(book: Playbook, s: Setup, m: Market): Place[][] {
 
 /** Got in on candle `at`: the first way out that comes after it. */
 function outAfter(s: Setup, m: Market, at: number): { n: number; at: number } {
-  if (s.side) for (let j = at + 1; j < m.bars.length; j++) for (const [i, e] of s.exits.entries()) if (m.holds(e.cond, j, { ...NOTHING, after: at, from: at, held: s.side === "long" ? 1 : -1 })) return { n: i + 1, at: j };
+  if (s.side) for (let j = at + 1; j < m.bars.length; j++) for (const [i, e] of s.exits.entries()) if (m.holds(e.cond, j, { ...NOTHING, after: at, from: at, held: s.side === "long" ? 1 : -1, since: at + 1 })) return { n: i + 1, at: j };
   return { n: 0, at: 0 };
 }
 

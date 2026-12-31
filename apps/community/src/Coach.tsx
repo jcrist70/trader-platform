@@ -75,6 +75,7 @@ const TUTOR_ASKS = ['What do you see on my chart right now?', 'How am I doing on
 const AGENT_ASKS = ['Explain this strategy in plain words', 'Why did the agent take its last trade?', 'What do its losing trades have in common?', 'Help me build a strategy'];
 const EDITOR_ASKS = ['Review this: what would you change first?', 'Look through my stored days: when does it work, and when not?', 'Loosen it to what I mean, not what I drew', 'What do the losing trades have in common?', 'Explain this strategy'];
 const TRADE_ASKS = ['What was there when I got in, and what of it would make a rule?', 'Find more like this on my stored days: what followed?', 'Was my exit part of the idea, or just when I got out?', 'Loosen it to what I meant'];
+const SESSION_MADE_ASKS = ['What did my winners have in common?', 'Which of these was a different idea?', 'What would make it a strategy I can trust?', 'Find more like these on my stored days: what followed?'];
 /** How often the coach may look again by itself before it is asked to go on. */
 const ROUNDS = 12;
 const PROVIDER: Record<string, string> = { anthropic: 'Claude', openai: 'OpenAI', ollama: 'Ollama' };
@@ -545,7 +546,7 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
   const its = editor ? aboutIt(ov.threads, strategy, new URLSearchParams(location.search).get('name') ?? '') : [];
   const withSession = new Set(ov.threads.map((t) => t.sessionId).filter(Boolean));
   const playing = session && session.myState !== 'done' && session.state !== 'done' && session.state !== 'closed';
-  const asks = editor ? (new URLSearchParams(location.search).get('asks') === 'trade' ? TRADE_ASKS : EDITOR_ASKS) : tool && !thread?.sessionId ? (tool === 'agent' ? AGENT_ASKS : TUTOR_ASKS) : thread?.sessionId ? (playing ? PLAYING_ASKS : SESSION_ASKS) : GENERAL_ASKS;
+  const asks = editor ? ({ trade: TRADE_ASKS, session: SESSION_MADE_ASKS }[new URLSearchParams(location.search).get('asks') ?? ''] ?? EDITOR_ASKS) : tool && !thread?.sessionId ? (tool === 'agent' ? AGENT_ASKS : TUTOR_ASKS) : thread?.sessionId ? (playing ? PLAYING_ASKS : SESSION_ASKS) : GENERAL_ASKS;
 
   return (
     <div className={`coach ${editor ? 'embed in-editor' : embed ? 'embed' : dock ? 'dock' : 'page wide'}`}>

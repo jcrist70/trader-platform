@@ -193,6 +193,27 @@ export const StrategySketch = z
   .meta({ id: 'StrategySketch', description: 'The example a strategy was drawn from: a stored day and numbered marks on it. No market data.' });
 export type StrategySketch = z.infer<typeof StrategySketch>;
 
+/** A time that is what the strategy means, or is not (0.40.0, ADR-0034): from a trade, from Find or from the chart. */
+export const StrategyExample = z
+  .object({
+    id: z.string().min(1).max(80),
+    symbol: z.string().regex(/^[A-Z][A-Z0-9.]{0,9}$/),
+    day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    side: z.enum(['long', 'short']),
+    /** Epoch seconds: when it was filled, or the candle that was picked. */
+    in: z.number().int(),
+    out: z.number().int().optional(),
+    /** The person's own fills. */
+    inPrice: z.number().finite().optional(),
+    outPrice: z.number().finite().optional(),
+    pl: z.number().finite().optional(),
+    from: z.enum(['tutor', 'trader', 'agent', 'stats', 'find', 'chart']),
+    is: z.enum(['yes', 'no']),
+  })
+  .strict()
+  .meta({ id: 'StrategyExample', description: 'A time that is what the strategy means (yes) or is not (no), on a stored day. The person’s own prices, no market data. Not run, and not shared.' });
+export type StrategyExample = z.infer<typeof StrategyExample>;
+
 /** Work from before the modes were one strategy (0.33.0 to 0.36.1): kept with it, never run, and allowed to be unfinished. */
 export const StrategyKept = z
   .object({ rules: z.unknown().optional(), playbook: z.unknown().optional() })
@@ -218,6 +239,7 @@ export const StrategySpec = z
       z.object({ kind: z.literal('builtin'), base: z.string().max(80), params: z.record(z.string().max(40), z.union([z.number().finite(), z.string().max(80), z.boolean()])) }).strict(),
     ]),
     kept: StrategyKept.optional(),
+    examples: z.array(StrategyExample).max(200).optional(),
   })
   .strict()
   .meta({ id: 'StrategySpec', description: 'A strategy as data: rules, a playbook, or a built-in with other settings.' });

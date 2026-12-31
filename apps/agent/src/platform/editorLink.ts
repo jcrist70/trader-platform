@@ -20,6 +20,8 @@ export interface TradeSeen {
 }
 export type EditorOpen = (
   | { open: "trade"; trade: TradeSeen }
+  /** Several at once (0.40.0): the winners as yes, the others as no; into one of the person's own, or a new one. */
+  | { open: "trades"; trades: TradeSeen[]; addTo?: string }
   /** Nothing yet, to be drawn on this day. */
   | { open: "day"; symbol: string; day: string }
   | { open: "mine"; id: string }

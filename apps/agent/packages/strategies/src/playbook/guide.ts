@@ -31,6 +31,7 @@ export const WORDS: { group: string; lines: [string, string][] }[] = [
     ["time after 10:30", "or before"],
     ["last trade was not long", "today's last trade"],
     ["holding nothing", "or holding long, holding short; with not before it"],
+    ["held for 20 candles", "a way out by time: exit if held for 20 candles, whatever the price did"],
     ["close within 0.05 of upper band", "in dollars"],
     ["close 1 ago below middle 1 ago", "how it was that many candles before"],
     ["close above bb 10 1.5 upper", "bands of another length and width, beside the ones in the first line; also macd 5 20 7 line, signal or histogram; atr 14; high of last 20 candles, low of last 20 candles; average volume 20"],

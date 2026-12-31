@@ -10,7 +10,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import type { StrategyMark, StrategySketch } from "@tp/contracts";
+import type { StrategyExample, StrategyMark, StrategySketch } from "@tp/contracts";
 import { LABELS } from "../../../packages/strategies/src/playbook/events.js";
 import { lineKind, MATCHES, type Match, parsePlaybook } from "../../../packages/strategies/src/playbook/lang.js";
 import type { ChartBar } from "@ta/shared";
@@ -35,6 +35,11 @@ const TOOLS: [Tool, string, string][] = [
 ];
 /** A pattern found on some day, to look at. */
 export interface Viewing {
+  symbol?: string;
+  /** The way it would have got in, to be said yes or no to (0.40.0). */
+  side?: "long" | "short";
+  /** One of the strategy's examples: its candle is the fill's. */
+  example?: boolean;
   day: string;
   steps: { stage: number; time: string; t: number }[];
   hit: boolean | null;
@@ -87,6 +92,9 @@ interface Props {
   match: Match | undefined;
   onMatch: (m: Match) => void;
   viewing: Viewing | null;
+  examples: StrategyExample[];
+  isExample: (symbol: string, day: string, side: string, at: number) => "yes" | "no" | undefined;
+  onExample: (e: Omit<StrategyExample, "id">) => void;
   onView: (v: Viewing | null) => void;
   onLoad: (symbol: string, day?: string) => Promise<Loaded>;
   onDay: (symbol: string, day: string) => void;
@@ -100,7 +108,7 @@ interface Props {
   onChange: (s: StrategySketch, bars: ChartBar[]) => Body;
 }
 
-export function Sketch({ body, sketch, symbol, bands, text, qty, cost, match, onMatch, viewing, onView, onLoad, onDay, onAnother, aside, onBack, onEmpty, onChange }: Props) {
+export function Sketch({ body, sketch, symbol, bands, text, qty, cost, match, onMatch, viewing, examples, isExample, onExample, onView, onLoad, onDay, onAnother, aside, onBack, onEmpty, onChange }: Props) {
   const [day, setDay] = useState<Loaded | null>(null);
   const [err, setErr] = useState("");
   const [tool, setTool] = useState<Tool>("pointer");
@@ -117,7 +125,7 @@ export function Sketch({ body, sketch, symbol, bands, text, qty, cost, match, on
   const past = useRef<{ was: Body[]; undone: Body[]; tag: string; at: number }>({ was: [], undone: [], tag: "", at: 0 });
   const asked = useRef(0);
   const want = viewing?.day ?? sketch?.day;
-  const sym = sketch?.symbol ?? symbol;
+  const sym = viewing?.symbol ?? sketch?.symbol ?? symbol;
 
   const load = (s: string, d?: string) => {
     // Only the latest day asked for is shown, however the answers come in.
@@ -370,7 +378,16 @@ export function Sketch({ body, sketch, symbol, bands, text, qty, cost, match, on
             <b>
               {viewing.day} {viewing.steps.at(-1)!.time}
             </b>
-            <span>{viewing.hit === null ? "the day ended before it could tell" : viewing.hit ? "✓ did what you expect" : "✗ did not"}</span>
+            <span>{viewing.example ? "one of the examples" : viewing.hit === null ? "" : viewing.hit ? "✓ did what you expect" : "✗ did not"}</span>
+            {viewing.side && !viewing.example && viewing.day === day?.day && (
+              <YesNo
+                now={isExample(sym, viewing.day, viewing.side, viewing.steps.at(-1)!.t + 60)}
+                onSay={(is) => {
+                  const next = bars[indexAt(bars, viewing.steps.at(-1)!.t) + 1];
+                  if (next) onExample({ symbol: sym, day: viewing.day, side: viewing.side!, in: next.time, from: "find", is });
+                }}
+              />
+            )}
             <button type="button" className="btnTiny" onClick={() => onView(null)}>
               Back to the drawing
             </button>
@@ -433,7 +450,7 @@ export function Sketch({ body, sketch, symbol, bands, text, qty, cost, match, on
         <div ref={box} className={`pb-chart ${tool === "pointer" || viewing ? "" : "pb-draws"}`} tabIndex={0} role="group" aria-label={`${sym} on ${day!.day}, one-minute candles to draw on`} onKeyDown={key}>
           <div ref={holder} className="pb-plot" />
           {plot && (
-            <Layer plot={plot} painted={painted} bars={bars} marks={viewing ? [] : order} on={on} draws={!viewing && tool !== "pointer" ? tool : null} steps={viewing?.steps ?? []} trades={trades} mine={mine} onPick={(id) => (setOn(id), box.current?.focus({ preventScroll: true }))} onPlace={place} onDraw={drew} onHover={setHover} />
+            <Layer plot={plot} painted={painted} bars={bars} marks={viewing ? [] : order} on={on} draws={!viewing && tool !== "pointer" ? tool : null} steps={viewing?.steps ?? []} examples={examples.filter((e) => e.symbol === sym && e.day === day!.day)} trades={trades} mine={mine} onPick={(id) => (setOn(id), box.current?.focus({ preventScroll: true }))} onPlace={place} onDraw={drew} onHover={setHover} />
           )}
           {k && (
             <div className="pb-legend">
@@ -581,7 +598,7 @@ export function Sketch({ body, sketch, symbol, bands, text, qty, cost, match, on
             </details>
           )}
           {check && !!check.stages.length && !broken && (check.ok ? <p className="pb-ok">✓ Every stage is there, on this day. Whether it is worth trading is what Find and Test say.</p> : order.some((z) => ["move", "point", "area", "in"].includes(z.kind)) && <p className="pb-no-fit">The script does not find the whole of your drawing yet. Try another reading where it says ✗, or look for it more loosely.</p>)}
-          {trading && wanted?.line && text.trim() && !broken && (mine ? <Trade t={mine} bars={bars} more={trades.length - 1} qty={qty} /> : <p className="pb-why">The script does not enter within five candles of your mark{trades.length ? `; it makes ${trades.length} trade${trades.length === 1 ? "" : "s"} elsewhere that day` : ""}.</p>)}
+          {trading && wanted?.line && text.trim() && !broken && (mine ? <Trade t={mine} bars={bars} more={trades.length - 1} qty={qty} said={isExample(sym, day!.day, mine.side, bars[mine.in]!.time)} onSay={(is) => onExample({ symbol: sym, day: day!.day, side: mine.side, in: bars[mine.in]!.time, out: bars[mine.out]!.time, from: "chart", is })} /> : <p className="pb-why">The script does not enter within five candles of your mark{trades.length ? `; it makes ${trades.length} trade${trades.length === 1 ? "" : "s"} elsewhere that day` : ""}.</p>)}
         </div>
       )}
     </section>
@@ -597,7 +614,7 @@ interface Drawn {
   far: boolean;
 }
 /** The marks over the chart, placed again whenever the chart paints. */
-function Layer({ plot, painted, bars, marks, on, draws, steps, trades, mine, onPick, onPlace, onDraw, onHover }: { plot: Plot; painted: React.RefObject<() => void>; bars: ChartBar[]; marks: StrategyMark[]; on: string; draws: Tool | null; steps: Viewing["steps"]; trades: DrawnTrade[]; mine: DrawnTrade | undefined; onPick: (id: string) => void; onPlace: (m: StrategyMark) => void; onDraw: (d: Drawn) => void; onHover: (i: number | null) => void }) {
+function Layer({ plot, painted, bars, marks, on, draws, steps, examples, trades, mine, onPick, onPlace, onDraw, onHover }: { plot: Plot; painted: React.RefObject<() => void>; bars: ChartBar[]; marks: StrategyMark[]; on: string; draws: Tool | null; steps: Viewing["steps"]; examples: StrategyExample[]; trades: DrawnTrade[]; mine: DrawnTrade | undefined; onPick: (id: string) => void; onPlace: (m: StrategyMark) => void; onDraw: (d: Drawn) => void; onHover: (i: number | null) => void }) {
   const [, tick] = useState(0);
   const [live, setLive] = useState<StrategyMark | null>(null);
   const [drawn, setDrawn] = useState<Drawn | null>(null);
@@ -698,6 +715,20 @@ function Layer({ plot, painted, bars, marks, on, draws, steps, trades, mine, onP
   const { w, h } = plot.size();
   return (
     <svg ref={svg} width={w} height={h} className={`pb-layer ${draws ? "pb-pen" : ""}`}>
+      {examples.map((e) => {
+        const [a, b] = [plot.x(indexAt(bars, e.in)), plot.x(indexAt(bars, e.out ?? e.in))];
+        const color = e.is === "yes" ? "#4ade80" : "#f87171";
+        return (
+          <g key={e.id} pointerEvents="none" data-example={e.is}>
+            <rect x={a - 3} width={Math.max(6, b - a + 6)} y={0} height={h} fill={color} opacity="0.07" />
+            <line x1={a} x2={a} y1={0} y2={h} stroke={color} strokeDasharray="3 4" opacity="0.55" />
+            <text x={a + 4} y={38} className="pb-said" fill={color}>
+              {e.is === "yes" ? "yes" : "no"}
+              {e.pl !== undefined ? ` ${money(e.pl)}` : ""}
+            </text>
+          </g>
+        );
+      })}
       {trades.map((t) => (
         <TradeShape key={`${t.in}${t.side}`} t={t} main={t === mine} x={plot.x} y={plot.y} w={w} />
       ))}
@@ -802,7 +833,20 @@ function TradeShape({ t, main, x, y, w }: { t: DrawnTrade; main: boolean; x: (i:
     </g>
   );
 }
-function Trade({ t, bars, more, qty }: { t: DrawnTrade; bars: ChartBar[]; more: number; qty: number }) {
+/** Is this what is meant? Said of a time, it is an example (0.40.0). */
+function YesNo({ now, onSay }: { now: "yes" | "no" | undefined; onSay: (is: "yes" | "no") => void }) {
+  return (
+    <span className="se-yn">
+      Is this it?
+      {(["yes", "no"] as const).map((x) => (
+        <button key={x} type="button" aria-pressed={now === x} title={x === "yes" ? "An example of what you mean" : "An example of what you do not mean"} className={`btnTiny ${now === x ? (x === "yes" ? "se-isyes" : "se-isno") : ""}`} onClick={() => onSay(x)}>
+          {x === "yes" ? "Yes" : "No"}
+        </button>
+      ))}
+    </span>
+  );
+}
+function Trade({ t, bars, more, qty, said, onSay }: { t: DrawnTrade; bars: ChartBar[]; more: number; qty: number; said: "yes" | "no" | undefined; onSay: (is: "yes" | "no") => void }) {
   const ratio = t.risk && t.risk > 0 && t.reward !== undefined ? t.reward / t.risk : undefined;
   return (
     <p className="pb-tradeline">
@@ -822,7 +866,7 @@ function Trade({ t, bars, more, qty }: { t: DrawnTrade; bars: ChartBar[]; more: 
       )}
       {t.side === "long" ? "Sells" : "Covers"} at {t.exit.toFixed(2)}, the open of {startsAt(bars[t.out]!.time)}: <span className={t.pl > 0 ? "pb-win" : "pb-lose"}>{money(t.pl)}</span> on {qty.toLocaleString("en-US")} shares after costs ({t.exitWhy}).
       {ratio !== undefined && ratio < 1 && <span className="pb-why"> It risks more than it can make.</span>}
-      {more > 0 && <span className="pb-why"> {more} more trade{more === 1 ? "" : "s"} that day.</span>}
+      {more > 0 && <span className="pb-why"> {more} more trade{more === 1 ? "" : "s"} that day.</span>} <YesNo now={said} onSay={onSay} />
     </p>
   );
 }

@@ -130,7 +130,7 @@ export function Found({ r, stale, drawn, onView, onAdd }: { r: PlaybookFindings;
                     </button>
                   )}
                   {shown.map((t) => (
-                    <button key={`${t.day}${t.steps.at(-1)!.t}`} type="button" className={`btnTiny ${t.hit ? "pb-ok" : t.hit === false ? "pb-no-fit" : ""}`} title={t.best !== null ? `Best ${t.best} ATR, worst ${t.worst} ATR in the time given` : undefined} onClick={() => onView({ day: t.day, steps: t.steps, hit: t.hit })}>
+                    <button key={`${t.day}${t.steps.at(-1)!.t}`} type="button" className={`btnTiny ${t.hit ? "pb-ok" : t.hit === false ? "pb-no-fit" : ""}`} title={t.best !== null ? `Best ${t.best} ATR, worst ${t.worst} ATR in the time given` : undefined} onClick={() => onView({ symbol: r.symbol, day: t.day, steps: t.steps, hit: t.hit, ...(s.side ? { side: s.side } : {}) })}>
                       {t.day.slice(5)} {t.steps.at(-1)!.time} {t.hit ? "✓" : t.hit === false ? "✗" : ""}
                     </button>
                   ))}

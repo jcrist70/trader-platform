@@ -2,6 +2,26 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.40.0] — 2026-12-31 — examples
+
+### Added
+
+- **→ Strategy from these trades,** in the Tutor's ledger bar: one strategy out of the whole session. Tick trades to use only those. *or add to…* puts them into a strategy you have.
+- **Examples** in the strategy editor: times that are it (*Yes*) and times that are not (*No*). Winners come in as yes and the others as no; change any of them. Each says whether the script gets in there, and how often it would get in elsewhere on those days.
+- **What the yeses share,** counted against any candle around them and against your noes. ★ marks what goes beyond what luck gives with so many things looked at. *Only if* adds one to the script.
+- **Write the script from these:** the way in that tells the yeses from the rest, a stop every one of them would have lived with, and a way out that fits when you got out. Undo brings the old script back. It is tested at once, and how it did on all your stored days stands beside the examples.
+- **Is this it? Yes / No** beside the script's own trades under the chart, and beside every time Find found.
+- `exit if held for 20 candles`: a way out by time.
+- The coach is told the examples, what the script does with them and what they share.
+
+### Changed
+
+- ADR-0033 (a strategy that trades an account) accepted, not built: always paper first; *Pause* takes the script's hands off entirely, and only the stop at the broker stays.
+
+### How to see it
+
+- Tutor → a few trades → *→ Strategy from these trades*. `pnpm test`: `strategy-learn`.
+
 ## [0.39.0] — 2026-12-31 — strategies from the Tutor
 
 ### Added

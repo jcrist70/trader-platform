@@ -54,6 +54,10 @@ What is missing is one thing to hold on to between them, and a door to it in eac
 1. Live in Live Trader: more than display. Ordering may be turned on by explicit permission, with a stop loss the person sets, and with pause, unpause and stop: ADR-0033.
 2. Start with the Tutor: yes.
 
+## Built in 0.40.0
+
+Examples: ADR-0034.
+
 ## Built in 0.39.0
 
 - **Capture in the Tutor** (`capture.ts`): *→ Strategy* on a ledger trade, or two candles picked on the chart. The fill's candle and the one before it are read; of all that was true there, what was seldom true that day counts for more; the script is run, and one that gets in where the person did is taken. If its usual stop would have ended their trade early, the nearest that would not is written.
