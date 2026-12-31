@@ -13,6 +13,7 @@ import { type Cond, condition, type Match, MATCHES, parsePlaybook, type Playbook
 import { type Around, Market, NOTHING, Remembered } from "./market.js";
 import { allReadings, indexAt, readMark } from "./read.js";
 import { sessionOpen, Tracker, warmupOfBook } from "./run.js";
+import { type DrawnTrade, tradesOn } from "./trade.js";
 
 export interface Example {
   id: string;
@@ -69,14 +70,34 @@ export function timesOf(book: Playbook, bars: ChartBar[]): { side: "long" | "sho
 }
 
 export interface Checked {
-  /** For each example whose day is there: whether the script gets in within two candles of it. */
-  each: { id: string; found: boolean }[];
+  /** For each example whose day is there: whether the script gets in within two candles of it, and what it makes there. */
+  each: { id: string; found: boolean; trade?: Pick<DrawnTrade, "entry" | "exit" | "pl"> & { in: number; out: number } }[];
   /** How often it would get in elsewhere on those days, times close together counted once. */
   others: number;
   days: number;
 }
-/** What a script does with the examples. */
-export function checkExamples(text: string, days: Days, examples: readonly Example[]): Checked | undefined {
+/**
+ * Which way in belongs to which example: one entry is one example, so that a script which gets in once is not said to find
+ * two trades that were two candles apart (0.41.0). As many as can be, and then the nearest. Fills in one candle are one.
+ */
+function paired(at: number[], fills: number[]): Map<number, number> {
+  const want = [...new Set(at)].sort((a, b) => a - b);
+  const have = [...new Set(fills)].sort((a, b) => a - b);
+  // best[i][k]: from the i-th wanted and the k-th there on.
+  const best = Array.from({ length: want.length + 1 }, () => new Float64Array(have.length + 1));
+  const both = (i: number, k: number) => { const d = Math.abs(want[i]! - have[k]!); return d <= NEAR ? 100 - d + best[i + 1]![k + 1]! : -1; };
+  for (let i = want.length - 1; i >= 0; i--) for (let k = have.length - 1; k >= 0; k--) best[i]![k] = Math.max(best[i + 1]![k]!, best[i]![k + 1]!, both(i, k));
+  const out = new Map<number, number>();
+  for (let i = 0, k = 0; i < want.length && k < have.length; ) {
+    if (both(i, k) === best[i]![k]) out.set(want[i++]!, have[k++]!);
+    else if (best[i]![k + 1] === best[i]![k]) k++;
+    else i++;
+  }
+  return out;
+}
+
+/** What a script does with the examples; with a size, what it makes there too. */
+export function checkExamples(text: string, days: Days, examples: readonly Example[], o?: { qty: number; cost?: number }): Checked | undefined {
   const { book, problems } = parsePlaybook(text);
   if (problems.length) return undefined;
   const each: Checked["each"] = [];
@@ -85,9 +106,18 @@ export function checkExamples(text: string, days: Days, examples: readonly Examp
   for (const k of keys) {
     const bars = days.get(k)!;
     const own = examples.filter((e) => dayKey(e) === k);
-    const times = timesOf(book, bars);
+    // What stays so for candles on end is one way in, on the first of them.
+    const all = timesOf(book, bars);
+    const times = all.filter((t) => !all.some((x) => x.setup === t.setup && x.j === t.j - 1));
     const at = own.map((e) => ({ e, i: indexAt(bars, e.in) }));
-    for (const { e, i } of at) each.push({ id: e.id, found: times.some((t) => t.side === e.side && Math.abs(t.j + 1 - i) <= NEAR) });
+    const pairs = { long: new Map<number, number>(), short: new Map<number, number>() };
+    for (const side of ["long", "short"] as const) pairs[side] = paired(at.filter((x) => x.e.side === side).map((x) => x.i), times.filter((t) => t.side === side).map((t) => t.j + 1));
+    const trades = o ? tradesOn(text, o.qty, bars, o.cost) : [];
+    for (const { e, i } of at) {
+      const fill = pairs[e.side].get(i);
+      const t = fill === undefined ? undefined : trades.find((x) => x.side === e.side && x.in === fill);
+      each.push({ id: e.id, found: fill !== undefined, ...(t ? { trade: { in: bars[t.in]!.time, out: bars[Math.min(t.out, bars.length - 1)]!.time, entry: t.entry, exit: t.exit, pl: t.pl } } : {}) });
+    }
     let last = -99;
     for (const t of times) {
       if (at.some(({ e, i }) => t.side === e.side && Math.abs(t.j + 1 - i) <= NEAR)) continue;
@@ -281,13 +311,17 @@ export function learn(days: Days, examples: readonly Example[], o: { match?: Mat
     // One thing to get in on, and what else must be so. A thing that is so for long is no moment to get in.
     const both = (a: Map<string, Uint8Array>, b: Map<string, Uint8Array>) => new Map([...a].map(([k, v]) => { const w = b.get(k)!; return [k, v.map((x, j) => x & w[j]!)] as const; }));
     const worth = (at: Map<string, Uint8Array>, parts: number, fitted: number) => {
-      const found = (list: typeof Y) => list.filter((y) => y.js.some((j) => at.get(y.k)![j])).length;
+      // One entry is one example here too.
+      const found = (list: typeof Y) => {
+        const used = new Map<string, string>();
+        return [...list].sort((a, b) => a.i - b.i).filter((y) => [...y.js].sort((a, b) => a - b).some((j) => at.get(y.k)![j] && !at.get(y.k)![j - 1] && (used.get(`${y.k} ${j}`) ?? `${y.i}`) === `${y.i}` && used.set(`${y.k} ${j}`, `${y.i}`))).length;
+      };
       let others = 0;
       for (const d of span) {
         const v = at.get(d.k)!;
         let last = -99;
         for (let j = d.open; j < d.end; j++) {
-          if (!v[j]) continue;
+          if (!v[j] || v[j - 1]) continue;
           if (![...Y, ...N].some((y) => y.k === d.k && y.js.includes(j)) && j - last > 3) others++;
           last = j;
         }

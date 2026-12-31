@@ -5,6 +5,7 @@ import { StrategySpec } from '@tp/contracts';
 import type { ChartBar } from '../apps/agent/packages/shared/src/index.ts';
 import { condition, condText, parsePlaybook } from '../apps/agent/packages/strategies/src/playbook/lang.ts';
 import { checkExamples, type Example, learn, timesOf } from '../apps/agent/packages/strategies/src/playbook/learn.ts';
+import { indexAt } from '../apps/agent/packages/strategies/src/playbook/read.ts';
 import { toRules } from '../apps/agent/packages/strategies/src/playbook/same.ts';
 import { tradesOn } from '../apps/agent/packages/strategies/src/playbook/trade.ts';
 import { editorScreen } from '../apps/agent/src/platform/coachScreen.ts';
@@ -45,6 +46,27 @@ test('what the entries were made by comes back, with a way out after as long as 
   assert.ok(l.checked.each.filter((x) => x.found).length >= 7);
   assert.match(l.text, /exit if held for (8|9|10) candles|exit if /);
   assert.deepEqual(checkExamples(l.text, days, yes)!.each, l.checked.each);
+});
+
+test('one way in is one example, however near two trades were; and what the script makes there is said', () => {
+  // As on 2026-12-09: in at 9:30 and at 9:32, and a script that got in once, at 9:31. It was said to find both.
+  const text = 'setup x, long\n  1 touch lower band\n  stop 1 atr\n  exit if held for 5 candles\n';
+  const { book } = parsePlaybook(text);
+  const [d, t] = DAYS.flatMap((x) => { const l = timesOf(book, days.get(`RGTI ${x}`)!); return l.filter((a) => a.j > 80 && a.j < 280 && l.filter((b) => Math.abs(b.j - a.j) <= 4).length === 1).map((a) => [x, a] as const); })[0]!;
+  const two = [example(d, t.j, 'yes'), example(d, t.j + 2, 'yes')];
+  const c = checkExamples(text, days, two, { qty: 100, cost: 0 })!;
+  assert.deepEqual(c.each.map((x) => x.found), [true, false]);
+  const bars = days.get(`RGTI ${d}`)!;
+  assert.equal(c.each[0]!.trade?.entry, bars[t.j + 1]!.open);
+  assert.equal(c.each[0]!.trade?.in, bars[t.j + 1]!.time);
+  // Two fills in one candle are one time, and it finds both.
+  const same = example(d, t.j + 1, 'yes');
+  assert.deepEqual(checkExamples(text, days, [same, { ...same, id: 'again', in: same.in + 20 }])!.each.map((x) => x.found), [true, true]);
+});
+
+test('a fill is on the candle of its own minute, also late in it', () => {
+  const bars = days.get(`RGTI ${DAYS[0]}`)!;
+  for (const s of [0, 20, 40, 59]) assert.equal(indexAt(bars, bars[90]!.time + s), 90, `second ${s}`);
 });
 
 test('entries at random share nothing beyond luck, nearly always', () => {

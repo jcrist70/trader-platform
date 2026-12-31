@@ -126,12 +126,12 @@ export function examplesText(all: readonly StrategyExample[], checked: Checked |
   const [yes, no] = [all.filter((e) => e.is === 'yes'), all.filter((e) => e.is === 'no')];
   const line = (e: StrategyExample) => {
     const c = checked?.each.find((x) => x.id === e.id);
-    return `- ${e.is === 'yes' ? 'YES' : 'NO'}: ${e.symbol} ${e.day} ${et(e.in * 1000).hm} ${e.side}${e.inPrice !== undefined ? ` at ${e.inPrice}` : ''}${e.out !== undefined ? `, out ${et(e.out * 1000).hm}${e.outPrice !== undefined ? ` at ${e.outPrice}` : ''}` : ''}${e.pl !== undefined ? `, $${e.pl}` : ''} (${e.from})${c ? (c.found ? ': the script gets in there' : ': the script does not get in there') : ''}`;
+    return `- ${e.is === 'yes' ? 'YES' : 'NO'}: ${e.symbol} ${e.day} ${et(e.in * 1000).hm} ${e.side}${e.inPrice !== undefined ? ` at ${e.inPrice}` : ''}${e.out !== undefined ? `, out ${et(e.out * 1000).hm}${e.outPrice !== undefined ? ` at ${e.outPrice}` : ''}` : ''}${e.pl !== undefined ? `, $${e.pl}` : ''} (${e.from})${c ? (c.found ? `: the script gets in there${c.trade ? ` at ${c.trade.entry}, out at ${c.trade.exit}, $${c.trade.pl}` : ''}` : ': the script does not get in there') : ''}`;
   };
   return [
     `Their examples, ${yes.length} yes and ${no.length} no, on ${new Set(all.map((e) => e.day)).size} day(s). Yes: this is what they mean. No: this is not.`,
     ...all.slice(-60).map(line),
-    checked ? `On those days the script would also get in at ${checked.others} other times.` : '',
+    checked ? `On those days, as far as they are shown, the script would also get in at ${checked.others} other times.` : '',
     learned?.shares.length ? `What the yeses share (yes, no, and how often any candle around them has it; * is more than luck reaches with ${learned.looked} things looked at):\n${learned.shares.map((x) => `${x.beyondLuck ? '* ' : ''}${x.line} (${x.side}): ${x.yes} yes, ${x.no} no, ${Math.round(x.any * 100)}% of candles`).join('\n')}` : '',
   ].filter(Boolean).join('\n');
 }

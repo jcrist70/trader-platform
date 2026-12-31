@@ -2,6 +2,25 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.41.0] — 2026-12-31 — examples, counted right
+
+### Added
+
+- **The Tutor's Strategy menu** (beside Select Bar) has what the ledger bar has: *From these N trades*, and *Add these N trades to* one of yours. The ledger's buttons stay.
+- **A margin at the right of the Sketch** to scroll by, since the wheel zooms over the chart, and scroll bars that stay visible. In Sketch the examples scroll with the rest, so the chart is no longer squeezed under them. *Show* brings the chart into sight.
+- **What the script makes where you were in,** beside each example it finds and in total against yours; how many of your trades were in and out within one candle, which a script that decides once a candle cannot make; and how much of the result on all stored days is costs.
+
+### Fixed
+
+- **One entry was counted for two examples** when they were up to four candles apart: "finds 4 of 5" was 3 of 5. One way in is one example now, and a condition that stays true for candles on end is one way in.
+- **"0 other times on that day"** counted only up to where the replay stood. It says so.
+- **A fill after second 30 of a minute was put on the next candle,** in 0.39.0 and 0.40.0, so what was read there included the candle you were in. It is on its own candle now.
+- The words on example bands close together no longer run into each other.
+
+### How to see it
+
+- Tutor → a few trades → *Strategy ▾ → From these N trades*. `pnpm test`: `strategy-learn`, `strategy-capture`.
+
 ## [0.40.0] — 2026-12-31 — examples
 
 ### Added

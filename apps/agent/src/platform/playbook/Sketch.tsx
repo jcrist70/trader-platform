@@ -188,6 +188,10 @@ export function Sketch({ body, sketch, symbol, bands, text, qty, cost, match, on
       plot.show(...(here?.marks.length && !here.to ? around(here.marks, 90) : viewOf(bars, market.open, here)));
     }
   }, [plot, day, viewing]);
+  // Asked to be shown, it is brought into sight: the examples and the lists stand above and below the chart.
+  useEffect(() => {
+    if (viewing && viewing.day === day?.day) box.current?.scrollIntoView({ block: "nearest" });
+  }, [viewing, day]);
   useEffect(() => plot?.drawing(tool !== "pointer" && !viewing), [plot, tool, viewing]);
   useEffect(() => {
     past.current = { was: [], undone: [], tag: "", at: 0 };
@@ -713,16 +717,20 @@ function Layer({ plot, painted, bars, marks, on, draws, steps, examples, trades,
     );
   };
   const { w, h } = plot.size();
+  const row: number[] = [];
   return (
     <svg ref={svg} width={w} height={h} className={`pb-layer ${draws ? "pb-pen" : ""}`}>
-      {examples.map((e) => {
+      {examples.map((e, i) => {
+        // Close together, their words stand on lines of their own.
+        const near = examples.slice(0, i).reduce((n, x, k) => { const d = plot.x(indexAt(bars, e.in)) - plot.x(indexAt(bars, examples[k]!.in)); return Math.abs(d) < 84 && row[k] === n ? n + 1 : n; }, 0);
+        row[i] = near;
         const [a, b] = [plot.x(indexAt(bars, e.in)), plot.x(indexAt(bars, e.out ?? e.in))];
         const color = e.is === "yes" ? "#4ade80" : "#f87171";
         return (
           <g key={e.id} pointerEvents="none" data-example={e.is}>
             <rect x={a - 3} width={Math.max(6, b - a + 6)} y={0} height={h} fill={color} opacity="0.07" />
             <line x1={a} x2={a} y1={0} y2={h} stroke={color} strokeDasharray="3 4" opacity="0.55" />
-            <text x={a + 4} y={38} className="pb-said" fill={color}>
+            <text x={a + 4} y={38 + near * 14} className="pb-said" fill={color}>
               {e.is === "yes" ? "yes" : "no"}
               {e.pl !== undefined ? ` ${money(e.pl)}` : ""}
             </text>

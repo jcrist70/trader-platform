@@ -36,7 +36,9 @@ const NAMES: [string, Level][] = [
   ["swing low", { k: "swinglow" }],
   ["round number", { k: "round" }],
 ];
-export function indexAt(bars: ChartBar[], t: number): number {
+/** The candle a time is in; where there was none, the nearest. A fill at second 40 is in its own minute, not in the next (0.41.0). */
+export function indexAt(bars: ChartBar[], at: number): number {
+  const t = at - (at % 60);
   let best = 0;
   for (let i = 1; i < bars.length; i++) if (Math.abs(bars[i]!.time - t) < Math.abs(bars[best]!.time - t)) best = i;
   return best;

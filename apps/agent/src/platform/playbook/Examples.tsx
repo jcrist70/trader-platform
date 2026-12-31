@@ -8,12 +8,22 @@ import { startsAt } from "../../../packages/strategies/src/playbook/market.js";
 
 const FROM: Record<StrategyExample["from"], string> = { tutor: "Tutor", trader: "Live Trader", agent: "Trade Agent", stats: "Stats", find: "Find", chart: "chart" };
 const cash = (n: number) => `${n < 0 ? "−" : "+"}$${Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const sum = (l: number[]) => l.reduce((a, b) => a + b, 0);
+/** In a row, to the dollar. */
+const short = (n: number) => `${n < 0 ? "−" : "+"}$${Math.round(Math.abs(n)).toLocaleString("en-US")}`;
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-export function Examples({ all, checked, learned, busy, missing, open, onOpen, onIs, onDrop, onShow, onWrite, onOnly, script, did }: { /** What it did on the stored days, once tested as it stands. */ did: { days: number; up: number; trades: number; net: number } | "testing" | undefined; /** To know what is in it already. */ script: string; all: StrategyExample[]; checked: Checked | undefined; learned: Learned | undefined; busy: boolean; /** Days that are not stored here, with why. */ missing: string; open: boolean; onOpen: (o: boolean) => void; onIs: (id: string, is: "yes" | "no") => void; onDrop: (id: string) => void; onShow: (e: StrategyExample) => void; onWrite: () => void; onOnly: (s: Share) => void }) {
+export function Examples({ all, checked, learned, busy, missing, open, onOpen, onIs, onDrop, onShow, onWrite, onOnly, script, did, upTo }: { /** Where a replay stands on one of those days: nothing after it is counted. */ upTo: string | undefined; /** What it did on the stored days, once tested as it stands. */ did: { days: number; up: number; trades: number; net: number; costs: number } | "testing" | undefined; /** To know what is in it already. */ script: string; all: StrategyExample[]; checked: Checked | undefined; learned: Learned | undefined; busy: boolean; /** Days that are not stored here, with why. */ missing: string; open: boolean; onOpen: (o: boolean) => void; onIs: (id: string, is: "yes" | "no") => void; onDrop: (id: string) => void; onShow: (e: StrategyExample) => void; onWrite: () => void; onOnly: (s: Share) => void }) {
   const [yes, no] = [all.filter((e) => e.is === "yes"), all.filter((e) => e.is === "no")];
   const found = (l: StrategyExample[]) => l.filter((e) => checked?.each.find((x) => x.id === e.id)?.found).length;
   const days = new Set(all.map((e) => e.day)).size;
+  // Said in each row only when they are not all from one place.
+  const tools = new Set(all.map((e) => e.from)).size;
+  const each = new Map((checked?.each ?? []).map((x) => [x.id, x]));
+  // What the script made where they were in, against what they made.
+  const met = [...new Map(yes.flatMap((e) => { const t = each.get(e.id)?.trade; return t ? [[`${e.symbol} ${t.in} ${e.side}`, t.pl] as const] : []; })).values()];
+  const theirs = yes.filter((e) => e.pl !== undefined);
+  const quick = yes.filter((e) => e.out !== undefined && Math.floor(e.out / 60) === Math.floor(e.in / 60)).length;
   return (
     <details className="se-examples" open={open} onToggle={(e: { currentTarget: HTMLDetailsElement }) => e.currentTarget.open !== open && onOpen(e.currentTarget.open)}>
       <summary>
@@ -26,7 +36,7 @@ export function Examples({ all, checked, learned, busy, missing, open, onOpen, o
             {busy ? " · looking…" : checked ? (
               <>
                 {" "}· the script finds <b className={found(yes) === yes.length ? "pb-ok" : ""}>{found(yes)} of {yes.length} yes</b>
-                {no.length > 0 && <>, <b className={found(no) ? "pb-no-fit" : "pb-ok"}>{found(no)} of {no.length} no</b></>}, and {count(checked.others, "other time")} on {checked.days === 1 ? "that day" : `those ${checked.days} days`}
+                {no.length > 0 && <>, <b className={found(no) ? "pb-no-fit" : "pb-ok"}>{found(no)} of {no.length} no</b></>}, and {count(checked.others, "other time")} on {checked.days === 1 ? "that day" : `those ${checked.days} days`}{upTo ? ` up to ${upTo}, where your replay stands` : ""}
               </>
             ) : ""}
           </span>
@@ -51,9 +61,14 @@ export function Examples({ all, checked, learned, busy, missing, open, onOpen, o
                     {e.inPrice !== undefined && ` ${e.inPrice.toFixed(2)}`}
                     {e.out !== undefined && ` → ${startsAt(e.out)}${e.outPrice !== undefined ? ` ${e.outPrice.toFixed(2)}` : ""}`}
                   </span>
-                  {e.pl !== undefined && <span className={e.pl > 0 ? "pb-win" : "pb-lose"}>{cash(e.pl)}</span>}
-                  <span className="se-none">{FROM[e.from]}</span>
-                  <span className={c ? (c.found === (e.is === "yes") ? "pb-ok" : "pb-no-fit") : "se-none"}>{c ? (c.found ? (e.is === "yes" ? "✓ found" : "✗ found, and should not be") : e.is === "yes" ? "✗ missed" : "✓ left alone") : busy ? "…" : "not checked"}</span>
+                  {e.pl !== undefined && <span className={e.pl > 0 ? "pb-win" : "pb-lose"}>{short(e.pl)}</span>}
+                  {tools > 1 && <span className="se-none">{FROM[e.from]}</span>}
+                  <span className={c ? (c.found === (e.is === "yes") ? "pb-ok" : "pb-no-fit") : "se-none"}>{c ? (c.found ? (e.is === "yes" ? c.trade ? "✓ found, script" : "✓ found, but in a trade already" : "✗ found, and should not be") : e.is === "yes" ? "✗ missed" : "✓ left alone") : busy ? "…" : "not checked"}</span>
+                  {c?.trade && e.is === "yes" && (
+                    <span className={c.trade.pl > 0 ? "pb-win" : "pb-lose"} title={`The script: in ${startsAt(c.trade.in)} at ${c.trade.entry.toFixed(2)}, out ${startsAt(c.trade.out)} at ${c.trade.exit.toFixed(2)}, after costs`}>
+                      {short(c.trade.pl)}
+                    </span>
+                  )}
                   <button type="button" className="btnTiny" onClick={() => onShow(e)}>
                     Show
                   </button>
@@ -64,11 +79,17 @@ export function Examples({ all, checked, learned, busy, missing, open, onOpen, o
               );
             })}
             {missing && <p className="pb-no-fit">{missing}</p>}
+            {met.length > 0 && theirs.length > 0 && (
+              <p className="se-exdid">
+                In these places you made <b className={sum(theirs.map((e) => e.pl!)) > 0 ? "pb-win" : "pb-lose"}>{cash(sum(theirs.map((e) => e.pl!)))}</b> and the script <b className={sum(met) > 0 ? "pb-win" : "pb-lose"}>{cash(sum(met))}</b> in {count(met.length, "trade")}.
+                {quick > 0 && ` ${quick === 1 ? "One of yours was" : `${quick} of yours were`} in and out within one candle: a script decides once a candle, so it cannot make ${quick === 1 ? "that trade" : "those"}.`}
+              </p>
+            )}
             {did && (
               <p className="se-exdid">
                 {did === "testing" ? "Testing it on your stored days…" : (
                   <>
-                    On all {count(did.days, "stored day")} this script makes {count(did.trades, "trade")}: <b className={did.net > 0 ? "pb-win" : "pb-lose"}>{cash(did.net)}</b> after costs, up on {did.up} of them.
+                    On all {count(did.days, "stored day")} this script makes {count(did.trades, "trade")}: <b className={did.net > 0 ? "pb-win" : "pb-lose"}>{cash(did.net)}</b> after {cash(did.costs).slice(1)} of costs, up on {did.up} of them.
                   </>
                 )}
               </p>

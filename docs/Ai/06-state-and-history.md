@@ -56,8 +56,11 @@
 | 0.38.0 | A strategy opens in the editor with its own chat with the coach; the drawing tells a chain from its beginning; ADR-0032 (strategies from every tool) proposed |
 | 0.39.0 | Strategies from the Tutor: a ledger trade or two picked candles become a script, in Trade Agent's editor over the Tutor (ADR-0032 accepted); the Tutor's chart says New York time; ADR-0033 (a strategy that trades an account) proposed |
 | 0.40.0 | Examples: a strategy out of a whole Tutor session (winners yes, others no), what the yeses share against any candle and against luck, a script written from them (ADR-0034); `held for 20 candles` as a way out; ADR-0033 accepted, not built |
+| 0.41.0 | Examples counted right: one entry is one example, a fill belongs to its own minute, counts say they stop at the replay's clock; what the script makes beside each example; the Tutor's Strategy menu makes one from the trades; a margin to scroll by |
 
 ## Bugs worth remembering (and their rules)
+
+- **"Finds 4 of 5" was 3 of 5** (0.40.0): one entry of the script was near two trades and counted for both, and a fill at second 40 was put on the next candle. Rule: a count of matches pairs one with one, and a time belongs to the candle it is in, not to the nearest.
 
 - **The replay used to replace the live market** for every screen (before 0.24.6), and a Tutor session left loaded put Live Trader on a past day. Rule: live and replay always travel separately marked. Live Trader takes only live data; the Tutor and Agent take only their replay day.
 - **A master restart killed the replay**, but an open Tutor tab drew whatever came next (before 0.24.1). Rule: watch the client's `onReset` (`new-boot`) and stop the session.

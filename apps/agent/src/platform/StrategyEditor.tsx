@@ -575,9 +575,9 @@ export function StrategyEditor({ start, symbol, onClose, onSaved, onDraft }: { o
   const [exFound, setExFound] = useState<Checked | undefined>(undefined);
   useEffect(() => {
     if (!exDays) return setExFound(undefined);
-    const t = setTimeout(() => setExFound(text?.trim() && !wrong.length ? checkExamples(text, exDays.days, examples) : undefined), 200);
+    const t = setTimeout(() => setExFound(text?.trim() && !wrong.length ? checkExamples(text, exDays.days, examples, { qty: spec.qty, ...(cost !== undefined ? { cost } : {}) }) : undefined), 200);
     return () => clearTimeout(t);
-  }, [exDays, text, wrong.length, examples]);
+  }, [exDays, text, wrong.length, examples, spec.qty, cost]);
   const [learned, setLearned] = useState<Learned | undefined>(undefined);
   const [learning, setLearning] = useState(false);
   useEffect(() => {
@@ -796,6 +796,25 @@ export function StrategyEditor({ start, symbol, onClose, onSaved, onDraft }: { o
   };
   const setInd = (n: number, i: StrategyIndicator) => setRules({ indicators: inds.map((x, k) => (k === n ? i : x)) });
 
+  const examplesPart = text !== undefined && (
+          <Examples
+            all={examples}
+            checked={exFound}
+            learned={learned}
+            busy={!!examples.length && (!exDays || learning)}
+            missing={exDays?.missing ?? ""}
+            open={showing}
+            onOpen={setShowing}
+            onIs={(k, is) => setExamples((all) => all.map((e) => (e.id === k ? { ...e, is } : e)))}
+            onDrop={(k) => setExamples((all) => all.filter((e) => e.id !== k))}
+            onShow={showExample}
+            onWrite={writeFrom}
+            onOnly={onlyIf}
+            script={text}
+            upTo={until && examples.some((e) => e.symbol === until.symbol && e.day === until.day) ? new Date(until.ms).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" }) : undefined}
+            did={busy === "test" || again ? "testing" : result && tested === runs ? { days: result.all.days, up: result.daily.filter((d) => d.pl > 0).length, trades: result.all.trades, net: result.all.net, costs: result.all.trades * 2 * spec.qty * result.cost } : undefined}
+          />
+        );
   return (
     <div className="se-back" onKeyDown={(e) => e.key === "Escape" && close()}>
       <div className={`se ${mode === "rules" ? "" : "se-big"}`} role="dialog" aria-modal="true" aria-label="Strategy editor">
@@ -878,25 +897,9 @@ export function StrategyEditor({ start, symbol, onClose, onSaved, onDraft }: { o
             </span>
           ))}
         </nav>
-        {text !== undefined && (
-          <Examples
-            all={examples}
-            checked={exFound}
-            learned={learned}
-            busy={!!examples.length && (!exDays || learning)}
-            missing={exDays?.missing ?? ""}
-            open={showing}
-            onOpen={setShowing}
-            onIs={(k, is) => setExamples((all) => all.map((e) => (e.id === k ? { ...e, is } : e)))}
-            onDrop={(k) => setExamples((all) => all.filter((e) => e.id !== k))}
-            onShow={showExample}
-            onWrite={writeFrom}
-            onOnly={onlyIf}
-            script={text}
-            did={busy === "test" || again ? "testing" : result && tested === runs ? { days: result.all.days, up: result.daily.filter((d) => d.pl > 0).length, trades: result.all.trades, net: result.all.net } : undefined}
-          />
-        )}
+        {mode !== "sketch" && examplesPart}
         <div className={`se-cols ${mode === "sketch" ? "pb-one" : ""}`}>
+          {mode === "sketch" && examplesPart}
           {until && mode === "sketch" && sketch?.symbol === until.symbol && sketch?.day === until.day && (
             <p className="se-until">
               {until.day} is shown up to {new Date(until.ms).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" })}, where your replay stands. Find and Test count whole days.

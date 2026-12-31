@@ -3,7 +3,11 @@
 .pb-modes { flex: none; display: flex; align-items: center; gap: 6px; padding: 7px 14px; border-bottom: 1px solid #22303d; flex-wrap: wrap; }
 .pb-modes .btn:disabled { opacity: 0.45; } .pb-modes .btn { padding: 4px 12px; }
 .pb-modes > .se-none { margin-left: 6px; }
-.se-cols.pb-one { overflow: auto; grid-template-rows: auto auto; align-content: start; }
+/* A margin at the right to scroll by: over the chart the wheel zooms (0.41.0). */
+.se-cols.pb-one { overflow: auto; grid-template-rows: auto; align-content: start; padding-right: 44px; scrollbar-gutter: stable; }
+.pb-one > .se-examples { grid-column: 1 / -1; min-width: 0; } .pb-one > .se-examples[open] { max-height: none; overflow: visible; }
+.se-big .se-cols:not(.pb-one) > .se-side { padding-right: 36px; }
+.se-cols, .se-build, .se-side, .se-examples { &::-webkit-scrollbar { width: 14px; height: 14px; } &::-webkit-scrollbar-track { background: #0b0f14; } &::-webkit-scrollbar-thumb { background: #3b4b5c; border-radius: 7px; border: 3px solid #0b0f14; } &::-webkit-scrollbar-thumb:hover { background: #587089; } }
 .pb-one > .pb-top { grid-column: 1 / -1; min-width: 0; padding: 10px 14px 0; }
 .pb-one > .se-build, .pb-one > .se-side { overflow: visible; }
 .pb-tools { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
