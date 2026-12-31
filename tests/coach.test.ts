@@ -269,6 +269,20 @@ test('coach: conversations, what it reads, providers', async () => {
     assert.equal((await owner.call('PUT', `/api/coach/threads/${bb.id}`, { title: 'x' })).status, 404, 'hers to name');
     assert.equal((await anna.call('PUT', `/api/coach/threads/${bb.id}`, { title: ' ' })).status, 400);
 
+    // A strategy goes on with its own chat (0.38.0): told by the editor, found for chats from before by what is in them.
+    type About = { threads: { id: string; strategies: string[]; named: string[] }[] };
+    const about = async (id: string) => (await anna.call<About>('GET', '/api/coach')).body.threads.find((t) => t.id === id)!;
+    await ask(orb.id, 'Shorter range?', { from: 'agent', screen: 'Strategy editor in Trade Agent: "Opening "range", 5", not saved yet.\nThe strategy' });
+    assert.deepEqual([(await about(orb.id)).strategies, (await about(orb.id)).named], [[], ['Opening "range", 5']], 'by its name, until it is told which one');
+    assert.deepEqual([(await about(bb.id)).strategies, (await about(bb.id)).named], [[], []], 'a chat that is about none');
+    assert.equal((await anna.call('PUT', `/api/coach/threads/${orb.id}`, { strategy: 'my-aa11' })).status, 200, 'saved while they talked');
+    await ask(orb.id, 'And ten minutes?', { from: 'agent', screen: 'Strategy editor in Trade Agent: "Opening ten", version 1, saved.', strategy: 'my-bb22' });
+    assert.deepEqual((await about(orb.id)).strategies, ['my-aa11', 'my-bb22'], 'saved as a new one, it is about both');
+    assert.equal((await owner.call('PUT', `/api/coach/threads/${orb.id}`, { strategy: 'my-cc33' })).status, 404, 'hers only');
+    await anna.call('PUT', `/api/coach/threads/${orb.id}`, { strategy: '../x' });
+    assert.equal((await about(orb.id)).strategies.length, 2, 'only what can be an id');
+    await ask(bb.id, 'Go on');
+
     // Her other chats go along: all of them by default; the owner sets how much, per person and for himself.
     const chatsSent = () => /## Your other chats with them[^]*?(?=\n\n## What|$)/.exec(String(ai.seen.at(-1)!.body.system))?.[0] ?? '';
     assert.match(chatsSent(), /### "Is the opening range too wide\?"[^]*Anna: \[Tutor: NVDA[^]*Is the opening range[^]*How did I do\?/);

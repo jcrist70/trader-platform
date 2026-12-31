@@ -113,6 +113,8 @@ export interface Thread {
   sessionId?: string;
   /** Asked from the Tutor's or Trade Agent's Coach tab: opening the tab continues the latest of these. */
   tools?: boolean;
+  /** The saved strategies it is about (0.38.0), by the ids their own cell gave them: opening one in the editor goes on with its latest chat. */
+  strategies?: string[];
   createdAt: string;
   updatedAt: string;
   messages: CoachMessage[];
@@ -553,7 +555,35 @@ export class Coach {
     );
   }
   private summary(t: Thread) {
-    return { id: t.id, title: t.title, sessionId: t.sessionId ?? null, createdAt: t.createdAt, updatedAt: t.updatedAt, count: t.messages.length, last: t.messages.at(-1)?.text.slice(0, 120) ?? '', tools: this.fromTool(t), at: t.messages.findLast((m) => m.at)?.at ?? null };
+    return { id: t.id, title: t.title, sessionId: t.sessionId ?? null, createdAt: t.createdAt, updatedAt: t.updatedAt, count: t.messages.length, last: t.messages.at(-1)?.text.slice(0, 120) ?? '', tools: this.fromTool(t), at: t.messages.findLast((m) => m.at)?.at ?? null, ...this.about(t) };
+  }
+  /**
+   * Which strategies a chat is about (0.38.0). Chats from before that say it only by the way: the strategy a draft
+   * changes, and the name on the editor's screen when something was asked.
+   */
+  private about(t: Thread): { strategies: string[]; named: string[] } {
+    const ids = new Set(t.strategies);
+    const named = new Set<string>();
+    for (const m of t.messages) {
+      const on = /^Strategy editor in Trade Agent: "(.*)", (?:version|not saved)/.exec(m.at ?? '')?.[1];
+      if (on) named.add(on);
+      if (m.role !== 'assistant') continue;
+      for (const [, json] of m.text.matchAll(/```strategy\s*\n([\s\S]*?)```/g))
+        try {
+          const d = JSON.parse(json!) as { for?: unknown; name?: unknown };
+          if (typeof d.for === 'string') ids.add(d.for);
+          if (typeof d.name === 'string') named.add(d.name);
+        } catch {
+          // Kept as it came, and it did not check out.
+        }
+    }
+    return { strategies: [...ids], named: [...named] };
+  }
+  /** It is about this one too, from now on: a strategy that is saved, or saved as a new one, takes its chat along. */
+  private isAbout(t: Thread, id: unknown): boolean {
+    if (typeof id !== 'string' || !/^[\w-]{1,80}$/.test(id) || t.strategies?.includes(id)) return false;
+    t.strategies = [...(t.strategies ?? []), id].slice(-50);
+    return true;
   }
   /** Asked from a tool's tab (also the Tutor chats from before 0.26.0, which carry no mark). */
   private fromTool(t: Thread): boolean {
@@ -762,6 +792,10 @@ export class Coach {
         handler: ({ me, params, body }) => {
           const t = this.mine(me!, params[0]!);
           const title = typeof body.title === 'string' ? body.title.trim().slice(0, 80) : '';
+          if (body.strategy !== undefined && body.title === undefined) {
+            if (this.isAbout(t, body.strategy)) this.store.changed();
+            return { body: { thread: t } };
+          }
           if (!title) throw new ApiError(400, 'Give the chat a name.');
           t.title = title;
           this.store.changed();
@@ -903,6 +937,7 @@ export class Coach {
           t.messages.push(user, reply);
           t.updatedAt = reply.ts;
           if (tool) t.tools = true;
+          this.isAbout(t, body.strategy);
           if (!auto && (t.title === NEW_CHAT || t.title === 'A question')) t.title = text.split('\n')[0]!.slice(0, 60);
           if (!this.st.asked.includes(me!.id)) {
             this.st.asked.push(me!.id);

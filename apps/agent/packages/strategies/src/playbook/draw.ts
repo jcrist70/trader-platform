@@ -89,6 +89,8 @@ export interface Drawn {
   missing: { setup: string; line: string; kind: Item["kind"] }[];
   /** Ways in that also end what is held the other way: "sell, and short". */
   turns: string[];
+  /** One setup leads into the next on this day, or none is meant to. */
+  flows: boolean;
 }
 export function drawBook(text: string, bars: ChartBar[], old: readonly StrategyMark[]): Drawn | undefined {
   const { book, problems } = parsePlaybook(text);
@@ -96,7 +98,9 @@ export function drawBook(text: string, bars: ChartBar[], old: readonly StrategyM
   const m = new Market(book.bands).see(bars, sessionOpen(bars));
   m.start = Math.max(m.open, warmupOfBook(book) - 1);
   const items = itemsOf(book);
-  const hand = old.filter((k) => !k.auto && k.line);
+  // Near what a person drew for this script. Marks of an earlier idea, whose lines are gone, say nothing about where to look.
+  const lines = new Set(items.map((i) => i.line));
+  const hand = old.filter((k) => !k.auto && k.line && lines.has(canon(k.line)));
   const near = hand.length ? [...hand.map((k) => indexAt(bars, k.t1))].sort((a, b) => a - b)[hand.length >> 1]! : undefined;
   const places = new Map<string, Place>();
   const put = (s: Setup, part: Of["part"], n: number, p: Place) => places.set(key({ setup: s.name, ...(s.side ? { side: s.side } : {}), part, n }), p);
@@ -105,12 +109,19 @@ export function drawBook(text: string, bars: ChartBar[], old: readonly StrategyM
   const trades = tradesOn(text, 100, bars).filter((t) => t.by);
   const named = (t: (typeof trades)[number]) => `${t.by!.setup}|${t.by!.side}`;
   const kinds = new Set(trades.map(named)).size;
+  // One that leads into the next, "sell, and short", is told from its beginning: the buy, then the short it turns into,
+  // then the cover. In 0.37.0 the short and its cover could stand before the buy of the next time, hours later.
+  const into = new Set(book.setups.flatMap((s) => turnsAt(book, s).map((x) => `${x.setup.name}|${x.setup.side}>${s.name}|${s.side}`)));
+  const first = book.setups[0] && `${book.setups[0].name}|${book.setups[0].side}`;
   let best = 0;
   let top = -Infinity;
+  let flows = false;
   trades.forEach((t, k) => {
-    const many = new Set(trades.slice(k, k + kinds).map(named)).size;
-    const score = many * 10_000 - (near === undefined ? k * 10 : Math.abs(t.in - near));
-    if (score > top) [top, best] = [score, k];
+    const run = trades.slice(k, k + kinds);
+    const many = new Set(run.map(named)).size;
+    const leads = run.some((x, i) => i > 0 && run[i - 1]!.out === x.in && into.has(`${named(run[i - 1]!)}>${named(x)}`));
+    const score = many * 10_000 + (leads ? 4000 : 0) + (named(t) === first ? 2000 : 0) - (near === undefined ? k * 10 : Math.abs(t.in - near));
+    if (score > top) [top, best, flows] = [score, k, leads];
   });
   const done = new Set<string>();
   for (const t of trades.slice(best, best + kinds)) {
@@ -209,7 +220,7 @@ export function drawBook(text: string, bars: ChartBar[], old: readonly StrategyM
   // Only places, and moves drawn as "the same again" while the script still repeats: they say nothing else.
   for (const k of left) if (!k.auto && (!k.line || (/^repeat /.test(k.line) && book.setups.some((s) => s.repeat)))) marks.push(k);
   const turning = new Set(book.setups.filter((s) => turnsAt(book, s).length).map((s) => `${s.name}|${s.side}`));
-  return { marks: marks.slice(0, 40), found: places.size > 0, missing, turns: marks.filter((k) => k.kind === "in" && k.of && turning.has(`${k.of.setup}|${k.of.side}`)).map((k) => k.id) };
+  return { marks: marks.slice(0, 40), found: places.size > 0, missing, turns: marks.filter((k) => k.kind === "in" && k.of && turning.has(`${k.of.setup}|${k.of.side}`)).map((k) => k.id), flows: flows || !into.size };
 }
 
 /** For each mark that stands for a stage: whether the script finds that stage there. */

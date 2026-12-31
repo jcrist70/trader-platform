@@ -554,7 +554,8 @@ export function Sketch({ body, sketch, symbol, bands, text, qty, cost, match, on
               <span className="pb-why">in the script ({x.setup}); {marks.some((k) => !k.auto && k.of?.setup === x.setup) ? "it does not happen with what you drew" : "not on this day"}</span>
             </div>
           ))}
-          {!!placed?.missing.length && !marks.some((k) => !k.auto) && (
+          {placed && !placed.flows && !placed.missing.length && !!order.length && <p className="pb-why">On this day none of these trades turns into the next one.</p>}
+          {placed && (!!placed.missing.length || !placed.flows) && !marks.some((k) => !k.auto) && (
             <p className="pb-tradeline">
               <button type="button" className="btnTiny" disabled={seeking === "…"} onClick={() => (setSeeking("…"), void onAnother().then((d) => setSeeking(d ? "" : "none"), (e: Error) => setErr(e.message)))}>
                 {seeking === "…" ? "Looking…" : "Show another day that has it"}

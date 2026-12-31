@@ -332,3 +332,22 @@ test('the editor: what is changed in one mode is so in all of them, and what the
   assert.deepEqual(saying({ kind: 'rules', rules: { indicators: [], long: [], short: [], exitLong: [], exitShort: [], onOpposite: 'ignore' } }), { text: '' });
   assert.deepEqual(saying({ kind: 'builtin', base: 'jc-bb-2', params: { boundaryTolUsd: 0.05 } }), { not: 'builtin' });
 });
+
+test('the drawing tells the strategy from its beginning, whatever was drawn there for an earlier idea', () => {
+  // The owner's day (0.37.0): the buy stood hours after the short it should have turned into.
+  const one = chainDay();
+  const bars = [...one, ...one.slice(1)].map((b, i) => ({ ...b, time: one[0]!.time + i * 60 }));
+  const text = toPlaybook(CHAIN);
+  const day = tradesOn(text, 100, bars);
+  assert.deepEqual(day.slice(0, 4).map((t) => t.by!.side), ['long', 'short', 'long', 'short']);
+  const older = (i: number): StrategyMark => ({ id: 'old', kind: 'area', t1: bars[i]!.time, p1: 10.4, t2: bars[i + 5]!.time, p2: 10.2, line: 'plateau for 6 candles by 3.2 atr' });
+  for (const old of [[], [older(day[1]!.in)], [older(day[1]!.out - 5)]]) {
+    const d = drawBook(text, bars, old)!;
+    const [buy, short, out] = [d.marks.find((k) => k.kind === 'in' && k.side === 'long')!, d.marks.find((k) => k.kind === 'in' && k.side === 'short')!, d.marks.find((k) => k.kind === 'out')!];
+    assert.ok(buy.t1 <= short.t2 && short.t2 < out.t1, 'buy, then the short it turns into, then the cover');
+    assert.equal(at(bars, buy.t1), day[0]!.in - 1);
+    assert.equal(d.flows, true);
+  }
+  // A day that ends before the walk: the buy leads into nothing, and it says so.
+  assert.equal(drawBook(text, bars.slice(0, day[0]!.in + 2), [])!.flows, false);
+});

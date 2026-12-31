@@ -7,8 +7,8 @@
  * Also shown inside the Tutor's and Trade Agent's Coach tabs (/embed/coach?tool=): there it can add what is on that
  * screen (asked of its page with postMessage, from the platform's own address only) to your message. The
  * chats are the same ones everywhere: a tab opens on the latest one asked from a tool, and *New chat* starts another.
- * In the strategy editor (?place=editor, 0.31.0) it is a strip: each time a new chat (or the one a draft came from),
- * and the rules in an answer go straight into the editor.
+ * In the strategy editor (?place=editor, 0.31.0) it is a strip: it goes on with the latest chat about the strategy that
+ * is open (0.38.0), or the one a draft came from, else a new one; what an answer writes goes straight into the editor.
  */
 import type React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -48,6 +48,8 @@ interface ThreadSummary {
   last: string;
   tools: boolean;
   at: string | null;
+  strategies: string[];
+  named: string[];
 }
 interface SessionRef {
   id: string;
@@ -124,6 +126,12 @@ async function downloadReport(thread: Thread | null, err: string): Promise<void>
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
 }
+/** The chats about the strategy that is open in the editor, the latest first; by its name for those from before 0.38.0. */
+const aboutIt = (threads: ThreadSummary[], id: string | undefined, name: string): ThreadSummary[] => {
+  if (!id) return [];
+  const had = threads.filter((t) => t.count && t.strategies.includes(id));
+  return had.length ? had : threads.filter((t) => t.count && !t.strategies.length && t.named.includes(name));
+};
 const inEditor = () => new URLSearchParams(location.search).get('place') === 'editor';
 
 /** A strategy the coach drafted (0.28.0): its rules in plain words, to open in Trade Agent's editor or to save. */
@@ -329,6 +337,10 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
   const halt = useRef(false);
   const tool: Tool | undefined = embed ? (new URLSearchParams(location.search).get('tool') === 'agent' ? 'agent' : 'tutor') : undefined;
   const editor = embed && inEditor();
+  /** The saved strategy in the editor; not yet, until it is saved. */
+  const [strategy, setStrategy] = useState(() => (editor && new URLSearchParams(location.search).get('strategy')) || undefined);
+  const about = useRef(strategy);
+  about.current = strategy;
   const target = sessionId ?? (dock ? undefined : ctx.arg);
   const end = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -375,14 +387,30 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
     if (!ov || thread || fresh || target || dock) return;
     if (editor) {
       const chat = new URLSearchParams(location.search).get('chat');
-      if (chat && ov.threads.some((x) => x.id === chat)) void open(chat);
+      const last = chat && ov.threads.some((x) => x.id === chat) ? chat : aboutIt(ov.threads, strategy, new URLSearchParams(location.search).get('name') ?? '')[0]?.id;
+      if (last) void open(last).catch(() => setFresh(true));
       else setFresh(true);
     } else if (embed) {
       const t = ov.threads.find((x) => x.tools);
       if (t) void open(t.id);
       else setFresh(true);
     } else if (ov.threads[0]) void open(ov.threads[0].id);
-  }, [ov, thread, fresh, target, dock, embed, editor, open]);
+  }, [ov, thread, fresh, target, dock, embed, editor, open, strategy]);
+  // Saved while it is talked about: the chat is about that one from now on.
+  const current = useRef<Thread | null>(null);
+  current.current = thread;
+  useEffect(() => {
+    if (!editor) return;
+    const parentOrigin = new URLSearchParams(location.search).get('parent') || location.origin;
+    const on = (e: MessageEvent) => {
+      if (e.origin !== parentOrigin || e.source !== window.parent || e.data?.type !== 'tp-coach-about' || typeof e.data.strategy !== 'string') return;
+      setStrategy(e.data.strategy);
+      const t = current.current;
+      if (t?.messages.length) void put(`/api/coach/threads/${t.id}`, { strategy: e.data.strategy }).then(load, () => undefined);
+    };
+    addEventListener('message', on);
+    return () => removeEventListener('message', on);
+  }, [editor, load]);
   const said = !!thread?.messages.length;
   useEffect(() => {
     if (editor) window.parent.postMessage({ type: 'tp-coach-talk', said }, new URLSearchParams(location.search).get('parent') || location.origin);
@@ -431,7 +459,7 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
       if (halt.current || n >= ROUNDS) return setMore(true);
       setPartial('');
       const { screen } = await toolScreen();
-      t = (await post<{ thread: Thread }>(`/api/coach/threads/${t.id}/messages`, { text: got.text, auto: true, seen: got.seen, from: 'agent', screen })).thread;
+      t = (await post<{ thread: Thread }>(`/api/coach/threads/${t.id}/messages`, { text: got.text, auto: true, seen: got.seen, from: 'agent', screen, ...(about.current ? { strategy: about.current } : {}) })).thread;
       setThread(t);
     }
   };
@@ -472,7 +500,7 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
       // The news window: the tool's replay, or the session's day up to where this person is (asked fresh now).
       const win = ctx.ai.news ? (embed ? tut.news : (await get<{ news?: NewsWindow }>(`/api/coach/threads/${t.id}`).catch(() => ({}) as { news?: NewsWindow })).news) : undefined;
       const news = await headlines(win);
-      const r = await post<{ thread: Thread }>(`/api/coach/threads/${t.id}/messages`, { text: msg, ...(tool ? { from: tool, screen: tut.screen } : {}), ...(news ? { news } : {}) });
+      const r = await post<{ thread: Thread }>(`/api/coach/threads/${t.id}/messages`, { text: msg, ...(tool ? { from: tool, screen: tut.screen } : {}), ...(news ? { news } : {}), ...(about.current ? { strategy: about.current } : {}) });
       setThread(r.thread);
       load();
       if (editor) {
@@ -513,6 +541,7 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
 
   if (!ov) return <div className="center muted">{err || 'Loading…'}</div>;
   const session = thread?.sessionId ? ov.sessions.find((s) => s.id === thread.sessionId) : undefined;
+  const its = editor ? aboutIt(ov.threads, strategy, new URLSearchParams(location.search).get('name') ?? '') : [];
   const withSession = new Set(ov.threads.map((t) => t.sessionId).filter(Boolean));
   const playing = session && session.myState !== 'done' && session.state !== 'done' && session.state !== 'closed';
   const asks = editor ? EDITOR_ASKS : tool && !thread?.sessionId ? (tool === 'agent' ? AGENT_ASKS : TUTOR_ASKS) : thread?.sessionId ? (playing ? PLAYING_ASKS : SESSION_ASKS) : GENERAL_ASKS;
@@ -724,6 +753,21 @@ export function Coach({ ctx, embed = false, dock = false, sessionId, onClose }: 
             ) : (
               <button className="btn primary" disabled={!ov.ready.ok || busy || !text.trim()} onClick={() => void send()}>
                 Send
+              </button>
+            )}
+            {editor && !busy && (its.length > 1 || (its.length === 1 && its[0]!.id !== thread?.id)) && (
+              <select className="coach-its" aria-label="Chats about this strategy" title="Chats about this strategy" value={its.some((t) => t.id === thread?.id) ? thread!.id : ''} onChange={(e) => e.target.value && void open(e.target.value)}>
+                {!its.some((t) => t.id === thread?.id) && <option value="">Chats ({its.length})</option>}
+                {its.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {when(t.updatedAt)} · {t.title}
+                  </option>
+                ))}
+              </select>
+            )}
+            {editor && said && !busy && (
+              <button className="link tiny coach-report" title="Start another chat about this strategy. This one is kept with it." onClick={newChat}>
+                New chat
               </button>
             )}
             {said && (

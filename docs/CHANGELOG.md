@@ -2,6 +2,24 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.38.0] — 2026-12-31 — a strategy keeps its chat
+
+### Added
+
+- **Opening a strategy brings back its chat with the coach,** on any device, and you go on from there. *New chat* starts another about the same strategy, and the earlier ones are in the list beside it.
+- A chat begun before the first save goes with the strategy once it is saved. *Save as new* takes it along too, and the first one keeps it.
+- Chats from before this version are found by the strategy's name in them.
+- *Show another day that has it* is also offered when, on the day shown, no buy turns into its short.
+- ADR-0032, proposed: developing strategies from the Tutor, Live Trader and Stats too.
+
+### Fixed
+
+- **The drawing could begin in the middle** (0.37.0): the short as 1 and its cover as 2, with the buy as 3, hours later. Marks of an earlier idea on the same day pulled it there. It now begins with the buy that turns into the short.
+
+### How to see it
+
+- Open a saved strategy with *Edit*. `pnpm test`: `coach`, `strategy-same`.
+
 ## [0.37.0] — 2026-12-30 — one strategy, four views
 
 ### Changed

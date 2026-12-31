@@ -31,9 +31,11 @@ type CoachFrame = Pick<CoachPanelProps, "screen" | "news"> & {
   onWork?: (w: { looks?: unknown; sketch?: unknown }) => Promise<{ text: string; seen: string[]; reply: boolean }>;
   /** The strategy editor's strip (0.31.0): whether anything has been said in it yet. */
   onTalk?: (said: boolean) => void;
+  /** The saved strategy that is talked about (0.38.0): its chat is found again by it. */
+  about?: string | undefined;
 };
 /** Where the coach's page is, and the talk between it and this page. */
-export function useCoachFrame({ tool, open, screen, news, onStrategy, onTalk, onWork }: CoachFrame): { community: string | null | undefined; frame: RefObject<HTMLIFrameElement | null>; src: string } {
+export function useCoachFrame({ tool, open, screen, news, onStrategy, onTalk, onWork, about }: CoachFrame): { community: string | null | undefined; frame: RefObject<HTMLIFrameElement | null>; src: string } {
   const onStrategyRef = useRef(onStrategy);
   onStrategyRef.current = onStrategy;
   const onWorkRef = useRef(onWork);
@@ -67,6 +69,14 @@ export function useCoachFrame({ tool, open, screen, news, onStrategy, onTalk, on
       .then((j: { community: string | null }) => setCommunity(j.community), () => setCommunity(null));
     // Asked again only by the timer above; an answer of "no" does not ask by itself.
   }, [open, tries, tool]);
+
+  // Saved for the first time, or as a new one, while the chat is open: the chat goes with it.
+  const told = useRef(about);
+  useEffect(() => {
+    if (!community || !about || told.current === about) return;
+    told.current = about;
+    frame.current?.contentWindow?.postMessage({ type: "tp-coach-about", strategy: about }, new URL(community).origin);
+  }, [community, about]);
 
   // Answer the coach page's question for the screen, and only that page.
   useEffect(() => {

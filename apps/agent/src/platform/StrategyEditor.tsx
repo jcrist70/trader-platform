@@ -500,7 +500,7 @@ export function StrategyEditor({ start, symbol, onClose, onSaved, onDraft }: { o
       const { bars } = await dayOf(symbol, d);
       const x = drawBook(t, bars, []);
       const n = x?.marks.length ?? 0;
-      if (x && n && !x.missing.length) return { day: d, bars, whole: true };
+      if (x && n && !x.missing.length && x.flows) return { day: d, bars, whole: true };
       if (n && n > (best?.n ?? 0)) best = { day: d, bars, whole: false, n };
     }
     return best;
@@ -755,6 +755,8 @@ export function StrategyEditor({ start, symbol, onClose, onSaved, onDraft }: { o
         {coach && (
           <EditorCoach
             chat={start.chat}
+            about={id}
+            name={start.spec.name}
             screen={() => {
               asked.current = runs;
               askedDrawing.current = JSON.stringify(sketch?.marks ?? []);
