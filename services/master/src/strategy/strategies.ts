@@ -10,6 +10,7 @@ import { type StoredStrategy, type StrategyResult, StrategySpec, specProblems } 
 import { replaceFile } from '@tp/instance';
 import { HttpError, queryOf, readJson, type Route } from '@tp/service-kit';
 import type { ChartBar } from '../../../../apps/agent/packages/shared/src/index.ts';
+import { opensOf, withOpens } from './opens.ts';
 import { DEFAULT_COST, type TestDay, testSpec } from '../../../../apps/agent/packages/strategies/src/daytest.ts';
 import { getStrategyBundle } from '../../../../apps/agent/packages/strategies/src/index.ts';
 import { copyOf } from '../../../../apps/agent/packages/strategies/src/templates.ts';
@@ -105,15 +106,16 @@ export class StrategyStore {
   }
 }
 
-/** A stored day's candles from the pre-market (04:00) to the close, as the strategies take them. */
-export async function sessionBars(store: string, symbol: string, d: TestDay): Promise<ChartBar[] | undefined> {
+/** A stored day's candles from the pre-market (04:00) to the close, as the strategies take them; with `cache`, with the bid and ask each opened at. */
+export async function sessionBars(store: string, symbol: string, d: TestDay, cache?: string): Promise<ChartBar[] | undefined> {
   const got = await dayBars(store, d.day, symbol, d.feed);
   if (!got) return undefined;
   const [from, to] = [etToEpoch(d.day, '04:00'), etToEpoch(d.day, '16:00')];
-  return got.bars
+  const bars = got.bars
     .map((b) => ({ symbol, time: Math.floor(Date.parse(b.t) / 1000), open: b.o, high: b.h, low: b.l, close: b.c, volume: b.v }) as ChartBar)
     .filter((b) => b.time * 1000 >= from && b.time * 1000 < to)
     .sort((a, b) => a.time - b.time);
+  return cache ? withOpens(bars, await opensOf(store, cache, got.feed, d.day, symbol)) : bars;
 }
 
 const nyDay = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso));
@@ -134,14 +136,15 @@ export function testDays(store: string, symbol?: string, from?: string, to?: str
 }
 
 /** Tests a spec on the stored days of a symbol. `savedAt`: when this version was saved. */
-export async function testOnStore(store: string, spec: StrategySpec, o: { symbol?: string; from?: string; to?: string; cost?: number; savedAt?: string; trades?: boolean } = {}): Promise<StrategyResult> {
+export async function testOnStore(store: string, spec: StrategySpec, o: { symbol?: string; from?: string; to?: string; cost?: number; savedAt?: string; trades?: boolean; cache?: string } = {}): Promise<StrategyResult> {
   const { symbol, days } = testDays(store, o.symbol, o.from, o.to);
   if (!days.length) throw new HttpError(409, symbol ? `No finished day of ${symbol} is stored yet. Load a day of it in the Tutor or Trade Agent first.` : 'No finished day is stored yet. Load one in the Tutor or Trade Agent first.');
-  return testSpec(spec, { symbol, days, load: (d) => sessionBars(store, symbol, d), cost: o.cost ?? DEFAULT_COST, savedOn: o.savedAt ? nyDay(o.savedAt) : null, trades: o.trades ?? false });
+  return testSpec(spec, { symbol, days, load: (d) => sessionBars(store, symbol, d, o.cache), cost: o.cost ?? DEFAULT_COST, savedOn: o.savedAt ? nyDay(o.savedAt) : null, trades: o.trades ?? false });
 }
 
 export function strategyRoutes(root: string, store: () => string, log: (event: string, fields?: Record<string, unknown>) => void): Route[] {
   const mine = new StrategyStore(join(root, 'strategies'));
+  const cache = join(root, 'cache', 'opening-quotes');
   let testing = false;
   return [
     {
@@ -201,8 +204,8 @@ export function strategyRoutes(root: string, store: () => string, log: (event: s
         const day = q.get('day') ?? days.at(-1)!.day;
         const d = days.find((x) => x.day === day);
         if (!d) throw new HttpError(404, `${day} of ${symbol} is not stored, or not over yet`);
-        const bars = (await sessionBars(store(), symbol, d)) ?? [];
-        return { status: 200, body: { symbol, day, feed: d.feed, days: days.map((x) => x.day), bars: bars.map((b) => [b.time, b.open, b.high, b.low, b.close, b.volume]) } };
+        const bars = (await sessionBars(store(), symbol, d, cache)) ?? [];
+        return { status: 200, body: { symbol, day, feed: d.feed, days: days.map((x) => x.day), bars: bars.map((b) => [b.time, b.open, b.high, b.low, b.close, b.volume, b.bid ?? null, b.ask ?? null, b.hole ? 1 : 0]) } };
       },
     },
     {
@@ -247,7 +250,7 @@ export function strategyRoutes(root: string, store: () => string, log: (event: s
         testing = true;
         const t0 = Date.now();
         try {
-          const r = await testOnStore(store(), p.spec, { ...(b.symbol ? { symbol: b.symbol } : {}), ...(b.from ? { from: b.from } : {}), ...(b.to ? { to: b.to } : {}), ...(b.cost !== undefined ? { cost: b.cost } : {}), ...(own ? { savedAt: own.savedAt } : {}), trades: true });
+          const r = await testOnStore(store(), p.spec, { ...(b.symbol ? { symbol: b.symbol } : {}), ...(b.from ? { from: b.from } : {}), ...(b.to ? { to: b.to } : {}), ...(b.cost !== undefined ? { cost: b.cost } : {}), ...(own ? { savedAt: own.savedAt } : {}), trades: true, cache });
           if (own) mine.keepResult(own.id, own.version, r);
           log('strategy_tested', { id: own?.id ?? 'draft', version: own?.version, symbol: r.symbol, days: r.all.days, trades: r.all.trades, ms: Date.now() - t0 });
           return { status: 200, body: r };

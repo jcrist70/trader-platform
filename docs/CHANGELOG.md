@@ -2,6 +2,28 @@
 
 Every rev has a section here before `pnpm rev` will record it (ADR-0006). Each section says what the rev delivers and how to see it working.
 
+## [0.42.0] — 2026-12-31 — filled at the recorded bid and ask
+
+### Changed
+
+- **Tests fill at the bid and ask that were recorded** when the next candle opened: buys at the ask, sales at the bid. Until now every fill was charged 1¢ a share each way, called a cost. It stood for the spread, and it was twice RGTI's real one (1¢ there and back, 98% of the time). There is no fee in it, and none is counted. Trades on the Sketch and beside the examples are filled the same way.
+- Where a day has no quotes stored, a spread is assumed, 1¢ unless you say otherwise, and the result says for how many fills.
+- **A script written from trades gets in only in the hours they were made in,** to the half hour (`entries 09:30 to 10:00`). What was done in the first half hour said nothing of noon, where the same words came up far more often and led to a third of the move. The line is yours to widen.
+
+### Added
+
+- **Your own trades, each a candle later at the recorded bid and ask,** beside the examples: what a script that knew when could have made. It tells whether the idea is lost by waiting for the candle, or the script does not know yet when.
+- **Without the spread,** in the test: the same trades from midpoint to midpoint.
+
+### Fixed
+
+- **Find listed times outside the entries line,** and measured them against the whole day. Both keep to those hours now.
+- **A trade held over a hole in the recording was counted,** at the first price after it: on 2026-12-29 "held for 2 candles" lasted from 09:42 to 10:06 and was the best trade. Such trades are left out, and the result says how many.
+
+### How to see it
+
+- Tutor → *Strategy ▾ → From these N trades*. The first test of a symbol reads its quotes once and takes longer. `pnpm test`: `strategies`, `strategy-rules`, `strategy-learn`.
+
 ## [0.41.0] — 2026-12-31 — examples, counted right
 
 ### Added

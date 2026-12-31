@@ -6,6 +6,7 @@
 import { playbookOf } from '../../packages/strategies/src/playbook/same.js';
 import type { Checked, Learned } from '../../packages/strategies/src/playbook/learn.ts';
 import type { PlaybookFindings, StrategyExample, StrategyResult, StrategySketch, StrategySpec, StrategyTrade } from '@tp/contracts';
+import { fillsOf } from '../../packages/strategies/src/fills.ts';
 import { describeSpec } from '../../packages/strategies/src/describe.ts';
 import type { AgentDecisionEvent, LedgerRow, StrategyParams } from '../../packages/shared/src/index.ts';
 import { candlesText, et, ledgerText, replayTime, type ScreenBar, type ScreenRow } from '../../../tutor/src/platform/coachScreen.ts';
@@ -41,7 +42,7 @@ export function agentScreen(s: AgentScreen): string {
     `Trade Agent: ${s.symbol} on ${s.date} (a recorded day replayed), ${replayTime(s.simNowMs)}, strategy ${s.strategy.label}.`,
     `The strategy trades this replay by itself on the simulator account${s.controls.on ? '' : ' (switched off now)'}; the person chooses it and its settings and can also trade by hand, so a trade in the ledger that the log does not show was theirs.\nStrategy ${s.strategy.id}: ${s.strategy.description}\nIts rules:\n${s.strategy.help}\nIts settings: ${params || 'none'}. ${s.controls.qty} shares an order, at most ${s.controls.maxPos} held, tolerance $${s.controls.tol}, needs ${s.controls.warmupBars} candles to warm up, the day's pre-market ones included. It decides on finished candles only.`,
     s.strategy.spec ? `As data${s.strategy.own ? `, their own strategy "${s.strategy.id.split('@')[0]}"` : ' (a built-in: a change to it becomes a strategy of their own)'}:\n${JSON.stringify(s.strategy.spec)}` : '',
-    s.strategy.last ? `Its last test, on ${s.strategy.last.all.days} stored days of ${s.strategy.last.symbol} (filled at the next candle's open, less $${s.strategy.last.cost} a share each way): ${JSON.stringify(s.strategy.last.all)}. Day by day: ${s.strategy.last.daily.map((d) => `${d.day} ${d.trades} trades $${d.pl}`).join('; ')}.` : '',
+    s.strategy.last ? `Its last test, on ${s.strategy.last.all.days} stored days of ${s.strategy.last.symbol} (${fillsOf(s.strategy.last)}): ${JSON.stringify(s.strategy.last.all)}. Day by day: ${s.strategy.last.daily.map((d) => `${d.day} ${d.trades} trades $${d.pl}`).join('; ')}.` : '',
     ledgerText(s.ledger as unknown as ScreenRow[], s.date),
     events.length
       ? `The agent's log, oldest first${skipped.size ? ` (every trade and refusal; of the other candles the latest ${QUIET_BARS}, ${skipped.size} earlier ones without a trade left out)` : ''}:\n${events.filter((e) => !skipped.has(e)).map(eventLine).join('\n')}`
@@ -131,6 +132,7 @@ export function examplesText(all: readonly StrategyExample[], checked: Checked |
   return [
     `Their examples, ${yes.length} yes and ${no.length} no, on ${new Set(all.map((e) => e.day)).size} day(s). Yes: this is what they mean. No: this is not.`,
     ...all.slice(-60).map(line),
+    checked?.later ? `Their own yeses, in and out when they were but each a candle later at the recorded bid and ask, would have made $${checked.later.pl} (${checked.later.n} of them): that is what a script which knew when could have made.` : '',
     checked ? `On those days, as far as they are shown, the script would also get in at ${checked.others} other times.` : '',
     learned?.shares.length ? `What the yeses share (yes, no, and how often any candle around them has it; * is more than luck reaches with ${learned.looked} things looked at):\n${learned.shares.map((x) => `${x.beyondLuck ? '* ' : ''}${x.line} (${x.side}): ${x.yes} yes, ${x.no} no, ${Math.round(x.any * 100)}% of candles`).join('\n')}` : '',
   ].filter(Boolean).join('\n');
@@ -152,7 +154,7 @@ export function editorScreen(s: EditorScreen): string {
     s.problems.length ? `It cannot be saved or tested yet: ${s.problems.join('; ')}.` : '',
     r
       ? [
-          `${s.current ? 'The test of exactly these rules' : 'The latest test, made before the last changes to the rules'}, on ${r.all.days} stored days of ${r.symbol} (filled at the next candle's open, less $${r.cost} a share each way): ${JSON.stringify(r.all)}.${r.after ? ` Only the ${r.after.days} days after this version was saved: ${JSON.stringify(r.after)}.` : ''}`,
+          `${s.current ? 'The test of exactly these rules' : 'The latest test, made before the last changes to the rules'}, on ${r.all.days} stored days of ${r.symbol} (${fillsOf(r)}): ${JSON.stringify(r.all)}.${r.noSpread !== undefined ? ` The same trades from midpoint to midpoint, with no spread: $${r.noSpread}.` : ''}${r.after ? ` Only the ${r.after.days} days after this version was saved: ${JSON.stringify(r.after)}.` : ''}`,
           `Day by day: ${r.daily.map((d) => `${d.day} ${d.trades} trades $${d.pl}`).join('; ')}.`,
           ...(r.trades?.length ? cuts(r.trades) : []),
         ].join('\n')

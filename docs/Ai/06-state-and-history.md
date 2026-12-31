@@ -57,8 +57,11 @@
 | 0.39.0 | Strategies from the Tutor: a ledger trade or two picked candles become a script, in Trade Agent's editor over the Tutor (ADR-0032 accepted); the Tutor's chart says New York time; ADR-0033 (a strategy that trades an account) proposed |
 | 0.40.0 | Examples: a strategy out of a whole Tutor session (winners yes, others no), what the yeses share against any candle and against luck, a script written from them (ADR-0034); `held for 20 candles` as a way out; ADR-0033 accepted, not built |
 | 0.41.0 | Examples counted right: one entry is one example, a fill belongs to its own minute, counts say they stop at the replay's clock; what the script makes beside each example; the Tutor's Strategy menu makes one from the trades; a margin to scroll by |
+| 0.42.0 | Tests fill at the recorded bid and ask (`strategy/opens.ts`, kept in the cell's `cache/opening-quotes`), no fees; trades over a hole in the recording left out; scripts from trades keep to the hours they were made in; the person's own trades a candle later beside the examples |
 
 ## Bugs worth remembering (and their rules)
+
+- **A made-up cent decided the result** (0.28.0 to 0.41.0): the spread was assumed at twice what was recorded and called a cost, while the quotes lay in the store. Rule: use what was recorded; assume only where nothing is, say so, and never call the spread a fee (Alpaca charges no commission).
 
 - **"Finds 4 of 5" was 3 of 5** (0.40.0): one entry of the script was near two trades and counted for both, and a fill at second 40 was put on the next candle. Rule: a count of matches pairs one with one, and a time belongs to the candle it is in, not to the nearest.
 

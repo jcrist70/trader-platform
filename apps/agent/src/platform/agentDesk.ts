@@ -279,8 +279,8 @@ export function platformAgent(w: Omit<Wiring, 'screen'>): TradeAgentApi & { clos
       archive: async (id) => void (await master('POST', '/v1/strategies/archive', { id })),
       test: (what, o) => master<StrategyResult>('POST', '/v1/strategies/test', { ...what, ...o }),
       day: async (sym, day) => {
-        const r = await master<{ symbol: string; day: string; days: string[]; bars: [number, number, number, number, number, number][] }>('GET', `/v1/strategies/day?symbol=${encodeURIComponent(sym)}${day ? `&day=${day}` : ''}`);
-        return { ...r, bars: r.bars.map(([time, open, high, low, close, volume]) => ({ symbol: r.symbol, time, open, high, low, close, volume })) };
+        const r = await master<{ symbol: string; day: string; days: string[]; bars: [number, number, number, number, number, number, (number | null)?, (number | null)?, number?][] }>('GET', `/v1/strategies/day?symbol=${encodeURIComponent(sym)}${day ? `&day=${day}` : ''}`);
+        return { ...r, bars: r.bars.map(([time, open, high, low, close, volume, bid, ask, hole]) => ({ symbol: r.symbol, time, open, high, low, close, volume, ...(bid && ask ? { bid, ask } : {}), ...(hole ? { hole: true } : {}) })) };
       },
       find: (text, sym) => master<PlaybookFindings>('POST', '/v1/strategies/find', { text, symbol: sym }),
     },

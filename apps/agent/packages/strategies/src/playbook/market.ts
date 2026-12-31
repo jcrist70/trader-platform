@@ -12,6 +12,12 @@ const ny = new Intl.DateTimeFormat("en-GB", { timeZone: "America/New_York", hour
 /** New York time at which a one-minute candle is finished, HH:MM. */
 export const doneAt = (sec: number): string => ny.format(new Date((sec + 60) * 1000));
 export const startsAt = (sec: number): string => ny.format(new Date(sec * 1000));
+/** Whether a playbook gets in when this candle closes, by its entries line. */
+export const inHours = (book: { from?: string | undefined; to?: string | undefined }, bar: { time: number }): boolean => {
+  if (!book.from && !book.to) return true;
+  const at = startsAt(bar.time + 60);
+  return (!book.from || at >= book.from) && (!book.to || at <= book.to);
+};
 const minutes = (hm: string) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3));
 
 /** What a condition may need besides the candles. */

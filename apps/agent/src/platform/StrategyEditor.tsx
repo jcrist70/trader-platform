@@ -21,6 +21,7 @@ import { matchOf, nameOf, withMatch } from "../../packages/strategies/src/playbo
 import { Form } from "./playbook/Form";
 import { Examples } from "./playbook/Examples";
 import { Found, Ways } from "./playbook/Found";
+import { DEFAULT_COST } from "../../packages/strategies/src/daytest.js";
 import { type Checked, checkExamples, dayKey, type Learned, learn, type Share } from "../../packages/strategies/src/playbook/learn.js";
 import { Script } from "./playbook/Script";
 import { Guard } from "./Guard";
@@ -404,7 +405,7 @@ export function StrategyEditor({ start, symbol, onClose, onSaved, onDraft }: { o
   const side = useRef<HTMLDivElement>(null);
   const look = useRef(false);
   const [on, setOn] = useState(symbol);
-  const [cost, setCost] = useState<number | undefined>(0.01);
+  const [cost, setCost] = useState<number | undefined>(DEFAULT_COST);
   const [mode, setMode] = useState<Mode>(start.spec.body.kind !== "playbook" ? "rules" : start.sketch || start.spec.body.sketch?.marks.length ? "sketch" : "playbook");
   const [found, setFound] = useState<{ r: PlaybookFindings; text: string } | null>(null);
   const [viewing, setViewing] = useState<Viewing | null>(null);
@@ -775,7 +776,7 @@ export function StrategyEditor({ start, symbol, onClose, onSaved, onDraft }: { o
   const [old, cur] = [was ? wordsOf(was.spec) : [], wordsOf(spec)];
   const gone = old.filter((l) => !cur.includes(l));
   const added = was ? cur.filter((l) => !old.includes(l)) : [];
-  const comparable = was?.result && was.tested === running(was.spec) && result && tested === runs && was.result.symbol === result.symbol && was.result.cost === result.cost;
+  const comparable = was?.result && was.tested === running(was.spec) && result && tested === runs && was.result.symbol === result.symbol && was.result.cost === result.cost && !was.result.fills === !result.fills;
   const inds = rules?.indicators ?? [];
   const steps = rules?.steps ?? [];
   /** Work from before 0.37.0, when rules and playbook were two strategies in one: kept, and offered. */
@@ -812,7 +813,7 @@ export function StrategyEditor({ start, symbol, onClose, onSaved, onDraft }: { o
             onOnly={onlyIf}
             script={text}
             upTo={until && examples.some((e) => e.symbol === until.symbol && e.day === until.day) ? new Date(until.ms).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" }) : undefined}
-            did={busy === "test" || again ? "testing" : result && tested === runs ? { days: result.all.days, up: result.daily.filter((d) => d.pl > 0).length, trades: result.all.trades, net: result.all.net, costs: result.all.trades * 2 * spec.qty * result.cost } : undefined}
+            did={busy === "test" || again ? "testing" : result && tested === runs ? { days: result.all.days, up: result.daily.filter((d) => d.pl > 0).length, trades: result.all.trades, net: result.all.net, noSpread: result.noSpread, quoted: !!result.fills && result.fills.quoted === result.fills.of } : undefined}
           />
         );
   return (
@@ -1151,8 +1152,8 @@ export function StrategyEditor({ start, symbol, onClose, onSaved, onDraft }: { o
               <header>
                 <h3>Test on your stored days</h3>
                 <input className="se-sym" aria-label="Symbol" value={on} maxLength={10} onChange={(e) => setOn(e.target.value.toUpperCase())} />
-                <span className="se-inline">
-                  $<Num label="Cost a share, each way" value={cost} step={0.005} min={0} width={70} onChange={setCost} /> a share
+                <span className="se-inline" title="Fills are at the recorded bid and ask. Only where a day has no quotes stored is a spread assumed: this one.">
+                  no quotes: spread $<Num label="Spread assumed where no quotes are stored" value={cost === undefined ? undefined : Math.round(cost * 2000) / 1000} step={0.01} min={0} width={62} onChange={(v) => setCost(v === undefined ? undefined : v / 2)} />
                 </span>
                 <button type="button" className="btn" disabled={!!busy || !ok} onClick={() => void test()}>
                   {busy === "test" ? "Testing…" : "Test"}

@@ -14,6 +14,7 @@ import { bollingerAt } from '../apps/agent/packages/strategies/src/indicators.ts
 import { createRulesStrategy } from '../apps/agent/packages/strategies/src/rules.ts';
 import { copyOf, strategyFrom } from '../apps/agent/packages/strategies/src/templates.ts';
 import { editorScreen } from '../apps/agent/src/platform/coachScreen.ts';
+import { withOpens } from '../services/master/src/strategy/opens.ts';
 import { etToEpoch } from '../services/master/src/market/replay.ts';
 
 /** A made-up day for tests: a seeded walk in cents, trending and turning, with gaps in the minutes. */
@@ -293,6 +294,31 @@ test('tested on days: the next recorded price, less the cost; later days on thei
   const cut = whole.slice(0, 200);
   const early = testDay(strategy, params, 100, 0, 'd', cut).slice(0, -1);
   assert.deepEqual(testDay(strategy, params, 100, 0, 'd', whole).slice(0, early.length).map((t) => [t.in, t.out, t.pl]), early.map((t) => [t.in, t.out, t.pl]));
+});
+
+test('filled at the recorded bid and ask; no fee; a trade over a hole in the recording is left out', () => {
+  const { strategy, params } = strategyFrom(copyOf('ema-cross-9-21', {}, 100)!, 'x', '1');
+  const plain = day(3);
+  const quoted = plain.map((b) => ({ ...b, bid: +(b.open - 0.01).toFixed(4), ask: +(b.open + 0.02).toFixed(4) }));
+  const [a, b] = [testDay(strategy, params, 100, 0, 'd', plain), testDay(strategy, params, 100, 0.5, 'd', quoted)];
+  assert.ok(a.length > 3 && a.length === b.length);
+  // The assumed spread, fifty cents here, is asked of nothing that was quoted: only of the day's last close.
+  for (const [i, t] of b.entries()) {
+    assert.ok(Math.abs(t.entry - (a[i]!.entry + (t.side === 'long' ? 0.02 : -0.01))) < 1e-6);
+    if (t.exitWhy !== 'end of the day') assert.ok(Math.abs(a[i]!.pl - t.pl - 3) < 0.011, 'three cents a share there and back');
+  }
+  // The second trade is on when the recording stops, and ends long after: nobody knows what it would have made.
+  const at = plain.findIndex((x) => x.time * 1000 === etToEpoch('2026-12-09', a[1]!.in));
+  const holed = plain.map((x, i) => (i === at + 1 ? { ...x, hole: true } : x));
+  const left = { n: 0 };
+  const c = testDay(strategy, params, 100, 0, 'd', holed, [], left);
+  assert.equal(left.n, 1);
+  assert.ok(!c.some((t) => t.in === a[1]!.in), 'left out, not counted as a loss or a win');
+  // A quiet stretch with quotes is not a hole; one without is.
+  const few = [plain[0]!, plain[1]!, { ...plain[30]! }];
+  const opens = (age: number) => new Map([[plain[0]!.time, [1, 1.01, 0]], [plain[30]!.time, [1, 1.01, age]]] as [number, [number, number, number]][]);
+  assert.deepEqual(withOpens(few, opens(3)).map((x) => [x.ask, x.hole]), [[1.01, undefined], [undefined, undefined], [1.01, undefined]]);
+  assert.deepEqual(withOpens(few, opens(1700)).map((x) => [x.ask, x.hole]), [[1.01, undefined], [undefined, undefined], [undefined, true]]);
 });
 
 test('warm from the pre-market candles: decides on the first candle of the session, with the bands the whole series gives', async () => {

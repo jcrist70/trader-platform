@@ -858,7 +858,7 @@ function Trade({ t, bars, more, qty, said, onSay }: { t: DrawnTrade; bars: Chart
   const ratio = t.risk && t.risk > 0 && t.reward !== undefined ? t.reward / t.risk : undefined;
   return (
     <p className="pb-tradeline">
-      <b>{t.side === "long" ? "Buys" : "Shorts"}</b> at {t.entry.toFixed(2)}, the open of {startsAt(bars[t.in]!.time)}, decided when {startsAt(bars[t.decided]!.time)} closed.{" "}
+      <b>{t.side === "long" ? "Buys" : "Shorts"}</b> at {t.entry.toFixed(2)}, {bars[t.in]!.ask === undefined ? `the open of ${startsAt(bars[t.in]!.time)}` : `the ${t.side === "long" ? "ask" : "bid"} when ${startsAt(bars[t.in]!.time)} opened`}, decided when {startsAt(bars[t.decided]!.time)} closed.{" "}
       {t.risk !== undefined && (
         <>
           Risks <span className="pb-lose">{cents(t.risk)}</span>
@@ -872,7 +872,7 @@ function Trade({ t, bars, more, qty, said, onSay }: { t: DrawnTrade; bars: Chart
           .{" "}
         </>
       )}
-      {t.side === "long" ? "Sells" : "Covers"} at {t.exit.toFixed(2)}, the open of {startsAt(bars[t.out]!.time)}: <span className={t.pl > 0 ? "pb-win" : "pb-lose"}>{money(t.pl)}</span> on {qty.toLocaleString("en-US")} shares after costs ({t.exitWhy}).
+      {t.side === "long" ? "Sells" : "Covers"} at {t.exit.toFixed(2)}, {bars[t.out]!.ask === undefined ? `the open of ${startsAt(bars[t.out]!.time)}` : `the ${t.side === "long" ? "bid" : "ask"} when ${startsAt(bars[t.out]!.time)} opened`}: <span className={t.pl > 0 ? "pb-win" : "pb-lose"}>{money(t.pl)}</span> on {qty.toLocaleString("en-US")} shares ({t.exitWhy}).
       {ratio !== undefined && ratio < 1 && <span className="pb-why"> It risks more than it can make.</span>}
       {more > 0 && <span className="pb-why"> {more} more trade{more === 1 ? "" : "s"} that day.</span>} <YesNo now={said} onSay={onSay} />
     </p>

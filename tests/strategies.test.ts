@@ -82,6 +82,23 @@ test('own strategies: versions, a test on stored days, traded on the replay by n
     assert.equal(tested.status, 200, JSON.stringify(tested.body));
     assert.deepEqual([tested.body.all.days, tested.body.daily.map((d) => d.day), tested.body.after], [3, DAYS, null]);
     assert.ok(tested.body.all.trades >= 6);
+    // At the recorded bid and ask (0.42.0): a cent apart on this tape, so a cent a share for a trade there and back.
+    for (const t of tested.body.trades!) {
+      const n = DAYS.indexOf(t.day);
+      const ask = (hm: string) => +(12 + n / 10 + 0.2 * Math.sin((2 * Math.PI * ((etToEpoch(t.day, hm) - etToEpoch(t.day, '09:30')) / 1000)) / (330 + 40 * n))).toFixed(2);
+      assert.equal(t.entry, t.side === 'long' ? ask(t.in) : +(ask(t.in) - 0.01).toFixed(2), `${t.day} ${t.in} ${t.side}`);
+    }
+    const { fills, noSpread, all } = tested.body;
+    assert.ok(fills!.of === all.trades * 2 && fills!.quoted >= fills!.of - 3, 'all but what the day’s end closed');
+    assert.ok(Math.abs(noSpread! - all.net - (fills!.quoted / 2) * 0.01 * 300) < 0.5, `${noSpread} ${all.net}`);
+    // The quotes are read once: what was kept is used, until the day's files change.
+    const kept0 = join(master.root, 'cache', 'opening-quotes', 'sip', DAYS[0]!, 'RGTI.json');
+    const was = readFileSync(kept0, 'utf8');
+    writeFileSync(kept0, was.replace(/"at":\[.*\]/, '"at":[]'));
+    const fewer = await m<StrategyResult>('POST', '/v1/strategies/test', { id, symbol: 'RGTI' });
+    assert.ok(fewer.body.fills!.quoted < fills!.quoted, 'from what was kept');
+    writeFileSync(kept0, was.replace('quotes.jsonl ', 'quotes.jsonl 1'));
+    assert.deepEqual((await m<StrategyResult>('POST', '/v1/strategies/test', { id, symbol: 'RGTI', cost: 0 })).body.fills, fills, 'made again when the files are others');
     const kept = (await m<StoredStrategy>('GET', `/v1/strategies?id=${id}`)).body.last!;
     assert.deepEqual([kept.all, kept.trades], [tested.body.all, undefined]);
     assert.equal((await m('POST', '/v1/strategies/test', { spec: { ...spec, qty: 0 } })).status, 400);
@@ -97,7 +114,10 @@ test('own strategies: versions, a test on stored days, traded on the replay by n
     const pb = (await m<StoredStrategy>('POST', '/v1/strategies', { spec: play })).body;
     assert.deepEqual([pb.spec.body, pb.spec.kept], [play.body, play.kept], 'nothing is lost');
     const seenDay = await m<{ days: string[]; day: string; bars: number[][] }>('GET', '/v1/strategies/day?symbol=RGTI');
-    assert.deepEqual([seenDay.status, seenDay.body.days, seenDay.body.day, seenDay.body.bars[0]!.length], [200, DAYS, DAYS[2], 6]);
+    assert.deepEqual([seenDay.status, seenDay.body.days, seenDay.body.day, seenDay.body.bars[0]!.length], [200, DAYS, DAYS[2], 9]);
+    const [, , , , , , bid, ask, hole] = seenDay.body.bars[5]!;
+    const at5 = +(12.2 + 0.2 * Math.sin((2 * Math.PI * 300) / 410)).toFixed(2);
+    assert.deepEqual([bid, ask, hole], [+(at5 - 0.01).toFixed(2), at5, 0], 'the quote that stood when 09:35 began');
     assert.equal((await m('GET', '/v1/strategies/day?symbol=RGTI&day=2026-01-05')).status, 404);
     assert.equal((await m('GET', '/v1/strategies/day?symbol=../x')).status, 400);
     const found = await m<PlaybookFindings>('POST', '/v1/strategies/find', { text, symbol: 'RGTI' });
@@ -261,7 +281,7 @@ test('sharing: the rules with the platform’s own numbers; next versions; copie
     const shared = await anna.call<{ strategy: S }>('POST', '/api/strategies', { sourceId: mine, version: 1, spec, note: 'quick', result: { all: { net: 1e9 } } });
     assert.equal(shared.status, 201);
     const r = shared.body.strategy.latest.result!;
-    assert.deepEqual([r.symbol, r.all.days, r.cost, r.after], ['RGTI', 3, 0.01, null]);
+    assert.deepEqual([r.symbol, r.all.days, r.cost, r.after], ['RGTI', 3, 0.005, null]);
     assert.ok(Math.abs(r.all.net) < 1e4 && r.all.trades > 5 && r.examples.length === 3);
     assert.equal((await anna.call('POST', '/api/strategies', { sourceId: mine, version: 1, spec })).status, 409, 'that version is shared already');
     const v2 = await anna.call<{ strategy: S }>('POST', '/api/strategies', { sourceId: mine, version: 2, spec: { ...spec, qty: 200 } });

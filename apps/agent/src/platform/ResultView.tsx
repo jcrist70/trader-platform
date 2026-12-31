@@ -4,6 +4,7 @@
  */
 import { useState } from "react";
 import type { StrategyResult, StrategyTrade } from "@tp/contracts";
+import { fillsOf } from "../../packages/strategies/src/fills.js";
 import "./result.css";
 
 export const usd = (x: number, d = 0) => `${x < 0 ? "−" : x > 0 ? "+" : ""}$${Math.abs(x).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d })}`;
@@ -105,6 +106,7 @@ export function ResultView({ r, savedWord = "saved" }: { r: StrategyResult; save
   const cols = [{ name: `All ${r.all.days} days`, s: r.all }, ...(r.after ? [{ name: `The ${r.after.days} after it was ${savedWord}`, s: r.after }] : [])];
   const rows: [string, (s: StrategyResult["all"]) => string, ((s: StrategyResult["all"]) => string)?][] = [
     ["Net", (s) => usd(s.net), (s) => tone(s.net)],
+    ...(r.noSpread !== undefined ? [["Without the spread", (s: StrategyResult["all"]) => (s === r.all ? usd(r.noSpread!) : "")] as [string, (s: StrategyResult["all"]) => string]] : []),
     ["Trades", (s) => String(s.trades)],
     ["Won", (s) => (s.trades ? `${s.wins} (${Math.round((100 * s.wins) / s.trades)}%)` : "—")],
     ["Average trade", (s) => (s.trades ? `${usd(s.perTrade, 2)} (${(s.perShare * 100).toFixed(1)}¢ a share)` : "—")],
@@ -188,7 +190,8 @@ export function ResultView({ r, savedWord = "saved" }: { r: StrategyResult; save
       </details>
       <p className="sr-note">
         {r.cold === undefined ? "Tested before 0.29.0, when every day began without the pre-market candles: test it again. " : r.cold ? `${r.cold} of ${r.all.days} days have no pre-market candles stored, so it warmed up after the open there. ` : ""}
-        Recorded days, decided on finished candles and filled at the next candle's open, less ${r.cost} a share each way. The day's end closes what is open. This is what would have happened on those days; it says nothing certain about others
+        {r.left ? `${r.left} trade${r.left === 1 ? " is" : "s are"} left out: the recording has a hole while ${r.left === 1 ? "it was" : "they were"} on. ` : ""}
+        Recorded days, decided on finished candles, {fillsOf(r)}. The first price on each side is taken as good for the whole size. The day's end closes what is open. This is what would have happened on those days; it says nothing certain about others
         {r.after ? "" : `, and less than it seems when the rules were written with these days in view`}.
       </p>
     </div>

@@ -10,7 +10,8 @@
 import type { ChartBar } from "@ta/shared";
 import { FACTS } from "./find.js";
 import { type Cond, condition, type Match, MATCHES, parsePlaybook, type Playbook, type Setup } from "./lang.js";
-import { type Around, Market, NOTHING, Remembered } from "./market.js";
+import { makes } from "../daytest.js";
+import { type Around, inHours, Market, NOTHING, Remembered, startsAt } from "./market.js";
 import { allReadings, indexAt, readMark } from "./read.js";
 import { sessionOpen, Tracker, warmupOfBook } from "./run.js";
 import { type DrawnTrade, tradesOn } from "./trade.js";
@@ -62,6 +63,7 @@ export function timesOf(book: Playbook, bars: ChartBar[]): { side: "long" | "sho
     for (const t of all) t.step(m, j, { held: 0, last: null, past: past(t.s.side), mem }, true);
     for (const t of all) {
       if (!t.done) continue;
+      if (!inHours(book, bars[j]!)) continue;
       if (t.s.only.every((o) => m.holds(o.cond, j, { after: t.at, from: t.from, starts: t.starts, give: book.give, held: 0, last: null, past: past(t.s.side), mem }))) out.push({ side: t.s.side!, setup: t.s, j });
       else t.done = false;
     }
@@ -75,6 +77,8 @@ export interface Checked {
   /** How often it would get in elsewhere on those days, times close together counted once. */
   others: number;
   days: number;
+  /** The person's own trades that were yes, in and out when they were, each a candle later at the recorded bid and ask: what a script that knew when could have made. */
+  later?: { pl: number; n: number };
 }
 /**
  * Which way in belongs to which example: one entry is one example, so that a script which gets in once is not said to find
@@ -102,6 +106,7 @@ export function checkExamples(text: string, days: Days, examples: readonly Examp
   if (problems.length) return undefined;
   const each: Checked["each"] = [];
   let others = 0;
+  const later = { pl: 0, n: 0 };
   const keys = [...new Set(examples.map(dayKey))].filter((k) => days.get(k)?.length);
   for (const k of keys) {
     const bars = days.get(k)!;
@@ -110,6 +115,12 @@ export function checkExamples(text: string, days: Days, examples: readonly Examp
     const all = timesOf(book, bars);
     const times = all.filter((t) => !all.some((x) => x.setup === t.setup && x.j === t.j - 1));
     const at = own.map((e) => ({ e, i: indexAt(bars, e.in) }));
+    for (const { e, i } of at) {
+      const [a, b] = [bars[i + 1], e.out === undefined ? undefined : (bars[indexAt(bars, e.out) + 1] ?? undefined)];
+      if (!o || e.is !== "yes" || !a || !b || a.ask === undefined || b.ask === undefined) continue;
+      later.pl += makes(e.side, a, b, 0) * o.qty;
+      later.n++;
+    }
     const pairs = { long: new Map<number, number>(), short: new Map<number, number>() };
     for (const side of ["long", "short"] as const) pairs[side] = paired(at.filter((x) => x.e.side === side).map((x) => x.i), times.filter((t) => t.side === side).map((t) => t.j + 1));
     const trades = o ? tradesOn(text, o.qty, bars, o.cost) : [];
@@ -125,7 +136,7 @@ export function checkExamples(text: string, days: Days, examples: readonly Examp
       last = t.j;
     }
   }
-  return { each, others, days: keys.length };
+  return { each, others, days: keys.length, ...(later.n ? { later: { pl: Math.round(later.pl * 100) / 100, n: later.n } } : {}) };
 }
 
 export interface Share {
@@ -398,7 +409,12 @@ export function learn(days: Days, examples: readonly Example[], o: { match?: Mat
   }
   if (!parts.length) return undefined;
   // As exactly as it was counted; looser only when that finds more of the yeses and not much else.
-  const written = (match: Match) => `bands 20 2\nmatch ${match}\nflat at 15:55\n\n${parts.join("\n\n")}\n`;
+  // In the hours they were made in, to the half hour: what a person did from the open to ten says nothing of noon, when
+  // the same words come up far more often and lead to far less. Theirs to widen.
+  const mins = there.filter((e) => e.is === "yes").map((e) => { const [h, m] = startsAt(e.in).split(":").map(Number) as [number, number]; return h * 60 + m; });
+  const hm = (n: number) => `${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`;
+  const hours = `entries ${hm(Math.max(570, Math.floor(Math.min(...mins) / 30) * 30))} to ${hm(Math.min(950, (Math.floor(Math.max(...mins) / 30) + 1) * 30))}`;
+  const written = (match: Match) => `bands 20 2\nmatch ${match}\n${hours}\nflat at 15:55\n\n${parts.join("\n\n")}\n`;
   const value = (c: Checked) => c.each.reduce((n, x) => n + (x.found ? (there.find((e) => e.id === x.id)!.is === "yes" ? 3 : -2.5) : 0), 0) - 1.1 * log2(1 + c.others / Math.max(1, c.days));
   const ways = (o.match ? [o.match] : MATCHES.slice(0, 3)).map((match) => { const text = written(match); return { text, c: checkExamples(text, days, there)! }; });
   const pick = ways.reduce((a, b) => (value(b.c) > value(a.c) + 0.5 ? b : a));

@@ -180,6 +180,11 @@ export interface ChartBar {
   close: number;
   volume: number;
   partial?: boolean;
+  /** Of a stored day (0.42.0): the bid and ask that stood when it opened. */
+  bid?: number;
+  ask?: number;
+  /** The recording has a hole before it. */
+  hole?: boolean;
 }
 
 /**

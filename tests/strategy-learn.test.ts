@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { StrategySpec } from '@tp/contracts';
 import type { ChartBar } from '../apps/agent/packages/shared/src/index.ts';
 import { condition, condText, parsePlaybook } from '../apps/agent/packages/strategies/src/playbook/lang.ts';
+import { findDay } from '../apps/agent/packages/strategies/src/playbook/find.ts';
 import { checkExamples, type Example, learn, timesOf } from '../apps/agent/packages/strategies/src/playbook/learn.ts';
 import { indexAt } from '../apps/agent/packages/strategies/src/playbook/read.ts';
 import { toRules } from '../apps/agent/packages/strategies/src/playbook/same.ts';
@@ -62,6 +63,29 @@ test('one way in is one example, however near two trades were; and what the scri
   // Two fills in one candle are one time, and it finds both.
   const same = example(d, t.j + 1, 'yes');
   assert.deepEqual(checkExamples(text, days, [same, { ...same, id: 'again', in: same.in + 20 }])!.each.map((x) => x.found), [true, true]);
+});
+
+test('the script keeps to the hours the trades were made in; their own trades, a candle later, stand beside it', () => {
+  const d = DAYS[0]!;
+  const bars = days.get(`RGTI ${d}`)!.map((b) => ({ ...b, bid: b.open - 0.01, ask: b.open }));
+  const some = new Map([[`RGTI ${d}`, bars]]);
+  const two = [example(d, 65, 'yes', 4), example(d, 80, 'yes', 4)];
+  const l = learn(some, two)!;
+  const m = /^entries (\d\d:\d\d) to (\d\d:\d\d)$/m.exec(l.text)!;
+  const hm = (i: number) => new Date(bars[i]!.time * 1000).toLocaleTimeString('en-GB', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit' });
+  assert.ok(m[1]! <= hm(65) && m[2]! > hm(80) && m[1]! >= '09:30', `${m[0]} for ${hm(65)} and ${hm(80)}`);
+  // Nothing is found outside of them.
+  const { book } = parsePlaybook(l.text);
+  assert.ok(timesOf(book, bars).every((t) => hm(t.j + 1) >= m[1]! && hm(t.j + 1) <= m[2]!));
+  // Find neither.
+  const all = findDay(parsePlaybook('setup x, long\n  1 touch lower band\n  stop 1 atr\n').book, d, bars).seen[0]!;
+  const some10 = findDay(parsePlaybook('entries 10:00 to 11:00\nsetup x, long\n  1 touch lower band\n  stop 1 atr\n').book, d, bars).seen[0]!;
+  assert.ok(some10.length > 0 && some10.length < all.length);
+  assert.deepEqual(some10.map((x) => x.j), all.map((x) => x.j).filter((j) => hm(j + 1) >= '10:00' && hm(j + 1) <= '11:00'));
+  const c = checkExamples(l.text, some, two, { qty: 100 })!;
+  const want = [65, 80].reduce((n, i) => n + (bars[i + 5]!.bid - bars[i + 1]!.ask) * 100, 0);
+  assert.equal(c.later!.n, 2);
+  assert.ok(Math.abs(c.later!.pl - want) < 0.02);
 });
 
 test('a fill is on the candle of its own minute, also late in it', () => {

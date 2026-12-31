@@ -8,7 +8,7 @@ import { PlaybookFindings, StoredStrategy, StrategyCondition, StrategyExample, S
 import { z } from 'zod/v4';
 
 /** Version of the contract set. Bumped when any schema changes shape. */
-export const CONTRACTS_VERSION = '0.20.0';
+export const CONTRACTS_VERSION = '0.21.0';
 
 // ---------------------------------------------------------------- identity
 

@@ -5,6 +5,7 @@
  */
 import type { PlaybookFindings, StrategyMark, StrategyResult, StrategySketch, StrategySpec } from "@tp/contracts";
 import type { ChartBar } from "@ta/shared";
+import { fillsOf } from "../../../packages/strategies/src/fills.js";
 import { EVENTS, eventText } from "../../../packages/strategies/src/playbook/events.js";
 import { condition, MATCHES, type Match, parsePlaybook } from "../../../packages/strategies/src/playbook/lang.js";
 import { Market, startsAt } from "../../../packages/strategies/src/playbook/market.js";
@@ -88,7 +89,7 @@ async function see(d: Desk, a: Ask): Promise<string> {
     case "test": {
       const range = { ...(DAY.test(str(a.from) ?? "") ? { from: str(a.from)! } : {}), ...(DAY.test(str(a.to) ?? "") ? { to: str(a.to)! } : {}) };
       const r = await d.api.test({ spec: specOf(d, a) }, { symbol, cost: d.cost, ...range });
-      return `Test on ${r.all.days} stored days of ${symbol}${range.from ? ` from ${range.from}` : ""}${range.to ? ` to ${range.to}` : ""}, ${d.spec.qty} shares, filled at the next candle's open, less $${r.cost} a share each way: ${result(r)}`;
+      return `Test on ${r.all.days} stored days of ${symbol}${range.from ? ` from ${range.from}` : ""}${range.to ? ` to ${range.to}` : ""}, ${d.spec.qty} shares, ${fillsOf(r)}: ${result(r)}`;
     }
     case "compare": {
       const t = textOf(d, a);
@@ -105,7 +106,7 @@ async function see(d: Desk, a: Ask): Promise<string> {
       if (spec.body.kind !== "playbook") throw new Error("trades are shown for playbooks");
       const t = tradesOn(spec.body.text, spec.qty, got.bars, d.cost);
       const px = (x: number | undefined) => (x === undefined ? "none" : r2(x));
-      return `Its trades on ${symbol}, ${got.day}: ${t.length ? "" : "none."}\n${t.map((x) => `${x.side}: decided when ${startsAt(got.bars[x.decided]!.time)} closed, in at ${r2(x.entry)} (open of ${startsAt(got.bars[x.in]!.time)}), stop ${px(x.stop)}, meant to get to ${px(x.aim)}${x.aimAt ? ` (${x.aimAt})` : ""}, out at ${r2(x.exit)} (open of ${startsAt(got.bars[x.out]!.time)}, ${x.exitWhy}), $${r2(x.pl)}`).join("\n")}`;
+      return `Its trades on ${symbol}, ${got.day}: ${t.length ? "" : "none."}\n${t.map((x) => `${x.side}: decided when ${startsAt(got.bars[x.decided]!.time)} closed, in at ${r2(x.entry)} (as ${startsAt(got.bars[x.in]!.time)} opened), stop ${px(x.stop)}, meant to get to ${px(x.aim)}${x.aimAt ? ` (${x.aimAt})` : ""}, out at ${r2(x.exit)} (as ${startsAt(got.bars[x.out]!.time)} opened, ${x.exitWhy}), $${r2(x.pl)}`).join("\n")}`;
     }
     case "readings": {
       const sketch = d.spec.body.kind === "builtin" ? undefined : d.spec.body.sketch;

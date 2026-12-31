@@ -265,7 +265,7 @@ const Stat = z.object({
   trades: z.number().int(),
   wins: z.number().int(),
   losses: z.number().int(),
-  /** Dollars for the strategy's own quantity, after the stated cost. */
+  /** Dollars for the strategy's own quantity, at the fills of the test. */
   net: z.number(),
   perTrade: z.number(),
   perShare: z.number(),
@@ -278,13 +278,13 @@ const Stat = z.object({
 });
 export const StrategyTrade = z
   .object({ day: z.string(), side: z.enum(['long', 'short']), qty: z.number(), in: z.string(), entry: z.number(), out: z.string(), exit: z.number(), pl: z.number(), why: z.string(), exitWhy: z.string() })
-  .meta({ id: 'StrategyTrade', description: 'One trade of a test: New York times and the recorded prices it was filled at; pl after the stated cost.' });
+  .meta({ id: 'StrategyTrade', description: 'One trade of a test: New York times and the recorded prices it was filled at: the ask for a buy and the bid for a sale, or the candle’s open where no quotes are stored, and then pl is less the assumed half spread.' });
 export type StrategyTrade = z.infer<typeof StrategyTrade>;
 export const StrategyResult = z
   .object({
     symbol: z.string(),
     at: z.string(),
-    /** Dollars a share, each way, taken off every fill. */
+    /** Half the spread assumed where no quotes are stored: dollars a share, taken off each such fill. */
     cost: z.number(),
     all: Stat,
     /** Only the days after this version was saved: days its author could not have looked at. */
@@ -292,12 +292,18 @@ export const StrategyResult = z
     savedOn: z.string().nullable(),
     /** Days without pre-market candles, on which it had to warm up after the open; absent before 0.29.0, when every day did. */
     cold: z.number().int().optional(),
+    /** How many fills were at a recorded bid or ask (0.42.0); absent before, when every fill was a candle’s open less the cost. */
+    fills: z.object({ quoted: z.number().int(), of: z.number().int() }).optional(),
+    /** The same trades from midpoint to midpoint: what they made before the spread. */
+    noSpread: z.number().optional(),
+    /** Trades left out because the recording has a hole while they were on. */
+    left: z.number().int().optional(),
     daily: z.array(z.object({ day: z.string(), feed: z.string(), trades: z.number().int(), pl: z.number() })),
     skipped: z.array(z.object({ day: z.string(), why: z.string() })),
     examples: z.array(z.object({ label: z.string(), trade: StrategyTrade })),
     trades: z.array(StrategyTrade).optional(),
   })
-  .meta({ id: 'StrategyResult', description: 'A strategy tested on stored days: decided on finished candles, filled at the next recorded candle’s open, less a stated cost. What happened, not what will.' });
+  .meta({ id: 'StrategyResult', description: 'A strategy tested on stored days: decided on finished candles, filled at the recorded bid and ask when the next candle opened. No fees. What happened, not what will.' });
 export type StrategyResult = z.infer<typeof StrategyResult>;
 
 export const StoredStrategy = z

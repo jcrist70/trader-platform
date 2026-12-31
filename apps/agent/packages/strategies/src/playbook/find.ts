@@ -13,7 +13,7 @@ import type { PlaybookFindings } from "@tp/contracts";
 import type { ChartBar } from "@ta/shared";
 import type { TestDay } from "../daytest.js";
 import { condText, type Playbook, type Setup } from "./lang.js";
-import { type Around, Market, Remembered, startsAt } from "./market.js";
+import { type Around, inHours, Market, Remembered, startsAt } from "./market.js";
 import { sessionOpen, type Step, Tracker, warmupOfBook } from "./run.js";
 
 const r2 = (x: number) => Math.round(x * 100) / 100;
@@ -75,6 +75,8 @@ export function findDay(book: Playbook, day: string, bars: ChartBar[]): { seen: 
   for (let j = Math.max(open, warmupOfBook(book) - 1); j <= last; j++) {
     mem.step(m, j, 0, null);
     trackers.forEach((t) => t.step(m, j, { held: 0, last: null, past: past(t.s.side), mem }, true));
+    // Only when it would get in (0.42.0), and against the candles of those hours: the open is not noon.
+    if (!inHours(book, m.bars[j]!)) continue;
     trackers.forEach((t, n) => {
       const s = t.s;
       if (s.expect) {
